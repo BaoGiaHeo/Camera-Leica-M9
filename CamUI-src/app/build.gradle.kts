@@ -720,6 +720,8 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
 )""",
             """    val batteryBlinkOn: Boolean = true,
     val fullscreenPreview: Boolean = false,
+    val nightShotEnabled: Boolean = false,
+    val nightShotDurationSeconds: Int = 5,
 )"""
         )
         source = source.replace(
@@ -727,6 +729,7 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
     val onZoomFinished: () -> Unit = {},""",
             """    val onTimerSelect: (Int) -> Unit = {},
     val onFullscreenPreview: () -> Unit = {},
+    val onCycleNightShot: () -> Unit = {},
     val onZoomFinished: () -> Unit = {},"""
         )
         source = source.replace(

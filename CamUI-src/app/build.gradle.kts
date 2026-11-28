@@ -446,7 +446,7 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                         Tx("${'$'}{state.filterCount}/${'$'}{state.filterCount}", fs(16f), C.White)
                     }
                     state.filterRows.forEach { row ->
-                        CameraFilterRow(row.first, "FUJIFILM: " + row.second, state.activeFilterId == row.first, state.lightUi) { a.onFilterSelect(row.first) }
+                        CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) { a.onFilterSelect(row.first) }
                     }
                 }
             }"""

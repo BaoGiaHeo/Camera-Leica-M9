@@ -312,33 +312,6 @@ fun SettingsScreen(
             }
                     }
                 }
-                Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(3.dp)) {
-                    drawRoundRect(
-                        Color(0xFF26373B),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
-                    )
-                    if (detailScrollState.maxValue > 0) {
-                        val fraction = (size.height / (size.height + detailScrollState.maxValue.toFloat()))
-                            .coerceIn(0.08f, 1f)
-                        val thumbHeight = (size.height * fraction).coerceAtLeast(18.dp.toPx())
-                        val top = (size.height - thumbHeight) *
-                            (detailScrollState.value.toFloat() / detailScrollState.maxValue).coerceIn(0f, 1f)
-                        drawRoundRect(
-                            Color(0xFF63E5E8),
-                            topLeft = Offset(0f, top),
-                            size = androidx.compose.ui.geometry.Size(size.width, thumbHeight),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
-                        )
-                    } else {
-                        drawRoundRect(
-                            Color(0xFF63E5E8),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
-                        )
-                    }
-                }
-            }
-        }
-    }
     if (showCaptureDiagnostics) {
         CaptureDiagnosticsDialog(onDismiss = { showCaptureDiagnostics = false })
     }
@@ -1077,9 +1050,34 @@ var nightShotMode by remember {
             }
         }
     }
+                Canvas(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(3.dp)) {
+                    drawRoundRect(
+                        Color(0xFF26373B),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
+                    )
+                    if (detailScrollState.maxValue > 0) {
+                        val fraction = (size.height / (size.height + detailScrollState.maxValue.toFloat()))
+                            .coerceIn(0.08f, 1f)
+                        val thumbHeight = (size.height * fraction).coerceAtLeast(18.dp.toPx())
+                        val top = (size.height - thumbHeight) *
+                            (detailScrollState.value.toFloat() / detailScrollState.maxValue).coerceIn(0f, 1f)
+                        drawRoundRect(
+                            Color(0xFF63E5E8),
+                            topLeft = Offset(0f, top),
+                            size = androidx.compose.ui.geometry.Size(size.width, thumbHeight),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
+                        )
+                    } else {
+                        drawRoundRect(
+                            Color(0xFF63E5E8),
+                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.width / 2f)
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
-}
-
 
 @Composable
 private fun CameraHardwareScannerPanel() {

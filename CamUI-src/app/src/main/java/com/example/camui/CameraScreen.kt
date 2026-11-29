@@ -1526,6 +1526,7 @@ fun CameraScreen(
                 }
                 try {
                     java.io.FileOutputStream(outputFile!!).use { output ->
+                        // JPEG_INTERMEDIATE_ALLOWLIST: merged Camera2 YUV JPEG is a temporary stack input; the final image is published by NightShotProcessor/WatermarkFinalizer.
                         check(uprightBitmap.compress(Bitmap.CompressFormat.JPEG, 96, output)) {
                             "Could not encode the merged Camera2 YUV frame"
                         }
@@ -5250,6 +5251,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     }
                                                     if (engineCapture != null) {
                                                         val (deepFrameFile, stats, plan) = engineCapture
+                                                        android.util.Log.i(
+                                                            "FUJI_DEEP_SENSOR",
+                                                            "livePhysicalSensors=${deepSensorTracker.snapshotObservedSensors()}"
+                                                        )
                                                         acceptedFrameFiles.add(2 to deepFrameFile)
                                                         acceptedFrameCount = 2
                                                         nextFrameNumber = 3
@@ -5496,9 +5501,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             CrashContextDiagnostics.recordUiEvent(
                                                 "FRAME_BUFFER_FLUSH mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} frames=${stackedFrames.size} cacheStageMs=$cacheStageElapsedMs captureMs=$burstElapsedMs"
                                             )
+                                            val actualStackFrameCount = if (deepBurstUsed) {
+                                                deepBurstCapturedFrames
+                                            } else {
+                                                stackedFrames.size
+                                            }
                                             withContext(Dispatchers.Main.immediate) {
-                                                multiFrameCapturedFrames = stackedFrames.size
-                                                if (captureUseNightShot) nightShotCapturedFrameCount = stackedFrames.size
+                                                multiFrameCapturedFrames = actualStackFrameCount
+                                                if (captureUseNightShot) nightShotCapturedFrameCount = actualStackFrameCount
                                             }
                                             val sortedSensorTimestamps = frameSensorTimestamps.sorted()
                                             val sensorIntervalsMs = sortedSensorTimestamps.zipWithNext { first, second ->
@@ -5527,10 +5537,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             }
                                             if (burstElapsedMs > 1_300L && (captureUseLunaDream || captureUseNightShot)) {
                                                 val camWarning = if (captureUseNightShot) {
-                                                    "CAM: Night Shot thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1.3s). " +
+                                                    "CAM: Night Shot thu ${actualStackFrameCount} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP, thời gian phơi sáng và giới hạn HAL; không thể ép cảm biến vượt thời gian phơi sáng vật lý."
                                                 } else {
-                                                    "CAM: LunaDream thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1.3s). " +
+                                                    "CAM: LunaDream thu ${actualStackFrameCount} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP và giới hạn tốc độ của HAL."
                                                 }
                                                 android.util.Log.w("FUJI_CAM_WARNING", camWarning)
@@ -5543,7 +5553,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 val achievedFps = frameSensorTimestamps.size * 1000.0 / burstElapsedMs
                                                 android.util.Log.i(
                                                     "FUJI_NIGHTSHOT",
-                                                    "Collected " + stackedFrames.size + "/" + maxFrames +
+                                                    "Collected " + actualStackFrameCount + "/" + maxFrames +
                                                         " frames in " + burstElapsedMs + "ms; approx " +
                                                         "%.1f".format(Locale.US, achievedFps) +
                                                         " FPS; duration=" + captureNightDurationSeconds +
@@ -5590,7 +5600,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     context,
                                                     "FRAME_CAPTURE_SUMMARY",
                                                     "mode=" + captureLunaDreamModeLabel +
-                                                        "; validFrames=${stackedFrames.size}; targetFrames=$maxFrames; minimumRequired=$minimumFramesRequired; " +
+                                                        "; validFrames=$actualStackFrameCount; targetFrames=$maxFrames; minimumRequired=$minimumFramesRequired; " +
                                                         "captureElapsed=${burstElapsedMs}ms; stoppedForStorage=$stoppedForStorage"
                                                 )
                                             }

@@ -95,16 +95,32 @@ object PhotoOutputResolution {
         uri: Uri,
         targetPixels: Long,
         targetHeightOverWidth: Float? = null,
-        adaptiveMinimumPixels: Long? = null
+        adaptiveMinimumPixels: Long? = null,
+        useNativeTileEncoder: Boolean = false
     ): PhotoOutputResult? {
         require(targetPixels in MIN_OUTPUT_PIXELS..250_000_000L) {
             "Unsupported output pixel target"
         }
-        if (adaptiveMinimumPixels != null) {
-            require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) {
-                "LunaDream 3.0 requests 200MP and requires at least the 180MP safe minimum"
+        if (adaptiveMinimumPixels != null || useNativeTileEncoder) {
+            if (adaptiveMinimumPixels != null) {
+                require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) {
+                    "LunaDream 3.0 requests 200MP and requires at least the 180MP safe minimum"
+                }
             }
-            return interpolateToMpByTiles(context, uri, targetPixels, targetHeightOverWidth)
+            val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 995L / 1000L)
+            val modeLabel = when {
+                adaptiveMinimumPixels != null -> "LunaDream 3.0"
+                targetPixels >= 145_000_000L -> "LunaDream 2.5"
+                else -> "LunaDream 2.0"
+            }
+            return interpolateToMpByTiles(
+                context = context,
+                uri = uri,
+                targetPixels = targetPixels,
+                targetHeightOverWidth = targetHeightOverWidth,
+                minimumPixels = minimumPixels,
+                modeLabel = modeLabel
+            )
         }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val temp = File(context.cacheDir, "fuji-lunadream-$stamp.jpg")

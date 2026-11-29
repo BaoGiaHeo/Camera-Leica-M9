@@ -950,6 +950,165 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }
         check(source.contains("r(18f, 172f, 52f, 52f)")) { "Fullscreen button is not below timer." }
         check(!source.contains("CPU: -- | GPU: --")) { "CPU/GPU demo placeholder was not removed." }
+
+        // Ported from CameraUi (1).kt in BaoGiaHeo/CamUI-build:
+        // deterministic, seamless 256px leather grain when no real Painter is supplied.
+        check(source.contains("import androidx.compose.ui.graphics.painter.Painter")) { "Leather fallback import anchor missing." }
+        source = source.replace("import androidx.compose.ui.graphics.painter.Painter", """import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.ImageShader
+import androidx.compose.ui.graphics.ShaderBrush
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.asImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext""")
+        val oldLeather = """@Composable
+private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean) {
+    val shape = RoundedCornerShape(d(60f))
+    Box(r(1218f, 94f, 570f, 306f).clip(shape).border(1.dp, Color(0x33FFFFFF), shape)) {
+        if (leather != null && !lightUi) {
+            Image(leather, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Box(
+                Modifier.fillMaxSize().background(
+                    if (lightUi) Brush.verticalGradient(listOf(Color(0xFFE4E4E4), Color(0xFFB9B9B9)))
+                    else Brush.verticalGradient(listOf(Color(0xFF1D1D1E), Color(0xFF0D0D0E)))
+                )
+            )
+        }
+        if (!lightUi) Box(Modifier.fillMaxSize().background(Color(0x59000000)))
+    }
+}"""
+        check(source.contains(oldLeather)) { "Leather panel source anchor missing; procedural texture was not applied." }
+        val proceduralLeather = """/**
+ * Deterministic seamless fallback leather grain. Build once on Dispatchers.Default;
+ * the UI only reuses the resulting tile, never regenerating pixels per frame.
+ */
+private fun buildLeatherTile(n: Int = 256): ImageBitmap {
+    val cells = 14
+    val cellSize = n.toFloat() / cells
+    val random = java.util.Random(20261129L)
+    val featureX = FloatArray(cells * cells) { random.nextFloat() }
+    val featureY = FloatArray(cells * cells) { random.nextFloat() }
+    val pixels = IntArray(n * n)
+    for (y in 0 until n) {
+        for (x in 0 until n) {
+            val gridX = (x / cellSize).toInt()
+            val gridY = (y / cellSize).toInt()
+            var nearest = Float.MAX_VALUE
+            var secondNearest = Float.MAX_VALUE
+            for (offsetY in -1..1) {
+                for (offsetX in -1..1) {
+                    val wrappedX = ((gridX + offsetX) % cells + cells) % cells
+                    val wrappedY = ((gridY + offsetY) % cells + cells) % cells
+                    val index = wrappedY * cells + wrappedX
+                    val dx = (gridX + offsetX + featureX[index]) * cellSize - x
+                    val dy = (gridY + offsetY + featureY[index]) * cellSize - y
+                    val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                    if (distance < nearest) {
+                        secondNearest = nearest
+                        nearest = distance
+                    } else if (distance < secondNearest) {
+                        secondNearest = distance
+                    }
+                }
+            }
+            val edge = ((secondNearest - nearest) / cellSize).coerceIn(0f, 1f)
+            val groove = 1f - kotlin.math.min(1f, edge / 0.22f)
+            val dome = 1f - (nearest / (cellSize * 0.75f)).coerceIn(0f, 1f)
+            val hash = (x * 73856093) xor (y * 19349663)
+            val pore = if ((hash and 31) == 0) 9 else 0
+            val gray = (0x25 + (dome * 15f).toInt() - (groove * 30f).toInt() - pore)
+                .coerceIn(0, 255)
+            pixels[y * n + x] =
+                (0xFF shl 24) or (gray shl 16) or (gray shl 8) or (gray + 1).coerceAtMost(255)
+        }
+    }
+    return android.graphics.Bitmap.createBitmap(
+        pixels, n, n, android.graphics.Bitmap.Config.ARGB_8888
+    ).asImageBitmap()
+}
+
+@Composable
+private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean) {
+    val shape = RoundedCornerShape(d(60f))
+    val fallbackTile by produceState<ImageBitmap?>(null) {
+        value = withContext(Dispatchers.Default) { buildLeatherTile() }
+    }
+    Box(
+        r(1218f, 94f, 570f, 306f)
+            .clip(shape)
+            .drawWithCache {
+                val vignette = Brush.radialGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = if (lightUi) 0f else 0.28f)
+                    ),
+                    center = Offset(size.width * 0.50f, size.height * 0.46f),
+                    radius = size.maxDimension * 0.78f
+                )
+                onDrawWithContent {
+                    drawContent()
+                    drawRect(vignette)
+                    drawLine(
+                        Color.White.copy(alpha = 0.11f),
+                        Offset(18f, 1f),
+                        Offset(size.width - 18f, 1f),
+                        1.1f
+                    )
+                    drawLine(
+                        Color.Black.copy(alpha = 0.22f),
+                        Offset(18f, size.height - 1f),
+                        Offset(size.width - 18f, size.height - 1f),
+                        1.2f
+                    )
+                }
+            }
+            .border(1.dp, Color(0x33FFFFFF), shape)
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(
+                    listOf(
+                        if (lightUi) Color(0xFFE8EAEB) else Color(0xFF1D1D1E),
+                        if (lightUi) Color(0xFFD1D5D7) else Color(0xFF151617),
+                        if (lightUi) Color(0xFFB9BEC1) else Color(0xFF0D0D0E)
+                    )
+                )
+            )
+        )
+        if (leather != null && !lightUi) {
+            Image(leather, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        if (!lightUi) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)))
+        }
+        // Real texture wins when supplied; otherwise use the generated grain above the dark layer.
+        val tile = fallbackTile
+        if (leather == null && tile != null && !lightUi) {
+            Spacer(
+                Modifier.fillMaxSize()
+                    .drawWithCache {
+                        val brush = ShaderBrush(
+                            ImageShader(tile, TileMode.Repeated, TileMode.Repeated)
+                        )
+                        onDrawBehind { drawRect(brush) }
+                    }
+            )
+        }
+    }
+}"""
+        source = source.replace(oldLeather, proceduralLeather)
+        check(source.contains("private fun buildLeatherTile(n: Int = 256)")) {
+            "Procedural leather fallback helper was not generated."
+        }
+        check(source.contains("ImageShader(tile, TileMode.Repeated, TileMode.Repeated)")) {
+            "Procedural leather fallback is not tiled seamlessly."
+        }
+        check(source.contains("produceState<ImageBitmap?>(null)")) {
+            "Procedural leather tile must be created asynchronously and cached."
+        }
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()
         target.writeText(source, Charsets.UTF_8)

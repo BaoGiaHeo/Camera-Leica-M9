@@ -695,7 +695,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val batteryBlinkOn: Boolean = true,
     val albumThumbnail: ImageBitmap? = null,
     val isProcessing: Boolean = false,
-    val zoomBarVisible: Boolean = false,
     val fullscreenPreview: Boolean = false,
     val nightShotEnabled: Boolean = false,
     val nightShotDurationSeconds: Int = 5,
@@ -706,9 +705,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         }
         check(source.contains("val isProcessing: Boolean = false")) {
             "4.1 processing status was not added to camera UI state."
-        }
-        check(source.contains("val zoomBarVisible: Boolean = false")) {
-            "4.0 zoomBarVisible state field was not generated."
         }
         check(source.contains("val fullscreenPreview: Boolean = false")) {
             "4.0 fullscreen preview state field was not generated."

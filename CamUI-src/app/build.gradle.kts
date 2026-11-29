@@ -695,6 +695,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val batteryBlinkOn: Boolean = true,
     val albumThumbnail: ImageBitmap? = null,
     val isProcessing: Boolean = false,
+    val zoomBarVisible: Boolean = false,
 )"""
         )
         check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
@@ -702,6 +703,9 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         }
         check(source.contains("val isProcessing: Boolean = false")) {
             "4.1 processing status was not added to camera UI state."
+        }
+        check(source.contains("val zoomBarVisible: Boolean = false")) {
+            "4.0 zoomBarVisible state field was not generated."
         }
         source = source.replace(
             """    val onKelvinFraction: (Float) -> Unit = {},
@@ -936,9 +940,6 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
     val zoomBarVisible: Boolean = false,
 )"""
         )
-        check(source.contains("val zoomBarVisible: Boolean = false")) {
-            "4.0 zoomBarVisible state field was not generated."
-        }
         source = source.replace(
             """    val fullscreenPreview: Boolean = false,\n)""",
             """    val fullscreenPreview: Boolean = false,\n    val nightShotEnabled: Boolean = false,\n    val nightShotDurationSeconds: Int = 5,\n    val zoomBarVisible: Boolean = false,\n)"""

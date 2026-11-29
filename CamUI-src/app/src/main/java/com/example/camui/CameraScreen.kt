@@ -5000,18 +5000,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var nextFrameNumber = acceptedFrameCount + 1
                                             val pendingCaptures = ArrayDeque<Deferred<Triple<Int, File, NightShotFrameCaptureResult>>>()
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)
-                                            android.util.Log.i(
-                                                "FUJI_BURST_PIPELINE",
-                                                "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +
-                                                    "targetFps=8 queueDepth=$maxInFlightCaptures captureMode=MINIMIZE_LATENCY " +
-                                                    "zslRequested=true noiseReduction=FAST_OR_HAL_FAST edge=FAST"
-                                            )
                                             // Keep a three-deep bounded still queue. ImageProxy buffers are copied
                                             // and closed immediately, while compressed JPEG data stays under the
                                             // existing 64 MiB cap; CameraX/HAL still controls sensor exposure cadence.
                                             val maxInFlightCaptures = if (
                                                 captureUseLunaDream || captureUseNightShot || captureUseMilkyWayStack
                                             ) 3 else 1
+                                            android.util.Log.i(
+                                                "FUJI_BURST_PIPELINE",
+                                                "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +
+                                                    "targetFps=8 queueDepth=$maxInFlightCaptures captureMode=MINIMIZE_LATENCY " +
+                                                    "zslRequested=true noiseReduction=FAST_OR_HAL_FAST edge=FAST"
+                                            )
 
                                             while (
                                                 (acceptedFrameCount < maxFrames &&

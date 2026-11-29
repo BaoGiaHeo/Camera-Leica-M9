@@ -128,7 +128,20 @@ object NightShotProcessor {
         val pixels: IntArray
     )
 
-    private data class FlowTrack(val dx: Float, val dy: Float)
+    private data class FlowTrack(val x: Float, val y: Float, val dx: Float, val dy: Float)
+
+    private data class AlignmentTransform(
+        val a: Float = 1f, val b: Float = 0f, val c: Float = 0f,
+        val d: Float = 0f, val e: Float = 1f, val f: Float = 0f
+    ) {
+        fun sourceX(x: Float, y: Float): Float = a * x + b * y + c
+        fun sourceY(x: Float, y: Float): Float = d * x + e * y + f
+        companion object {
+            fun translation(x: Float, y: Float) = AlignmentTransform(c = x, f = y)
+        }
+    }
+
+    private data class LunaDreamMotionMask(val width: Int, val height: Int, val values: ByteArray)
 
     fun copyUriToFile(context: Context, uri: Uri, destination: File): Boolean =
         runCatching {
@@ -588,20 +601,21 @@ object NightShotProcessor {
                 try {
                     beginStage("căn chỉnh khung ${frameIndex + 1}/${frames.size}", Tuning.LUNA_DREAM_30_ALIGN_BUDGET_MS)
                     val alignmentStartedAt = SystemClock.elapsedRealtime()
-                    val shift = if (mode == MergeMode.STAR_TRAILS) {
-                        // Star trails intentionally preserve each star's position over time.
-                        0 to 0
+                    val alignment = if (mode == MergeMode.STAR_TRAILS) {
+                        AlignmentTransform()
                     } else {
-                        // Sparse pyramidal LK rejects moving features; it falls back to
-                        // gradient translation when the scene has too few reliable features.
+                        // LK feature tracks fit a constrained affine transform, not translation only.
                         estimatePyramidalLucasKanade(alignmentReferenceState!!, current)
                     }
                     alignmentMs += SystemClock.elapsedRealtime() - alignmentStartedAt
                     checkStageWatchdog()
-                    val shiftX = shift.first.coerceIn(-width / 12, width / 12)
-                    val shiftY = shift.second.coerceIn(-height / 12, height / 12)
+                    val shiftX = alignment.c.roundToInt().coerceIn(-width / 12, width / 12)
+                    val shiftY = alignment.f.roundToInt().coerceIn(-height / 12, height / 12)
+                    val motionMask = if (isLunaDreamStackMode(mode)) {
+                        buildLunaDreamMotionMask(alignmentReference!!, current, alignment)
+                    } else null
                     if (mode != MergeMode.STAR_TRAILS && (shiftX != 0 || shiftY != 0)) {
-                        Log.d(TAG, "Aligned frame ${frameIndex + 1} for $mode: dx=$shiftX dy=$shiftY")
+                        Log.d(TAG, "Affine aligned frame ${frameIndex + 1} for $mode: dx=$shiftX dy=$shiftY")
                     }
 
                     beginStage("ghép khung ${frameIndex + 1}/${frames.size}", Tuning.LUNA_DREAM_30_FUSION_BUDGET_MS)
@@ -612,8 +626,8 @@ object NightShotProcessor {
                             current,
                             width,
                             height,
-                            shiftX,
-                            shiftY,
+                            alignment,
+                            motionMask,
                             frameIndex,
                             totalMergedFrames,
                             lunaFusionExecutor ?: error("LunaDream fusion workers unavailable")
@@ -810,6 +824,15 @@ object NightShotProcessor {
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             }
+            if (isLunaDreamMerge) {
+                beginStage("Fast Guided local tone mapping", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS * 2L)
+                val toneStartedAt = SystemClock.elapsedRealtime()
+                FastLocalToneMapper.apply(base!!) { stageProgress ->
+                    checkStageWatchdog()
+                    runCatching { onProgress?.invoke(94 + (stageProgress * 2 / 100)) }
+                }
+                detailRecoveryMs += SystemClock.elapsedRealtime() - toneStartedAt
+            }
             checkStageWatchdog()
 
             runCatching { onProgress?.invoke(96) }
@@ -936,8 +959,8 @@ object NightShotProcessor {
         current: Bitmap,
         width: Int,
         height: Int,
-        shiftX: Int,
-        shiftY: Int,
+        alignment: AlignmentTransform,
+        motionMask: LunaDreamMotionMask?,
         frameIndex: Int,
         totalMergedFrames: Int,
         workers: ExecutorService,
@@ -951,11 +974,22 @@ object NightShotProcessor {
             val rowCount = min(rowsPerStripe, height - top)
             val pixelCount = rowCount * width
             val oldPixels = IntArray(pixelCount)
-            val newPixels = IntArray(pixelCount)
             base.getPixels(oldPixels, 0, width, 0, top, width, rowCount)
-            for (row in 0 until rowCount) {
-                val sourceY = (top + row + shiftY).coerceIn(0, height - 1)
-                current.getPixels(newPixels, row * width, width, 0, sourceY, width, 1)
+
+            // Read only the transformed source band for this stripe; no full-size warped copy.
+            val y0 = top.toFloat()
+            val y1 = (top + rowCount - 1).toFloat()
+            val x1 = (width - 1).toFloat()
+            val mappedYs = floatArrayOf(
+                alignment.sourceY(0f, y0), alignment.sourceY(x1, y0),
+                alignment.sourceY(0f, y1), alignment.sourceY(x1, y1)
+            )
+            val sourceTop = (mappedYs.minOrNull()!!.roundToInt() - 1).coerceIn(0, height - 1)
+            val sourceBottom = (mappedYs.maxOrNull()!!.roundToInt() + 1).coerceIn(sourceTop, height - 1)
+            val sourceRowCount = sourceBottom - sourceTop + 1
+            val sourcePixels = IntArray(sourceRowCount * width)
+            for (row in 0 until sourceRowCount) {
+                current.getPixels(sourcePixels, row * width, width, 0, sourceTop + row, width, 1)
             }
 
             val jobs = (0 until workerCount).map { worker ->
@@ -963,42 +997,34 @@ object NightShotProcessor {
                     val from = pixelCount * worker / workerCount
                     val until = pixelCount * (worker + 1) / workerCount
                     for (index in from until until) {
+                        val localY = index / width
                         val x = index % width
-                        val sourceX = (x + shiftX).coerceIn(0, width - 1)
+                        val y = top + localY
+                        val sourceX = alignment.sourceX(x.toFloat(), y.toFloat())
+                            .roundToInt().coerceIn(0, width - 1)
+                        val sourceY = alignment.sourceY(x.toFloat(), y.toFloat())
+                            .roundToInt().coerceIn(sourceTop, sourceBottom)
+                        val b = sourcePixels[(sourceY - sourceTop) * width + sourceX]
                         val a = oldPixels[index]
-                        val b = newPixels[(index / width) * width + sourceX]
                         val ar = (a ushr 16) and 0xFF
                         val ag = (a ushr 8) and 0xFF
                         val ab = a and 0xFF
                         val br = (b ushr 16) and 0xFF
                         val bg = (b ushr 8) and 0xFF
                         val bb = b and 0xFF
-                        val oldLuma = luma(ar, ag, ab)
-                        val newLuma = luma(br, bg, bb)
-                        val lumaDelta = kotlin.math.abs(oldLuma - newLuma)
-                        val colorDelta = max(
-                            kotlin.math.abs(ar - br),
-                            max(kotlin.math.abs(ag - bg), kotlin.math.abs(ab - bb))
-                        )
-                        val threshold = (16 + (oldLuma + newLuma) / 28).coerceIn(20, 38)
-                        when {
-                            lumaDelta <= threshold && colorDelta <= threshold * 2 -> {
-                                val divisor = frameIndex + 1
-                                oldPixels[index] = packRgb(
-                                    (ar * frameIndex + br) / divisor,
-                                    (ag * frameIndex + bg) / divisor,
-                                    (ab * frameIndex + bb) / divisor
-                                )
-                            }
-                            lumaDelta <= threshold * 2 && colorDelta <= threshold * 3 -> {
-                                oldPixels[index] = packRgb(
-                                    (ar * 7 + br) / 8,
-                                    (ag * 7 + bg) / 8,
-                                    (ab * 7 + bb) / 8
-                                )
-                            }
-                            // Large changes are treated as moving-object/ghost pixels.
-                            else -> Unit
+                        val maskWeight = motionMask?.let { mask ->
+                            val mx = (x.toLong() * mask.width / width).toInt().coerceIn(0, mask.width - 1)
+                            val my = (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1)
+                            (mask.values[my * mask.width + mx].toInt() and 0xFF) / 255f
+                        } ?: 0f
+                        // Keep moving subjects on the first exposure; feather only the mask boundary.
+                        val temporalWeight = (1f - maskWeight).coerceIn(0f, 1f) / (frameIndex + 1f)
+                        if (temporalWeight > 0.001f) {
+                            oldPixels[index] = packRgb(
+                                (ar + (br - ar) * temporalWeight).roundToInt().coerceIn(0, 255),
+                                (ag + (bg - ag) * temporalWeight).roundToInt().coerceIn(0, 255),
+                                (ab + (bb - ab) * temporalWeight).roundToInt().coerceIn(0, 255)
+                            )
                         }
                     }
                 }
@@ -1195,7 +1221,7 @@ object NightShotProcessor {
     private fun estimatePyramidalLucasKanade(
         reference: AlignmentReferenceState,
         currentFrame: Bitmap
-    ): Pair<Int, Int> {
+    ): AlignmentTransform {
         val referenceThumbnail = reference.thumbnail
         val currentThumbnail = makeAlignmentThumbnail(currentFrame)
         try {
@@ -1203,32 +1229,237 @@ object NightShotProcessor {
             val height = referenceThumbnail.height
             if (currentThumbnail.width != width || currentThumbnail.height != height ||
                 width < 48 || height < 48
-            ) return 0 to 0
+            ) {
+                val shift = estimateGlobalTranslation(referenceThumbnail, currentFrame)
+                return AlignmentTransform.translation(shift.first.toFloat(), shift.second.toFloat())
+            }
 
             val referencePyramid = reference.pyramid
             val currentPyramid = buildGrayPyramid(currentThumbnail)
             if (referencePyramid.size < 2 || currentPyramid.size != referencePyramid.size ||
                 reference.features.size < 8
             ) {
-                return estimateGlobalTranslation(referenceThumbnail, currentFrame)
+                val shift = estimateGlobalTranslation(referenceThumbnail, currentFrame)
+                return AlignmentTransform.translation(shift.first.toFloat(), shift.second.toFloat())
             }
 
             val tracks = ArrayList<FlowTrack>(reference.features.size)
             for ((x, y) in reference.features) {
                 trackPyramidalLucasKanade(referencePyramid, currentPyramid, x, y)?.let {
-                    tracks.add(FlowTrack(it.first, it.second))
+                    tracks.add(FlowTrack(x.toFloat(), y.toFloat(), it.first, it.second))
                 }
             }
-
             val translation = robustTranslationConsensus(tracks)
-                ?: return estimateGlobalTranslation(referenceThumbnail, currentFrame)
+            if (translation == null) {
+                val shift = estimateGlobalTranslation(referenceThumbnail, currentFrame)
+                return AlignmentTransform.translation(shift.first.toFloat(), shift.second.toFloat())
+            }
 
             val scaleX = currentFrame.width.toFloat() / width
             val scaleY = currentFrame.height.toFloat() / height
-            return (translation.first * scaleX).roundToInt() to
-                (translation.second * scaleY).roundToInt()
+            val affine = fitRobustAffineTransform(tracks, translation) ?: return AlignmentTransform.translation(
+                translation.first * scaleX, translation.second * scaleY
+            )
+            // Convert thumbnail coordinates to full-resolution pixel coordinates.
+            return AlignmentTransform(
+                a = affine[0],
+                b = affine[1] * scaleX / scaleY,
+                c = affine[2] * scaleX,
+                d = affine[3] * scaleY / scaleX,
+                e = affine[4],
+                f = affine[5] * scaleY
+            )
         } finally {
             currentThumbnail.recycle()
+        }
+    }
+
+    private fun fitRobustAffineTransform(
+        tracks: List<FlowTrack>,
+        seedTranslation: Pair<Float, Float>
+    ): FloatArray? {
+        if (tracks.size < 8) return null
+        var inliers = tracks.filter {
+            kotlin.math.abs(it.dx - seedTranslation.first) <= 2.5f &&
+                kotlin.math.abs(it.dy - seedTranslation.second) <= 2.5f
+        }
+        if (inliers.size < 8) return null
+
+        fun solve(values: List<FlowTrack>, useX: Boolean): DoubleArray? {
+            val matrix = Array(3) { DoubleArray(4) }
+            for (track in values) {
+                val x = track.x.toDouble()
+                val y = track.y.toDouble()
+                val target = if (useX) (track.x + track.dx).toDouble()
+                    else (track.y + track.dy).toDouble()
+                val row = doubleArrayOf(x, y, 1.0)
+                for (i in 0..2) {
+                    for (j in 0..2) matrix[i][j] += row[i] * row[j]
+                    matrix[i][3] += row[i] * target
+                }
+            }
+            for (column in 0..2) {
+                var pivot = column
+                for (row in column + 1..2) {
+                    if (kotlin.math.abs(matrix[row][column]) >
+                        kotlin.math.abs(matrix[pivot][column])
+                    ) pivot = row
+                }
+                if (kotlin.math.abs(matrix[pivot][column]) < 1e-8) return null
+                val temp = matrix[column]
+                matrix[column] = matrix[pivot]
+                matrix[pivot] = temp
+                val divisor = matrix[column][column]
+                for (j in column..3) matrix[column][j] /= divisor
+                for (row in 0..2) {
+                    if (row == column) continue
+                    val factor = matrix[row][column]
+                    for (j in column..3) matrix[row][j] -= factor * matrix[column][j]
+                }
+            }
+            return doubleArrayOf(matrix[0][3], matrix[1][3], matrix[2][3])
+        }
+
+        var coefficientsX: DoubleArray? = null
+        var coefficientsY: DoubleArray? = null
+        repeat(3) {
+            coefficientsX = solve(inliers, true) ?: return null
+            coefficientsY = solve(inliers, false) ?: return null
+            val ax = coefficientsX!!
+            val ay = coefficientsY!!
+            val refined = inliers.filter { track ->
+                val predictedX = ax[0] * track.x + ax[1] * track.y + ax[2]
+                val predictedY = ay[0] * track.x + ay[1] * track.y + ay[2]
+                val errorX = predictedX - (track.x + track.dx)
+                val errorY = predictedY - (track.y + track.dy)
+                errorX * errorX + errorY * errorY <= 2.4 * 2.4
+            }
+            if (refined.size < 8) return null
+            inliers = refined
+        }
+
+        val x = coefficientsX ?: return null
+        val y = coefficientsY ?: return null
+        val a = x[0].toFloat()
+        val b = x[1].toFloat()
+        val c = x[2].toFloat()
+        val d = y[0].toFloat()
+        val e = y[1].toFloat()
+        val f = y[2].toFloat()
+        val determinant = a * e - b * d
+        if (!listOf(a, b, c, d, e, f, determinant).all { it.isFinite() }) return null
+        if (a !in 0.94f..1.06f || e !in 0.94f..1.06f ||
+            kotlin.math.abs(b) > 0.05f || kotlin.math.abs(d) > 0.05f ||
+            determinant !in 0.88f..1.12f ||
+            kotlin.math.abs(c) > 10f || kotlin.math.abs(f) > 10f
+        ) return null
+        return floatArrayOf(a, b, c, d, e, f)
+    }
+
+    /** Low-resolution colour/edge mask ported from the supplied Python deghost reference. */
+    private fun buildLunaDreamMotionMask(
+        referenceThumbnail: Bitmap,
+        currentFrame: Bitmap,
+        alignment: AlignmentTransform
+    ): LunaDreamMotionMask? {
+        val currentThumbnail = makeAlignmentThumbnail(currentFrame)
+        try {
+            val width = referenceThumbnail.width
+            val height = referenceThumbnail.height
+            if (currentThumbnail.width != width || currentThumbnail.height != height ||
+                width < 8 || height < 8
+            ) return null
+
+            val count = width * height
+            val referencePixels = IntArray(count)
+            val currentPixels = IntArray(count)
+            referenceThumbnail.getPixels(referencePixels, 0, width, 0, 0, width, height)
+            currentThumbnail.getPixels(currentPixels, 0, width, 0, 0, width, height)
+            val referenceLuma = IntArray(count) { luma(referencePixels[it]) }
+            val currentValues = IntArray(count) { luma(currentPixels[it]) }
+            val referenceValues = referenceLuma.copyOf()
+            currentValues.sort()
+            referenceValues.sort()
+            val referenceMedian = referenceValues[count / 2].coerceAtLeast(4)
+            val currentMedian = currentValues[count / 2].coerceAtLeast(4)
+            val exposureGain = (currentMedian.toFloat() / referenceMedian).coerceIn(0.55f, 1.8f)
+            val scaleX = currentFrame.width.toFloat() / width
+            val scaleY = currentFrame.height.toFloat() / height
+            val raw = ByteArray(count)
+
+            fun sampleCurrent(x: Int, y: Int): Int {
+                val fullX = x * scaleX
+                val fullY = y * scaleY
+                val sx = (alignment.sourceX(fullX, fullY) / scaleX).roundToInt().coerceIn(0, width - 1)
+                val sy = (alignment.sourceY(fullX, fullY) / scaleY).roundToInt().coerceIn(0, height - 1)
+                return currentPixels[sy * width + sx]
+            }
+
+            for (y in 2 until height - 2) {
+                for (x in 2 until width - 2) {
+                    var colourError = 0f
+                    var lumaError = 0f
+                    for (dy in -1..1) for (dx in -1..1) {
+                        val reference = referencePixels[(y + dy) * width + x + dx]
+                        val current = sampleCurrent(x + dx, y + dy)
+                        val rr = (((reference ushr 16) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
+                        val rg = (((reference ushr 8) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
+                        val rb = ((reference and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
+                        val cr = (current ushr 16) and 0xFF
+                        val cg = (current ushr 8) and 0xFF
+                        val cb = current and 0xFF
+                        colourError += max(kotlin.math.abs(rr - cr),
+                            max(kotlin.math.abs(rg - cg), kotlin.math.abs(rb - cb))).toFloat()
+                        val adjustedLuma = (referenceLuma[(y + dy) * width + x + dx] * exposureGain).roundToInt()
+                        lumaError += kotlin.math.abs(adjustedLuma - luma(current)).toFloat()
+                    }
+                    colourError /= 9f
+                    lumaError /= 9f
+                    val referenceLap = 4 * (referenceLuma[y * width + x] * exposureGain).roundToInt() -
+                        (referenceLuma[y * width + x - 1] * exposureGain).roundToInt() -
+                        (referenceLuma[y * width + x + 1] * exposureGain).roundToInt() -
+                        (referenceLuma[(y - 1) * width + x] * exposureGain).roundToInt() -
+                        (referenceLuma[(y + 1) * width + x] * exposureGain).roundToInt()
+                    val currentLap = 4 * luma(sampleCurrent(x, y)) -
+                        luma(sampleCurrent(x - 1, y)) - luma(sampleCurrent(x + 1, y)) -
+                        luma(sampleCurrent(x, y - 1)) - luma(sampleCurrent(x, y + 1))
+                    val edgeError = kotlin.math.abs(referenceLap - currentLap).toFloat()
+                    val colourScore = ((colourError - 24f) / 48f).coerceIn(0f, 1f)
+                    val lumaScore = ((lumaError - 25f) / 42f).coerceIn(0f, 1f)
+                    val edgeScore = ((edgeError - 8f) / 28f).coerceIn(0f, 1f)
+                    val confidence = max(colourScore * 0.62f + edgeScore * 0.38f,
+                        lumaScore * 0.48f + edgeScore * 0.52f)
+                    if ((colourError > 30f && edgeError > 9f) ||
+                        (lumaError > 42f && edgeError > 11f)
+                    ) {
+                        raw[y * width + x] = (confidence * 255f).roundToInt().coerceIn(0, 255).toByte()
+                    }
+                }
+            }
+
+            val dilated = ByteArray(count)
+            for (y in 1 until height - 1) for (x in 1 until width - 1) {
+                var value = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    value = max(value, raw[(y + dy) * width + x + dx].toInt() and 0xFF)
+                }
+                dilated[y * width + x] = value.toByte()
+            }
+            val softened = ByteArray(count)
+            var maskedPixels = 0
+            for (y in 1 until height - 1) for (x in 1 until width - 1) {
+                var sum = 0
+                for (dy in -1..1) for (dx in -1..1) {
+                    sum += dilated[(y + dy) * width + x + dx].toInt() and 0xFF
+                }
+                val value = (sum / 9).coerceIn(0, 255)
+                softened[y * width + x] = value.toByte()
+                if (value >= 128) maskedPixels++
+            }
+            Log.d(TAG, "LunaDream motion mask=" + (maskedPixels * 100 / count) + "%; exposureGain=" + exposureGain)
+            return LunaDreamMotionMask(width, height, softened)
+        } finally {
+            if (currentThumbnail !== currentFrame && !currentThumbnail.isRecycled) currentThumbnail.recycle()
         }
     }
 

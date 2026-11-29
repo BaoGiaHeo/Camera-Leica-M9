@@ -347,20 +347,36 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val hudReplacement = """@Composable
 private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
     val dateTime = java.text.SimpleDateFormat("dd/MM/yyyy | HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+    val timerValue = if (s.countdown > 0) s.countdown else s.timerSeconds
     Row(
         r(184f, 608f, 330f, 32f),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(d(8f))
+        horizontalArrangement = Arrangement.spacedBy(d(7f))
     ) {
-        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)
+        Column(
+            Modifier.width(d(74f)),
+            horizontalAlignment = Alignment.Start,
+            verticalArrangement = Arrangement.spacedBy(d(1f))
+        ) {
+            if (s.isProcessing) Tx("ĐANG XỬ LÝ", fs(9f), Color(0xFF72E5F0), family = FontFamily.SansSerif)
+            BatteryIcon(Modifier.width(d(56f)).height(d(23f)), s.batteryPct, s.batteryLook)
+        }
         Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {
             Tx("AF-L", fs(15f), C.White, family = FontFamily.SansSerif)
         }
         Box(Modifier.width(d(58f)).height(d(27f)).background(Color(0xFF333638), RoundedCornerShape(d(4f))), Alignment.Center) {
             Tx("1080P/30FPS", fs(12f), C.White, family = FontFamily.SansSerif)
         }
-        Box(Modifier.width(d(125f)).height(d(27f)), Alignment.CenterStart) {
-            Tx("EV : " + String.format(Locale.US, "%.1f", s.ev), fs(21f), C.White, align = TextAlign.Start, family = FontFamily.SansSerif)
+        Row(
+            Modifier.width(d(125f)).height(d(27f)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(d(4f))
+        ) {
+            Tx("EV : " + String.format(Locale.US, "%.1f", s.ev), fs(20f), C.White, family = FontFamily.SansSerif)
+            if (timerValue > 0) {
+                Tx("◷", fs(18f), Color(0xFF79E8F0), family = FontFamily.SansSerif)
+                Tx(timerValue.toString() + "s", fs(15f), C.White, family = FontFamily.SansSerif)
+            }
         }
     }
     Row(
@@ -393,6 +409,21 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         source = source.replace("""                    IconAlbum(Modifier.size(d(46f)), C.White)
                     Spacer(Modifier.height(d(10f)))
                     Tx("Album", fs(22f))""", """                    IconAlbum(Modifier.size(d(54f)), C.White)""")
+        source = source.replace(
+            "IconAlbum(Modifier.size(d(54f)), C.White)",
+            """if (state.albumThumbnail == null) {
+                IconAlbum(Modifier.size(d(54f)), C.White)
+            } else {
+                Image(
+                    bitmap = state.albumThumbnail!!,
+                    contentDescription = "Ảnh gần nhất",
+                    modifier = Modifier.size(d(54f))
+                        .clip(RoundedCornerShape(d(9f)))
+                        .border(d(1.5f), C.White, RoundedCornerShape(d(9f))),
+                    contentScale = ContentScale.Crop
+                )
+            }"""
+        )
         source = source.replace("""                IconFilter(Modifier.size(d(62f)), state.filterOn)
                 Spacer(Modifier.height(d(10f)))
                 Tx("BỘ LỌC", fs(22f))""", """                IconFilter(Modifier.size(d(62f)), state.filterOn)""")
@@ -451,7 +482,69 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                 }
             }"""
         check(source.contains(filterPanelOld)) { "Fuji 3.2 filter panel animation anchor not found." }
+        val filterSwatchHelper = """@Composable
+private fun FilterLookSwatch(id: String, selected: Boolean) {
+    val key = id.lowercase()
+    val colours = when {
+        key.contains("acros") || key.contains("bw") || key.contains("mono") ->
+            Color(0xFF303236) to Color(0xFFD8DADD)
+        key.contains("kodak") || key.contains("warm") || key.contains("negative") ->
+            Color(0xFFD98242) to Color(0xFF4B2D35)
+        key.contains("chrome") || key.contains("cinema") || key.contains("arri") ->
+            Color(0xFF274F6B) to Color(0xFFE0A96D)
+        key.contains("leica") || key.contains("contrast") ->
+            Color(0xFF1F252B) to Color(0xFFB9C4D0)
+        key.contains("vivid") || key.contains("vibrant") || key.contains("positive") ->
+            Color(0xFFDE4F57) to Color(0xFF3F9C8B)
+        else -> listOf(
+            Color(0xFF5E778C) to Color(0xFFD4AE82),
+            Color(0xFFB55E4F) to Color(0xFFE2B67A),
+            Color(0xFF3E765F) to Color(0xFFBACB92),
+            Color(0xFF4E5E9B) to Color(0xFFB7A0D2),
+            Color(0xFF7A4B77) to Color(0xFFDAA6BD),
+            Color(0xFF355F72) to Color(0xFF8CC7CE),
+            Color(0xFF8C7545) to Color(0xFFD6CB9A),
+            Color(0xFF6E7480) to Color(0xFFC0C8CD)
+        )[(key.hashCode() and Int.MAX_VALUE) % 8]
+    }
+    Box(
+        Modifier.size(d(54f), d(28f))
+            .clip(RoundedCornerShape(d(7f)))
+            .border(d(if (selected) 2f else 1f), if (selected) Color(0xFF70E5EE) else Color(0xFF8A9297), RoundedCornerShape(d(7f)))
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight().background(colours.first))
+            Box(Modifier.weight(1f).fillMaxHeight().background(colours.second))
+        }
+        Box(Modifier.fillMaxWidth().height(d(4f)).align(Alignment.BottomCenter).background(Color(0x66808080)))
+    }
+}
+
+"""
+        source = source.replace("@Composable\nprivate fun CameraFilterRow(", filterSwatchHelper + "@Composable\nprivate fun CameraFilterRow(")
         source = source.replace(filterPanelOld, filterPanelNew)
+        check(source.contains("private fun FilterLookSwatch(")) {
+            "4.1 filter swatch helper was not generated."
+        }
+        check(source.contains("state.albumThumbnail")) {
+            "4.1 recent-photo album slot was not generated."
+        }
+        check(source.contains("val isProcessing: Boolean = false")) {
+            "4.1 processing status was not added to camera UI state."
+        }
+        source = source.replace(
+            """                    state.filterRows.forEach { row ->
+                        CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) { a.onFilterSelect(row.first) }
+                    }""",
+            """                    state.filterRows.forEach { row ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(d(9f))) {
+                            FilterLookSwatch(row.first, state.activeFilterId == row.first)
+                            Box(Modifier.weight(1f)) {
+                                CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) { a.onFilterSelect(row.first) }
+                            }
+                        }
+                    }"""
+        )
 
         // The theme switch is in the narrow camera-body column, under Settings.
         val settingsButton = """        MetalButton(r(1028f, 377f, 84f, 164f), d(22f), onClick = actions.onSetting) {
@@ -460,10 +553,7 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
             }
         }"""
         check(source.contains(settingsButton)) { "Fuji 3.2 Settings key anchor not found." }
-        source = source.replace(settingsButton, settingsButton + """
-        MetalButton(r(1028f, 588f, 84f, 82f), d(22f), onClick = actions.onTheme) {
-            IconSunMoon(Modifier.size(d(48f)), state.lightUi)
-        }""")
+        source = source.replace(settingsButton, settingsButton)
         // 3.5.0: restore the supplied leather body panel without changing camera geometry.
         source = source.replace(
             "Box(r(1180f, 95f, 565f, 297f).background(Color(0xFF87898B), RoundedCornerShape(d(42f))).border(d(2f), Color(0xFF55585A), RoundedCornerShape(d(42f))))",
@@ -556,6 +646,22 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         check(source.startsWith("package com.example.camui")) {
             "Fuji 4.0 generated source lost its Kotlin package declaration."
         }
+        val fuji410UiImports = listOf(
+            "import androidx.compose.foundation.Image",
+            "import androidx.compose.foundation.border",
+            "import androidx.compose.foundation.layout.fillMaxHeight",
+            "import androidx.compose.ui.draw.clip",
+            "import androidx.compose.ui.layout.ContentScale",
+            "import androidx.compose.ui.graphics.ImageBitmap"
+        )
+        fuji410UiImports.forEach { importLine ->
+            if (!source.contains(importLine)) {
+                source = source.replace(
+                    "package com.example.camui",
+                    "package com.example.camui\\n" + importLine
+                )
+            }
+        }
         check(source.contains("Leather(leather, state.lightUi)")) {
             "Fuji 4.0 right control panel did not receive its Leather background."
         }
@@ -565,6 +671,14 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         check(source.contains("BATTERY LOW")) {
             "Fuji 4.0 battery warning HUD was not inserted into CameraUi."
         }
+        source = source.replace(
+            """    val batteryBlinkOn: Boolean = true,
+)""",
+            """    val batteryBlinkOn: Boolean = true,
+    val albumThumbnail: ImageBitmap? = null,
+    val isProcessing: Boolean = false,
+)"""
+        )
         check(source.contains("state.horizonRollDegrees")) {
             "Fuji 4.0 horizon level overlay was not inserted into CameraUi."
         }
@@ -866,7 +980,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(px(150f), ly), Offset(px(436f), ly)", "Offset(px(130f), ly), Offset(px(490f), ly)")
         source = source.replace("Offset(px(672f), ly), Offset(px(1074f), ly)", "Offset(px(760f), ly), Offset(px(1138f), ly)")
         source = source.replace("        // cột giữa\n        drawRoundRect(\n            Color(0xFF161719), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)), CornerRadius(px(22f)),\n        )\n        drawRoundRect(\n            Color(0xFF2C2D30), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)),\n            CornerRadius(px(22f)), style = Stroke(px(1.5f)),\n        )\n", "")
-        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(702f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        // đường kẻ + chân trang")
+        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(702f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        listOf(126f to 57f, 1032f to 57f, 126f to 744f, 1032f to 744f).forEach { (x, y) ->\n            drawCircle(Color(0xFF303437), px(5.5f), Offset(px(x), py(y)))\n            drawCircle(Color(0xFFB7BDC0), px(3.2f), Offset(px(x), py(y)))\n            drawLine(Color(0xFF50575A), Offset(px(x - 1.8f), py(y)), Offset(px(x + 1.8f), py(y)), px(0.8f))\n        }\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(74f)), Offset(px(1005f), py(74f)), px(1f))\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(726f)), Offset(px(1005f), py(726f)), px(1f))\n        // đường kẻ + chân trang")
         source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
         source = source.replace("        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {", "        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        if (s.nightShotEnabled) {\n            FujiIconGlyph(\"moon\", Modifier.size(d(19f)), Color(0xFF9DECF4))\n            Tx(s.nightShotDurationSeconds.toString() + \"s\", fs(14f), Color(0xFF9DECF4), family = FontFamily.SansSerif)\n        }\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {")
         source = source.replace("r(184f, 608f, 330f, 32f)", "r(184f, 608f, 500f, 32f)")
@@ -930,7 +1044,6 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
 // 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""
         )
         source = source.replace(
-            """        // ô AF + 3 góc khung""",
             """        if (state.zoomBarVisible) {
             ZoomBar(
                 r(402f, 115f, 385f, 25f),
@@ -941,10 +1054,11 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
                 actions.onZoomFinished
             )
         }
-        // ô AF + 3 góc khung"""
+        // ô AF + 3 góc khung""",
+            """        // ô AF + 3 góc khung"""
         )
-        check(source.contains("state.zoomBarVisible") && source.contains("ZoomBar(")) {
-            "4.0 zoom bar overlay was not generated."
+        check(!source.contains("ZoomBar(\n                r(402f, 115f")) {
+            "4.1 zoom bar should be absent from the camera interface."
         }
         check(source.contains("state.fullscreenPreview")) { "Fullscreen preview state was not generated." }
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }
@@ -954,6 +1068,12 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         // Ported from CameraUi (1).kt in BaoGiaHeo/CamUI-build:
         // deterministic, seamless 256px leather grain when no real Painter is supplied.
         check(source.contains("import androidx.compose.ui.graphics.painter.Painter")) { "Leather fallback import anchor missing." }
+        if (!source.contains("import androidx.compose.ui.graphics.ImageBitmap")) {
+            source = source.replace(
+                "import androidx.compose.ui.graphics.painter.Painter",
+                "import androidx.compose.ui.graphics.ImageBitmap\nimport androidx.compose.ui.graphics.painter.Painter"
+            )
+        }
         source = source.replace("import androidx.compose.ui.graphics.painter.Painter", """import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.draw.drawWithCache

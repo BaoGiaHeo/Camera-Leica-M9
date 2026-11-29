@@ -1033,6 +1033,21 @@ fun CameraScreen(
         onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
     var countdown by remember { mutableIntStateOf(0) }
+    var focusReticleVisible by remember { mutableStateOf(false) }
+    var focusReticleX by remember { mutableFloatStateOf(0.5f) }
+    var focusReticleY by remember { mutableFloatStateOf(0.5f) }
+    var focusReticleGeneration by remember { mutableIntStateOf(0) }
+    fun showFocusReticle(x: Float, y: Float) {
+        focusReticleX = x.coerceIn(0.04f, 0.96f)
+        focusReticleY = y.coerceIn(0.04f, 0.96f)
+        focusReticleVisible = true
+        focusReticleGeneration++
+        val requestId = focusReticleGeneration
+        scope.launch {
+            delay(1_050L)
+            if (focusReticleGeneration == requestId) focusReticleVisible = false
+        }
+    }
     var showQuick by remember { mutableStateOf(false) }
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     val previewFpsEstimator = remember { PreviewFpsEstimator() }
@@ -1366,6 +1381,62 @@ fun CameraScreen(
     var peakPoints by remember { mutableStateOf(emptyList<Offset>()) }
     var zebraPoints by remember { mutableStateOf(emptyList<Offset>()) }
     var lastUri by remember { mutableStateOf<Uri?>(null) }
+    var latestAlbumThumbnail by remember {
+        mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
+    }
+    fun queryLatestGalleryPhoto(): Uri? {
+        val projection = arrayOf(MediaStore.Images.Media._ID)
+        val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            "${MediaStore.Images.Media.RELATIVE_PATH} LIKE ?"
+        } else null
+        val selectionArgs = if (selection != null) arrayOf("Pictures/FujifilmMode%") else null
+        return runCatching {
+            context.contentResolver.query(
+                MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                projection,
+                selection,
+                selectionArgs,
+                MediaStore.Images.Media.DATE_ADDED + " DESC"
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) ContentUris.withAppendedId(
+                    MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cursor.getLong(0)
+                ) else null
+            }
+        }.getOrNull()
+    }
+    fun openLatestPhotoInNativeGallery() {
+        val uri = lastUri ?: queryLatestGalleryPhoto()
+        if (uri == null) {
+            onOpenAlbum(null)
+            return
+        }
+        val viewIntent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, "image/jpeg")
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        runCatching {
+            context.startActivity(Intent.createChooser(viewIntent, "Xem ảnh gần nhất"))
+        }.onFailure {
+            android.util.Log.w("FUJI_ALBUM", "Native image viewer unavailable; opening in-app album", it)
+            onOpenAlbum(uri)
+        }
+    }
+    LaunchedEffect(isProcessing, lastUri) {
+        if (isProcessing) return@LaunchedEffect
+        delay(180L)
+        val uri = lastUri ?: withContext(Dispatchers.IO) { queryLatestGalleryPhoto() }
+        if (uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val thumbnail = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.loadThumbnail(uri, Size(160, 160), null)
+                }
+            }.getOrNull()
+            if (thumbnail != null) {
+                latestAlbumThumbnail = thumbnail.asImageBitmap()
+                if (lastUri == null) lastUri = uri
+            }
+        }
+    }
     var captureTimestampForThumbnail by remember { mutableLongStateOf(0L) }
     var captureStartedRealtimeForThumbnail by remember { mutableLongStateOf(0L) }
     var thumbnailLatencyRecordedForCapture by remember { mutableLongStateOf(0L) }
@@ -1793,15 +1864,11 @@ fun CameraScreen(
     var modeActivationMessage by remember { mutableStateOf<String?>(null) }
     val modeActivationAlpha = remember { Animatable(0f) }
     LaunchedEffect(modeActivationMessage) {
-        val message = modeActivationMessage ?: return@LaunchedEffect
+        modeActivationMessage ?: return@LaunchedEffect
         modeActivationAlpha.snapTo(0f)
-        modeActivationAlpha.animateTo(1f, tween(250, easing = FastOutSlowInEasing))
-        delay(600L)
-        val readyDeadline = SystemClock.elapsedRealtime() + 20_000L
-        while ((!captureSetupReady || camera == null) && SystemClock.elapsedRealtime() < readyDeadline) {
-            delay(50L)
-        }
-        modeActivationAlpha.animateTo(0f, tween(250, easing = FastOutSlowInEasing))
+        modeActivationAlpha.animateTo(1f, tween(180, easing = FastOutSlowInEasing))
+        delay(1_050L)
+        modeActivationAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         modeActivationMessage = null
     }
     LaunchedEffect(mode, ratioIdx, showQuick, filterDialogVisible, showLunaDream) {
@@ -6662,6 +6729,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
         }
         zoomAnimationJob = scope.launch {
+            var lastZoomCameraCommandNs = 0L
             val animatedZoom = Animatable(start)
             animatedZoom.animateTo(
                 targetValue = safeTarget,
@@ -6674,8 +6742,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     assessment = zoomAssessment
                 )
                 val currentCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: state.zoomRatio
-                if (abs(currentCameraRatio - plan.cameraControlZoomRatio) > 0.002f) {
+                val nowNs = SystemClock.elapsedRealtimeNanos()
+                if (abs(currentCameraRatio - plan.cameraControlZoomRatio) > 0.002f &&
+                    (lastZoomCameraCommandNs == 0L || nowNs - lastZoomCameraCommandNs >= 33_333_333L ||
+                        value >= safeTarget - 0.0001f)
+                ) {
                     activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                    lastZoomCameraCommandNs = nowNs
                 }
                 zoomSel = plan.effectiveZoomRatio
                 actualZoomRatio = plan.effectiveZoomRatio
@@ -6691,8 +6764,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val zoomBarPhysicalDetailsState = rememberUpdatedState(activePhysicalCameraDetails)
     val zoomBarInventoryState = rememberUpdatedState(camera2Inventory)
     LaunchedEffect(zoomBarRequests) {
+        var lastZoomCameraCommandNs = 0L
         for (firstRequest in zoomBarRequests) {
-            // Conflate pointer movement into at most one CameraControl command per display frame.
+            // Coalesce pointer movement and limit hardware zoom requests to 30Hz.
+            val nowNs = SystemClock.elapsedRealtimeNanos()
+            val waitNs = if (lastZoomCameraCommandNs == 0L) 0L
+                else (33_333_333L - (nowNs - lastZoomCameraCommandNs)).coerceAtLeast(0L)
+            if (waitNs > 0L) delay((waitNs / 1_000_000L).coerceAtLeast(1L))
             withFrameNanos { }
             var latestRequest = firstRequest
             while (true) {
@@ -6716,8 +6794,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             if (abs(observedCameraRatio - plan.cameraControlZoomRatio) > 0.002f) {
                 runCatching {
                     activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                    lastZoomCameraCommandNs = SystemClock.elapsedRealtimeNanos()
                 }.onFailure {
-                    android.util.Log.w("FUJI_ZOOM_BAR", "Could not apply vsync zoom target=${plan.cameraControlZoomRatio}", it)
+                    android.util.Log.w("FUJI_ZOOM_BAR", "Could not apply throttled zoom target=${plan.cameraControlZoomRatio}", it)
                 }
             }
             // Apply physical and digital crop together during the gesture, not only
@@ -7622,7 +7701,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     Image(
                                         bitmap = frozen,
                                         contentDescription = null,
-                                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = frozenPreviewAlpha },
+                                        modifier = Modifier.fillMaxSize()
+                                            .blur(if (isProcessing) 10.dp else 0.dp)
+                                            .graphicsLayer { alpha = frozenPreviewAlpha },
                                         contentScale = ContentScale.FillBounds
                                     )
                                 }
@@ -9005,9 +9086,46 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             if (!hasCam) {
                 Text(localizedUiText(context, "NO SIGNAL"), color = Color(0xFFE8442B),
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-            } else if (previewStreamState != PreviewView.StreamState.STREAMING) {
-                Text(localizedUiText(context, "STARTING..."), color = FujiSkin.lcdGreen, fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
+            }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                AnimatedVisibility(
+                    visible = focusReticleVisible && !isProcessing,
+                    modifier = Modifier.offset(
+                        x = maxWidth * focusReticleX - 32.dp,
+                        y = maxHeight * focusReticleY - 32.dp
+                    ),
+                    enter = fadeIn(tween(120)) + scaleIn(
+                        animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f),
+                        initialScale = 1.34f
+                    ),
+                    exit = fadeOut(tween(220)) + scaleOut(
+                        targetScale = 0.82f,
+                        animationSpec = tween(200, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    Canvas(Modifier.size(64.dp)) {
+                        val stroke = 2.dp.toPx()
+                        val arm = 16.dp.toPx()
+                        val inset = 5.dp.toPx()
+                        val color = when {
+                            centerAfStatus < 0 -> Color(0xFFFF6262)
+                            centerAfStatus > 0 -> Color(0xFF70E69B)
+                            else -> Color(0xFFFFC85A)
+                        }
+                        val left = inset
+                        val top = inset
+                        val right = size.width - inset
+                        val bottom = size.height - inset
+                        drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left + arm, top), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left, top + arm), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, top), androidx.compose.ui.geometry.Offset(right, top), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Offset(right, top + arm), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom - arm), androidx.compose.ui.geometry.Offset(left, bottom), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom), androidx.compose.ui.geometry.Offset(left + arm, bottom), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, bottom), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
+                        drawLine(color, androidx.compose.ui.geometry.Offset(right, bottom - arm), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
+                    }
+                }
             }
         }
     }
@@ -9076,13 +9194,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val uiShutter01 = shutterRange?.let { range ->
                 val low = range.lower.toDouble().coerceAtLeast(1.0)
                 val high = range.upper.toDouble().coerceAtLeast(low)
-                val value = manualShutterNs.toDouble().coerceIn(low, high)
+                val liveValue = if (manualShutterEnabled) manualShutterNs else shutterNs
+                val value = (liveValue.takeIf { it > 0L } ?: manualShutterNs).toDouble().coerceIn(low, high)
                 if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
             } ?: 0.5f
             val uiIso01 = isoRange?.let { range ->
                 val low = range.lower.toDouble().coerceAtLeast(1.0)
                 val high = range.upper.toDouble().coerceAtLeast(low)
-                val value = manualIso.toDouble().coerceIn(low, high)
+                val liveValue = if (manualIsoEnabled) manualIso else iso
+                val value = (liveValue.takeIf { it > 0 } ?: manualIso).toDouble().coerceIn(low, high)
                 if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
             } ?: 0.5f
             var lastUiDragTickMs by remember { mutableLongStateOf(0L) }
@@ -9104,6 +9224,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 flashPulseEnabled = flashPulseEnabled,
                 shutter01 = uiShutter01,
                 iso01 = uiIso01,
+                albumThumbnail = latestAlbumThumbnail,
+                isProcessing = isProcessing,
                 kelvin01 = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
                 lunaSummary = if (lunaDreamMode == "off") "Original" else "LunaDream: $uiLunaLabel",
                 cameraSummary = listOf(
@@ -9129,7 +9251,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 batteryText = if (batteryCharging) "CHARGING" else "GOOD",
                 tempC = measuredBatteryTempC.coerceAtLeast(0),
                 timerSeconds = timerSec,
-                timerMenuVisible = timerMenuVisible,
+                timerMenuVisible = false,
                 countdown = countdown,
                 levelVisible = levelEnabled,
                 horizonRollDegrees = horizonRollDegrees,
@@ -9154,8 +9276,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 lunaLabel = uiLunaLabel,
                 busy = isProcessing,
                 leafOn = uiLeafEnabled,
-                afX = uiAfX,
-                afY = uiAfY,
+                afX = if (focusReticleVisible) uiAfX else -2f,
+                afY = if (focusReticleVisible) uiAfY else -2f,
                 afState = when {
                     focusLocked -> AfState.LOCKED
                     centerAfStatus < 0 -> AfState.FAILED
@@ -9187,11 +9309,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     CrashContextDiagnostics.recordUiEvent("CAMERA_ILLUMINATION mode=$nextMode")
                 },
                 onFilterSelect = { selected ->
+                    val nextFilter = if (
+                        selected != "None" && activeFilter.equals(selected, ignoreCase = true)
+                    ) "None" else selected
                     FujiFeedback.keyTick(context)
-                    activeFilter = selected
-                    appPrefs.edit().putString("selected_filter", selected).apply()
+                    activeFilter = nextFilter
+                    appPrefs.edit().putString("selected_filter", nextFilter).apply()
                     filterDialogVisible = false
-                    CrashContextDiagnostics.recordUiEvent("PREVIEW_FILTER_REQUESTED id=$selected")
+                    CrashContextDiagnostics.recordUiEvent("PREVIEW_FILTER_REQUESTED id=$nextFilter")
                 },
                 onShutterFraction = { fraction -> queueManualShutterFraction(fraction) },
                 onIsoFraction = { fraction -> queueManualIsoFraction(fraction) },
@@ -9216,16 +9341,23 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     appPrefs.edit().putBoolean("pro_manual_wb_enabled", false).apply()
                     camera?.let { active -> runCatching { applyAutoWhiteBalance(active) } }
                 },
-                onTimerMenu = { timerMenuVisible = !timerMenuVisible },
+                onTimerMenu = {
+                    timerSec = when (timerSec) {
+                        0 -> 3
+                        3 -> 5
+                        5 -> 10
+                        else -> 0
+                    }
+                    appPrefs.edit().putInt("camera_timer_seconds", timerSec).apply()
+                    timerMenuVisible = false
+                },
                 onFullscreenPreview = {
                     previewHudHidden = !previewHudHidden
                     if (previewHudHidden) showQuick = false
                 },
                 onCycleNightShot = {
                     if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {
-                        Toast.makeText(context, "Đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
-                    } else if (lunaDreamMode != "off" && nightShotMode != "night") {
-                        Toast.makeText(context, "Hãy tắt LunaDream trước khi bật Night Shot.", Toast.LENGTH_LONG).show()
+                        modeActivationMessage = "ĐANG XỬ LÝ ẢNH · VUI LÒNG CHỜ"
                     } else {
                         val nextDuration = when {
                             nightShotMode != "night" -> 3
@@ -9233,19 +9365,21 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             nightShotDurationSeconds == 5 -> 10
                             else -> 0
                         }
+                        if (nextDuration > 0 && lunaDreamMode != "off") {
+                            lunaDreamMode = "off"
+                            appPrefs.edit().putString("lunadream_mode", "off").apply()
+                        }
                         nightShotMode = if (nextDuration == 0) "off" else "night"
                         if (nextDuration > 0) nightShotDurationSeconds = nextDuration
                         appPrefs.edit()
                             .putString("nightshot_mode", nightShotMode)
                             .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
                             .apply()
-                        if (nightShotMode == "night") {
-                            showLunaDream = false
-                            showQuick = false
-                            localizedToast(context, "Night Shot " + nightShotDurationSeconds + "s · mục tiêu 8 FPS", Toast.LENGTH_SHORT).show()
-                        } else {
-                            localizedToast(context, "Night Shot đã tắt.", Toast.LENGTH_SHORT).show()
-                        }
+                        showLunaDream = false
+                        showQuick = false
+                        modeActivationMessage = if (nightShotMode == "night") {
+                            "NIGHT SHOT · " + nightShotDurationSeconds + " s\nMỤC TIÊU 8 FPS"
+                        } else "NIGHT SHOT ĐÃ TẮT"
                     }
                 },
                 onTimerSelect = { seconds ->
@@ -9285,6 +9419,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onAfL = { afX, afY ->
                     uiAfX = afX.coerceIn(0f, 1f)
                     uiAfY = afY.coerceIn(0f, 1f)
+                    showFocusReticle(uiAfX, uiAfY)
                     camera?.let { active ->
                         if (focusLocked) {
                             invalidatePendingFocusLock(active)
@@ -9344,6 +9479,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onTapFocus = { x, y ->
                     uiAfX = x.coerceIn(0f, 1f)
                     uiAfY = y.coerceIn(0f, 1f)
+                    showFocusReticle(uiAfX, uiAfY)
                     camera?.let { active ->
                         val px = (previewView.width * x).coerceIn(0f, previewView.width.toFloat())
                         val py = (previewView.height * y).coerceIn(0f, previewView.height.toFloat())
@@ -9354,7 +9490,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         centerAfStatus = 0
                     }
                 },
-                onAlbum = { onOpenAlbum(null) },
+                onAlbum = { openLatestPhotoInNativeGallery() },
                 onFilter = { filterDialogVisible = !filterDialogVisible },
                 onLuna = {
                     when {
@@ -9533,25 +9669,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onNightShotToggle = { enabled ->
                     if (enabled && lunaDreamMode != "off") {
-                        Toast.makeText(context, "Hãy tắt LunaDream trước khi bật Night Shot.", Toast.LENGTH_LONG).show()
-                    } else {
-                        nightShotMode = if (enabled) "night" else "off"
-                        if (enabled && nightShotDurationSeconds !in listOf(5, 10, 3)) nightShotDurationSeconds = 5
-                        appPrefs.edit()
-                            .putString("nightshot_mode", nightShotMode)
-                            .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
-                            .apply()
-                        if (enabled) {
-                            showLunaDream = false
-                            modeActivationMessage = "Night Shot ĐÃ KÍCH HOẠT VUI LÒNG CHỜ"
-                        }
+                        lunaDreamMode = "off"
+                        appPrefs.edit().putString("lunadream_mode", "off").apply()
                     }
+                    nightShotMode = if (enabled) "night" else "off"
+                    if (enabled && nightShotDurationSeconds !in listOf(5, 10, 3)) nightShotDurationSeconds = 5
+                    appPrefs.edit()
+                        .putString("nightshot_mode", nightShotMode)
+                        .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
+                        .apply()
+                    showLunaDream = false
+                    modeActivationMessage = if (enabled) {
+                        "NIGHT SHOT · " + nightShotDurationSeconds + " s\nMỤC TIÊU 8 FPS"
+                    } else "NIGHT SHOT ĐÃ TẮT"
                 },
                 selectedMode = lunaDreamMode,
                 targetHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape),
                 onSelectedModeChange = { selected ->
                     if (selected != "off" && nightShotMode != "off") {
-                        Toast.makeText(context, "Hãy tắt Night Shot trước khi chọn LunaDream.", Toast.LENGTH_LONG).show()
+                        modeActivationMessage = "HÃY TẮT NIGHT SHOT TRƯỚC KHI CHỌN LUNADREAM"
                     } else {
                         lunaDreamMode = selected
                         appPrefs.edit().putString("lunadream_mode", selected).apply()
@@ -9579,17 +9715,27 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 Box(
                     Modifier.fillMaxSize()
                         .graphicsLayer { alpha = modeActivationAlpha.value }
-                        .background(Color.Black),
-                    contentAlignment = Alignment.Center
+                        .background(Color.Transparent)
+                        .padding(top = 24.dp),
+                    contentAlignment = Alignment.TopCenter
                 ) {
-                    Text(
-                        modeActivationMessage.orEmpty(),
-                        color = Color.White,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 32.dp)
-                    )
+                    Row(
+                        Modifier.clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xE91A252B))
+                            .border(1.dp, Color(0xFF46D9E8), RoundedCornerShape(16.dp))
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FujiIconGlyph("moon", Modifier.size(24.dp), Color(0xFF75E7F0))
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            modeActivationMessage.orEmpty(),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Start
+                        )
+                    }
                 }
             }
         }

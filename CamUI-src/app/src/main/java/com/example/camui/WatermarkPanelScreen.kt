@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.provider.MediaStore
+import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -14,6 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,7 +48,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -54,6 +58,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -89,7 +94,18 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     var locationEnabled by remember { mutableStateOf(prefs.getBoolean("watermark_location_enabled", true)) }
     var locationMode by remember { mutableStateOf(prefs.getString("watermark_location_mode", "PLACE") ?: "PLACE") }
     var trueFocal by remember { mutableStateOf(prefs.getBoolean("watermark_use_true_focal", false)) }
-    var customModel by remember { mutableStateOf(prefs.getString("watermark_custom_model", "") ?: "") }
+    val defaultModel = remember(context) {
+        resolveWatermarkDeviceName(
+            customName = null, marketName = null, globalDeviceName = null,
+            manufacturer = Build.MANUFACTURER, model = Build.MODEL
+        )
+    }
+    var customModel by remember(prefs, defaultModel) {
+        mutableStateOf(
+            (prefs.getString("watermark_custom_model", "") ?: "").takeIf { it.isNotBlank() }
+                ?: defaultModel
+        )
+    }
     var saveMode by remember { mutableStateOf(prefs.getString("watermark_save_mode", "watermarked") ?: "watermarked") }
     var sourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var previewBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -106,7 +122,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
         saveMode = saveMode
     )
     val previewMetadata = WatermarkPhotoMetadata(
-        cameraName = customModel.trim(),
+        cameraName = customModel.trim().ifBlank { defaultModel },
         lensName = "Main",
         focal35mm = "35mm",
         trueFocalLength = "23mm",
@@ -189,16 +205,22 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 )
                 Box(
                     Modifier.weight(1f).fillMaxWidth()
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(ComposeColor(0xFF666666))
-                        .border(1.dp, ComposeColor(0xFF596366), RoundedCornerShape(4.dp)),
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Brush.verticalGradient(listOf(
+                            ComposeColor(0xFF080A0C), ComposeColor(0xFF15191D), ComposeColor(0xFF090A0C)
+                        )))
+                        .border(1.dp, ComposeColor(0xFF465159), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     previewBitmap?.let {
                         Image(
                             bitmap = it.asImageBitmap(),
                             contentDescription = stringResource(R.string.watermark_preview),
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier.fillMaxWidth(0.94f)
+                                .aspectRatio(4f / 3f)
+                                .shadow(10.dp, RoundedCornerShape(7.dp))
+                                .clip(RoundedCornerShape(7.dp))
+                                .border(1.dp, ComposeColor(0xFF68747B), RoundedCornerShape(7.dp)),
                             contentScale = ContentScale.Fit
                         )
                     } ?: Text(
@@ -210,9 +232,15 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             }
             Column(
                 Modifier.weight(0.95f).fillMaxHeight()
+                    .shadow(10.dp, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Brush.verticalGradient(listOf(
+                        ComposeColor(0xFF202428), ComposeColor(0xFF15191C), ComposeColor(0xFF0D1012)
+                    )))
+                    .border(1.dp, ComposeColor(0xFF465159), RoundedCornerShape(14.dp))
                     .verticalScroll(rememberScrollState())
-                    .padding(end = 4.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.watermark_enabled), color = ComposeColor.White, fontWeight = FontWeight.Bold)
@@ -337,7 +365,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         locationEnabled = true
                         locationMode = "PLACE"
                         trueFocal = false
-                        customModel = ""
+                        customModel = defaultModel
                         saveMode = "watermarked"
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -362,7 +390,13 @@ private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolea
 
 @Composable
 private fun WatermarkChoice(selected: Boolean, label: String, onClick: () -> Unit) {
-    Button(onClick = onClick) {
+    val shape = RoundedCornerShape(10.dp)
+    Button(
+        onClick = onClick,
+        modifier = Modifier.shadow(if (selected) 6.dp else 2.dp, shape)
+            .border(1.dp, if (selected) ComposeColor(0xFFFFB24A) else ComposeColor(0xFF465159), shape),
+        shape = shape
+    ) {
         Text(
             label,
             color = if (selected) ComposeColor.White else ComposeColor(0xFFCCCCCC),
@@ -414,7 +448,24 @@ private suspend fun loadWatermarkPreviewPhoto(context: Context): Bitmap = withCo
             }
         }.getOrNull()
     }
-    latest ?: Bitmap.createBitmap(960, 640, Bitmap.Config.RGB_565).also { bitmap ->
-        Canvas(bitmap).drawColor(Color.rgb(118, 118, 118))
+    latest?.let { bitmap ->
+        val targetRatio = 4f / 3f
+        val ratio = bitmap.width.toFloat() / bitmap.height.coerceAtLeast(1)
+        val cropWidth: Int
+        val cropHeight: Int
+        if (ratio > targetRatio) {
+            cropHeight = bitmap.height
+            cropWidth = (cropHeight * targetRatio).roundToInt().coerceIn(1, bitmap.width)
+        } else {
+            cropWidth = bitmap.width
+            cropHeight = (cropWidth / targetRatio).roundToInt().coerceIn(1, bitmap.height)
+        }
+        if (cropWidth == bitmap.width && cropHeight == bitmap.height) bitmap
+        else Bitmap.createBitmap(
+            bitmap, (bitmap.width - cropWidth) / 2, (bitmap.height - cropHeight) / 2,
+            cropWidth, cropHeight
+        ).also { if (!bitmap.isRecycled) bitmap.recycle() }
+    } ?: Bitmap.createBitmap(960, 720, Bitmap.Config.RGB_565).also { bitmap ->
+        Canvas(bitmap).drawColor(Color.rgb(8, 9, 11))
     }
 }

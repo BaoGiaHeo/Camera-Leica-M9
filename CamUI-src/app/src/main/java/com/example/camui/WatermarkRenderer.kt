@@ -185,7 +185,7 @@ internal object WatermarkRenderer {
         drawSourceAtNativeSize(canvas, source, geometry.photoRect)
         when (geometry.layout) {
             WatermarkLayoutType.BAR -> drawBar(context, canvas, geometry, settings, metadata, fonts, primary, secondary)
-            WatermarkLayoutType.CAPTION -> drawCaption(canvas, geometry, settings, metadata, fonts)
+            WatermarkLayoutType.CAPTION -> drawCaption(context, canvas, geometry, settings, metadata, fonts, isDark)
             WatermarkLayoutType.GALLERY -> drawGallery(context, canvas, geometry, settings, metadata, fonts)
             WatermarkLayoutType.BLACK -> drawBlack(context, canvas, geometry, settings, metadata, fonts)
             WatermarkLayoutType.DOT_LIGHT, WatermarkLayoutType.DOT_DARK ->
@@ -335,22 +335,42 @@ internal object WatermarkRenderer {
     }
 
     private fun drawCaption(
-        canvas: Canvas, geometry: WatermarkLayoutGeometry, settings: WatermarkLayoutSettings,
-        metadata: WatermarkPhotoMetadata, fonts: Fonts
+        context: Context,
+        canvas: Canvas,
+        geometry: WatermarkLayoutGeometry,
+        settings: WatermarkLayoutSettings,
+        metadata: WatermarkPhotoMetadata,
+        fonts: Fonts,
+        dark: Boolean
     ) {
         val footerTop = geometry.photoRect.bottom
         val centerX = geometry.canvasWidth * 0.5f
-        val s = geometry.shortSide
+        val s = geometry.shortSide * settings.sizeScale
+        val primary = if (dark) WHITE else BLACK
+        val secondary = if (dark) 0xFFB7B7BC.toInt() else 0xFF6E6E6E.toInt()
         val location = metadata.visibleLocation(settings)
         drawRichLine(
             canvas,
             listOf(
-                Fragment("Shot on ", fonts.regular, 0xFF6E6E6E.toInt(), fonts.regularCapRatio),
-                Fragment(metadata.cameraName, fonts.semibold, 0xFF111111.toInt(), fonts.semiboldCapRatio),
-                Fragment(" | ", fonts.regular, 0xFF9A9A9A.toInt(), fonts.regularCapRatio),
-                Fragment("FUJIFILM", fonts.semibold, 0xFF111111.toInt(), fonts.semiboldCapRatio)
+                Fragment("Shot on ", fonts.regular, secondary, fonts.regularCapRatio),
+                Fragment(metadata.cameraName, fonts.semibold, primary, fonts.semiboldCapRatio)
             ),
-            centerX, footerTop + s * 0.078f, geometry.canvasWidth * 0.90f, s * 0.025f * settings.sizeScale
+            geometry.canvasWidth * 0.36f,
+            footerTop + s * 0.078f,
+            geometry.canvasWidth * 0.64f,
+            s * 0.025f
+        )
+        val logoHeight = s * 0.030f
+        val logoWidth = logoHeight * 6.2f
+        val logoCenterX = geometry.canvasWidth * 0.82f
+        val logoCenterY = footerTop + s * 0.078f
+        drawLogo(
+            context, canvas,
+            WatermarkRect(
+                logoCenterX - logoWidth * 0.5f, logoCenterY - logoHeight * 0.5f,
+                logoCenterX + logoWidth * 0.5f, logoCenterY + logoHeight * 0.5f
+            ),
+            dark
         )
         val f = settings.fields
         val line2 = buildList {
@@ -361,14 +381,14 @@ internal object WatermarkRenderer {
         }.joinToString("  ")
         drawMeasuredText(
             canvas, line2, centerX, footerTop + s * 0.125f,
-            geometry.canvasWidth * 0.90f, s * 0.019f * settings.sizeScale,
-            fonts.regular, 0xFF8C8C8C.toInt(), fonts.regularCapRatio
+            geometry.canvasWidth * 0.90f, s * 0.019f,
+            fonts.regular, secondary, fonts.regularCapRatio
         )
         if (location.isNotBlank()) {
             drawMeasuredText(
                 canvas, location, centerX, footerTop + s * 0.172f,
-                geometry.canvasWidth * 0.90f, s * 0.019f * settings.sizeScale,
-                fonts.regular, 0xFFA0A0A0.toInt(), fonts.regularCapRatio
+                geometry.canvasWidth * 0.90f, s * 0.019f,
+                fonts.regular, secondary, fonts.regularCapRatio
             )
         }
     }

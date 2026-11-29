@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 35
-        versionName = "4.5.0"
+        versionCode = 36
+        versionName = "5.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -493,11 +493,11 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         )""")
         source = source.replace("""                    IconAlbum(Modifier.size(d(46f)), C.White)
                     Spacer(Modifier.height(d(10f)))
-                    Tx("Album", fs(22f))""", """                    IconAlbum(Modifier.size(d(54f)), C.White)""")
+                    Tx("Album", fs(22f))""", """                    IconAlbum(Modifier.size(d(60f)), C.White)""")
         source = source.replace(
-            "IconAlbum(Modifier.size(d(54f)), C.White)",
+            "IconAlbum(Modifier.size(d(60f)), C.White)",
             """if (state.albumThumbnail == null) {
-                IconAlbum(Modifier.size(d(54f)), C.White)
+                IconAlbum(Modifier.size(d(60f)), C.White)
             } else {
                 Image(
                     bitmap = state.albumThumbnail!!,
@@ -509,12 +509,12 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                 )
             }"""
         )
-        source = source.replace("""                IconFilter(Modifier.size(d(62f)), state.filterOn)
+        source = source.replace("""                IconFilter(Modifier.size(d(66f)), state.filterOn)
                 Spacer(Modifier.height(d(10f)))
-                Tx("BỘ LỌC", fs(22f))""", """                IconFilter(Modifier.size(d(62f)), state.filterOn)""")
+                Tx("BỘ LỌC", fs(22f))""", """                IconFilter(Modifier.size(d(66f)), state.filterOn)""")
         source = source.replace("""                IconMenu(Modifier.size(d(46f)), C.White)
                 Spacer(Modifier.height(d(8f)))
-                Tx("SETTING", fs(22f))""", """                IconMenu(Modifier.size(d(54f)), C.White)""")
+                Tx("SETTING", fs(22f))""", """                IconMenu(Modifier.size(d(60f)), C.White)""")
         source = source.replace("            Box(r(1448f, 337f, 62f, 38f), Alignment.CenterStart) { Tx(evText, fs(22f), align = TextAlign.Start) }\n", "")
 
         // Animate the inline filter list instead of replacing the whole camera panel abruptly.
@@ -643,7 +643,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         // The theme switch is in the narrow camera-body column, under Settings.
         val settingsButton = """        MetalButton(r(1028f, 377f, 84f, 164f), d(22f), onClick = actions.onSetting) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                IconMenu(Modifier.size(d(54f)), C.White)
+                IconMenu(Modifier.size(d(60f)), C.White)
             }
         }"""
         check(source.contains(settingsButton)) { "Fuji 3.2 Settings key anchor not found." }
@@ -1056,7 +1056,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         )
         source = source.replace("Offset(px(98f), py(24f)), Size(px(1030f), py(768f)), CornerRadius(px(76f))", "Offset(px(92f), py(24f)), Size(px(1072f), py(785f)), CornerRadius(px(72f))")
         source = source.replace("Color(0x55FFFFFF), Offset(px(10f), py(75f)), Size(px(1275f), py(715f)),\n            CornerRadius(px(60f)), style = Stroke(px(2f))", "Color(0x99C1C7CA), Offset(px(92f), py(24f)), Size(px(1072f), py(785f)),\n            CornerRadius(px(72f)), style = Stroke(px(3.5f))")
-        source = source.replace("r(112f, 48f, 913f, 682f).clip(RoundedCornerShape(d(40f)))", "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(100f)))")
+        source = source.replace("r(112f, 48f, 913f, 682f).clip(RoundedCornerShape(d(40f)))", "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(97f))).graphicsLayer { scaleX = 1.04f; scaleY = 1.04f }")
         source = source.replace("(112f + state.afX * 913f)", "(129f + state.afX * 900f)")
         source = source.replace("(48f + state.afY * 682f)", "(60f + state.afY * 680f)")
         source = source.replace("(112f + 913f * 0.5f)", "(129f + 900f * 0.5f)")
@@ -1068,10 +1068,11 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy)", "Offset(1040f * sx, 155f * sy), Offset(1040f * sx, 181f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
-        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1050f, 94f, 82f, 82f)")
-        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1050f, 250f, 82f, 82f)")
-        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1050f, 406f, 82f, 82f)")
-        source = source.replace("r(1028f, 588f, 84f, 82f)", "r(1050f, 562f, 82f, 82f)")
+        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1060f, 94f, 88f, 88f)")
+        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1060f, 250f, 88f, 88f)")
+        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1060f, 406f, 88f, 88f)")
+        source = source.replace("r(1028f, 588f, 84f, 82f)", "r(1060f, 562f, 88f, 88f)")
+        source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
         source = source.replace("r(1180f, 95f, 565f, 297f)", "r(1218f, 94f, 570f, 306f)")
         source = source.replace("r(1188f, 151f, 300f, 54f)", "r(1230f, 145f, 276f, 52f)")
         source = source.replace("r(1188f, 211f, 300f, 54f)", "r(1230f, 205f, 276f, 52f)")
@@ -1092,7 +1093,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(px(150f), ly), Offset(px(436f), ly)", "Offset(px(130f), ly), Offset(px(490f), ly)")
         source = source.replace("Offset(px(672f), ly), Offset(px(1074f), ly)", "Offset(px(760f), ly), Offset(px(1138f), ly)")
         source = source.replace("        // cột giữa\n        drawRoundRect(\n            Color(0xFF161719), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)), CornerRadius(px(22f)),\n        )\n        drawRoundRect(\n            Color(0xFF2C2D30), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)),\n            CornerRadius(px(22f)), style = Stroke(px(1.5f)),\n        )\n", "")
-        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(702f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        listOf(126f to 57f, 1032f to 57f, 126f to 744f, 1032f to 744f).forEach { (x, y) ->\n            drawCircle(Color(0xFF303437), px(5.5f), Offset(px(x), py(y)))\n            drawCircle(Color(0xFFB7BDC0), px(3.2f), Offset(px(x), py(y)))\n            drawLine(Color(0xFF50575A), Offset(px(x - 1.8f), py(y)), Offset(px(x + 1.8f), py(y)), px(0.8f))\n        }\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(74f)), Offset(px(1005f), py(74f)), px(1f))\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(726f)), Offset(px(1005f), py(726f)), px(1f))\n        // đường kẻ + chân trang")
+        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(688f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        listOf(126f to 57f, 1032f to 57f, 126f to 744f, 1032f to 744f).forEach { (x, y) ->\n            drawCircle(Color(0xFF303437), px(5.5f), Offset(px(x), py(y)))\n            drawCircle(Color(0xFFB7BDC0), px(3.2f), Offset(px(x), py(y)))\n            drawLine(Color(0xFF50575A), Offset(px(x - 1.8f), py(y)), Offset(px(x + 1.8f), py(y)), px(0.8f))\n        }\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(74f)), Offset(px(1005f), py(74f)), px(1f))\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(726f)), Offset(px(1005f), py(726f)), px(1f))\n        // đường kẻ + chân trang")
         source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
         source = source.replace("        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {", "        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        if (s.nightShotEnabled) {\n            FujiIconGlyph(\"moon\", Modifier.size(d(19f)), Color(0xFF9DECF4))\n            Tx(s.nightShotDurationSeconds.toString() + \"s\", fs(14f), Color(0xFF9DECF4), family = FontFamily.SansSerif)\n        }\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {")
         source = source.replace("r(184f, 608f, 330f, 32f)", "r(184f, 608f, 500f, 32f)")

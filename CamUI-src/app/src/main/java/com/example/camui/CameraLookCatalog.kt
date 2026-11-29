@@ -52,6 +52,35 @@ internal val builtInCameraLookGroupDefinitions = listOf(
         "Panasonic S9 Warm Tone",
         "Ricoh GR III",
         "Sigma BF"
+    )),
+    BuiltInCameraLookGroupDefinition("cloud_filters", listOf(
+        "High-Contrast Monochrome",
+        "Brown Fade",
+        "Blue Monochrome",
+        "Dream Blossom",
+        "Distinct",
+        "Black & Gold",
+        "Cool White",
+        "Original Portrait",
+        "Classic",
+        "Crimson Glow",
+        "Distant Mountain Teal",
+        "Neutral",
+        "Cream",
+        "Clean White",
+        "Bright Shine",
+        "Fresh",
+        "Clarity",
+        "Korean Film",
+        "Besson",
+        "Freehand Brushwork",
+        "High Contrast",
+        "High Texture",
+        "Reversal",
+        "Monsoon",
+        "Kyoto",
+        "Relaxed",
+        "Old Alley"
     ))
 )
 
@@ -161,7 +190,8 @@ private val builtInCameraLookCategoryNames = mapOf(
     "sony" to "Sony",
     "cinema_log" to "Điện ảnh / Log",
     "basic" to "Cơ bản",
-    "camera_looks" to "Camera Looks"
+    "camera_looks" to "Camera Looks",
+    "cloud_filters" to "Cloud Filters"
 )
 
 internal val builtInCameraLookPresetDefinitions: List<BuiltInCameraLookPresetDefinition> =
@@ -234,5 +264,5 @@ internal fun builtInCameraLookDefinition(id: String): BuiltInCameraLookPresetDef
     builtInCameraLookPresetDefinitions.firstOrNull { it.id == id }
 
 internal fun builtInCameraLookCatalogIsValid(): Boolean =
-    builtInCameraLookPresetDefinitions.size == 68 &&
-        builtInCameraLookPresetDefinitions.map { it.id }.toSet().size == 68
+    builtInCameraLookPresetDefinitions.size == 95 &&
+        builtInCameraLookPresetDefinitions.map { it.id }.toSet().size == 95

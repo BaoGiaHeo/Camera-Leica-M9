@@ -5584,6 +5584,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 stackedFrames.size
                                             }
                                             if (captureUseLunaDream) {
+                                                val captureStageSummary =
+                                                    "mode=" + captureLunaDreamModeLabel +
+                                                    "; validFrames=" + stackedFrames.size +
+                                                    "; targetFrames=" + maxFrames +
+                                                    "; minimumRequired=" + minimumFramesRequired +
+                                                    "; captureElapsedMs=" + burstElapsedMs +
+                                                    "; AE=" + temporaryAeLockApplied +
+                                                    "; AWB=" + temporaryAwbLockApplied +
+                                                    "; AF=" + temporaryAfLockApplied
+                                                android.util.Log.i("FUJI_LUNADREAM", "CAPTURE_BURST_COMPLETE " + captureStageSummary)
                                                 LunaDreamDiagnostics.record(
                                                     context,
                                                     "FRAME_CAPTURE_SUMMARY",
@@ -5899,57 +5909,50 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     withContext(Dispatchers.Main) { filterPreviewSourceBitmap = unfilteredPreview }
                                 }
                                 val lookPrefs = appPrefs
-                                val lookRequested = !captureIsUltraHdr && !captureRawOnly && (
-                                    (lookPrefs.getString("selected_filter", "None") ?: "None") != "None" ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_highlight", 0f)) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_shadow", 0f)) > 0.001f ||
-                                    lookPrefs.getFloat("film_custom_color_chrome", 0f) > 0.001f ||
-                                    lookPrefs.getFloat("film_custom_grain", 0f) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_temperature", 0f)) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_tone", 0f)) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_saturation", 1f) - 1f) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_hue", 0f)) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_custom_lightness", 0f)) > 0.001f ||
-                                    lookPrefs.getFloat("film_custom_sharpness", 0f) > 0.001f ||
-                                    lookPrefs.getFloat("film_custom_noise_reduction", 0f) > 0.001f ||
-                                    kotlin.math.abs(lookPrefs.getFloat("film_filter_intensity", 1f) - 1f) > 0.001f
-                                )
+                                val selectedLookForCapture =
+                                    (lookPrefs.getString("selected_filter", "None") ?: "None").trim()
+                                // Custom controls are scoped to an active film look, never to "None".
+                                val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
+                                    !selectedLookForCapture.equals("None", ignoreCase = true)
                                 val exportStageDurations = linkedMapOf<String, Long>()
                                 // For LunaDream 3.0, stamp LUT/watermark on the merged source before
                                 // the native tile resampler. The verified pixel region and EXIF sample
                                 // map are carried through the same resampling transform.
-                                val lunaDream30PreFinalized = if (
+                                val lunaDream30TilePreflightReady = if (
                                     captureUseLunaDream30 && lunaDreamApplied && !captureIsUltraHdr
                                 ) {
                                     val preStampStartedAtMs = SystemClock.elapsedRealtime()
                                     val preStamped = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            WatermarkFinalizer.ensure(
+                                            applyCameraWatermark(
                                                 context = context,
                                                 uri = saved,
                                                 focal = focal,
                                                 aperture = aperture,
                                                 shutter = shutterLabel,
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
+                                                preservePhotoAspectRatio = true,
+                                                applyFilter = !WatermarkPreferences.isEnabled(context),
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
-                                                }
+                                                },
+                                                forceSkipWatermark = true
                                             )
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            lunaDreamFailureReason = "Đóng LUT/watermark trước tile thất bại: $reason"
+                                            lunaDreamFailureReason = "Chuẩn bị watermark decision trước tile thất bại: $reason"
                                             CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                         }.getOrDefault(false)
                                     }
-                                    exportStageDurations["Watermark"] = maxOf(
-                                        exportStageDurations["Watermark"] ?: 0L,
+                                    exportStageDurations["Watermark decision"] = maxOf(
+                                        exportStageDurations["Watermark decision"] ?: 0L,
                                         SystemClock.elapsedRealtime() - preStampStartedAtMs
                                     )
                                     if (!preStamped) {
                                         lunaDreamFailureReason = lunaDreamFailureReason
-                                            ?: "Không xác minh được watermark/LUT trên ảnh ghép trước khi nâng tile."
+                                            ?: "Không xác minh được watermark decision marker trên ảnh ghép trước khi nâng tile."
                                         CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                     }
                                     preStamped
@@ -5967,7 +5970,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         captureUseLunaDream15 && lunaDreamApplied -> lunaDreamOutputTarget("luna15")?.targetPixels
                                         captureUseLunaDream20Stack && lunaDreamStackFallbackApplied -> 50_000_000L
                                         captureUseRawDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseLunaDream30 && lunaDreamApplied && lunaDream30PreFinalized -> lunaDreamOutputTarget("luna30")?.targetPixels
+                                        captureUseLunaDream30 && lunaDreamApplied && lunaDream30TilePreflightReady -> lunaDreamOutputTarget("luna30")?.targetPixels
                                         captureUseLunaDream25 && lunaDreamApplied -> lunaDreamOutputTarget("luna25")?.targetPixels
                                         captureUseLunaDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
                                         else -> null
@@ -5983,7 +5986,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                     withContext(Dispatchers.IO) {
                                         runCatching {
-                                            if (captureUseLunaDream30 && !lunaDream30PreFinalized) {
+                                            if (captureUseLunaDream30 && !lunaDream30TilePreflightReady) {
                                                 error(
                                                     "LunaDream 3.0 dừng ở bước đóng LUT/watermark trước tile: " +
                                                         (lunaDreamFailureReason ?: "không xác minh được ảnh ghép.")
@@ -9093,6 +9096,54 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     zoomBarRequests.trySend(target to true)
                 }
             }
+            var continuousZoomActive by remember { mutableStateOf(false) }
+            var continuousZoomTargetLog by remember { mutableFloatStateOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
+            var continuousZoomFilteredLog by remember { mutableFloatStateOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
+
+            fun applyContinuousZoomDelta(delta: Float) {
+                if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
+                val activeCamera = camera ?: return
+                val cameraZoomState = activeCamera.cameraInfo.zoomState.value ?: return
+                val minimum = uiMinZoom.coerceAtLeast(cameraZoomState.minZoomRatio)
+                val maximum = uiMaxZoom.coerceAtLeast(minimum)
+                val minimumLog = ln(minimum)
+                val maximumLog = ln(maximum)
+                if (!continuousZoomActive) {
+                    val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
+                    continuousZoomTargetLog = ln(current)
+                    continuousZoomFilteredLog = ln(current)
+                    continuousZoomActive = true
+                }
+                // UI delta = elapsed display time / 70 ms; one unit equals one legacy detent.
+                continuousZoomTargetLog = (continuousZoomTargetLog + delta * (0.65f / 60f))
+                    .coerceIn(minimumLog, maximumLog)
+                val frameSeconds = (kotlin.math.abs(delta) * 0.07f).coerceIn(0.001f, 0.08f)
+                val alpha = (1f - exp(-frameSeconds / 0.035f)).coerceIn(0f, 1f)
+                continuousZoomFilteredLog += (continuousZoomTargetLog - continuousZoomFilteredLog) * alpha
+                val requestedRatio = exp(continuousZoomFilteredLog).coerceIn(minimum, maximum)
+                val plan = resolveZoomExecutionPlan(
+                    requestedZoomRatio = requestedRatio,
+                    minimumCameraRatio = cameraZoomState.minZoomRatio,
+                    cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(
+                        activeCameraDetails, cameraZoomState.maxZoomRatio
+                    ),
+                    assessment = Camera2Info.opticalZoomAssessment(
+                        activeCameraDetails, activePhysicalCameraDetails, camera2Inventory
+                    )
+                )
+                // This is one CameraX request per VSync callback, not the 30 Hz slider queue.
+                runCatching {
+                    activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                }.onFailure {
+                    android.util.Log.w(
+                        "FUJI_ZOOM_HOLD",
+                        "Per-frame zoom request failed ratio=" + plan.cameraControlZoomRatio, it
+                    )
+                }
+                digitalZoomCropScale = plan.digitalCropRatio
+                actualZoomRatio = plan.effectiveZoomRatio
+                zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
+            }
 
             val uiEvMin = ((evRange?.lower ?: -9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtMost(-1f)
             val uiEvMax = ((evRange?.upper ?: 9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtLeast(1f)
@@ -9309,8 +9360,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onSensorFinished = { commitManualSensorCommand() },
                 onZoomFinished = {
                     zoomSliderCommitJob?.cancel()
-                    zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
+                    if (continuousZoomActive) {
+                        val committedRatio = zoomBarDrawRatio.floatValue.coerceIn(uiMinZoom, uiMaxZoom)
+                        continuousZoomActive = false
+                        continuousZoomTargetLog = ln(committedRatio)
+                        continuousZoomFilteredLog = ln(committedRatio)
+                        zoomSel = committedRatio
+                        zoomInteractionGeneration++
+                        appPrefs.edit().putFloat("camera_zoom_ratio", committedRatio).apply()
+                    } else {
+                        zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
+                    }
                 },
+                onZoomDelta = { delta -> applyContinuousZoomDelta(delta) },
                 onZoomStepTap = { direction ->
                     queueUiZoomTarget(
                         (zoomBarDrawRatio.floatValue * exp(direction * 0.65f / 60f))

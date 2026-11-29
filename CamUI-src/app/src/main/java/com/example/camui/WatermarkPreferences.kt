@@ -23,6 +23,9 @@ internal object WatermarkPreferences {
         context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     )
 
+    fun setEnabled(preferences: SharedPreferences, enabled: Boolean): Boolean =
+        preferences.edit().putBoolean(KEY_ENABLED, enabled).commit()
+
     internal fun resolveEnabled(storedValue: Boolean?): Boolean =
         storedValue ?: DEFAULT_ENABLED
 }

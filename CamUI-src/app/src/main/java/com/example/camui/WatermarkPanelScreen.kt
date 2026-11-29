@@ -139,7 +139,6 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     }
     SideEffect {
         prefs.edit()
-            .putBoolean("watermark_enabled", enabled)
             .putString("watermark_template", WatermarkLayoutType.preferenceValue(layout))
             .putBoolean("watermark_invert", invert)
             .putInt("watermark_size_step", sizeStep)
@@ -218,7 +217,12 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.watermark_enabled), color = ComposeColor.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { enabled = it })
+                    Switch(checked = enabled, onCheckedChange = { next ->
+                        enabled = next
+                        if (!WatermarkPreferences.setEnabled(prefs, next)) {
+                            android.util.Log.e("FUJI_WATERMARK", "Could not persist watermark_enabled=$next")
+                        }
+                    })
                     Text(
                         if (enabled) stringResource(R.string.watermark_status_on) else stringResource(R.string.watermark_status_off),
                         color = if (enabled) ComposeColor(0xFF55D58A) else FujiSkin.muted,

@@ -707,17 +707,22 @@ fun FujiScreenScaffold(
     onBack: (() -> Unit)? = null,
     showVersion: Boolean = true,
     showHeader: Boolean = true,
+    showFooter: Boolean = true,
+    showFrame: Boolean = true,
     footerActions: Boolean = false,
     onFooterBack: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val kk7Font = FujiTypography.composeFamily(androidx.compose.ui.platform.LocalContext.current)
     val cleanVersionName = BuildConfig.VERSION_NAME.replace(Regex("(?i)dream$"), "").trim()
+    val frameModifier = if (showFrame) {
+        Modifier.border(1.dp, Color(0xFF465159), RoundedCornerShape(8.dp))
+    } else Modifier
     Column(
         modifier.fillMaxSize()
-            .clip(RoundedCornerShape(5.dp))
+            .clip(RoundedCornerShape(8.dp))
             .background(FujiSkin.body)
-            .border(1.dp, Color(0xFF9CA2A4), RoundedCornerShape(5.dp))
+            .then(frameModifier)
     ) {
         if (showHeader) {
             Row(
@@ -746,7 +751,7 @@ fun FujiScreenScaffold(
                 .padding(horizontal = 9.dp, vertical = 7.dp),
             content = content
         )
-        if (footerActions) {
+        if (showFooter && footerActions) {
             Row(
                 Modifier.fillMaxWidth().height(48.dp)
                     .background(Color(0xFF101516))
@@ -765,7 +770,7 @@ fun FujiScreenScaffold(
                     modifier = Modifier.width(88.dp).height(36.dp)
                 )
             }
-        } else {
+        } else if (showFooter) {
             Row(
                 Modifier.fillMaxWidth().height(27.dp)
                     .background(Color(0xFF101516))
@@ -802,6 +807,9 @@ fun FujiPanel(
     onBack: (() -> Unit)? = null,
     breadcrumb: String? = null,
     embedded: Boolean = false,
+    showHeader: Boolean = true,
+    showFooter: Boolean = true,
+    showFrame: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
     if (embedded) {
@@ -812,6 +820,9 @@ fun FujiPanel(
             breadcrumb = breadcrumb,
             modifier = modifier,
             onBack = onBack,
+            showHeader = showHeader,
+            showFooter = showFooter,
+            showFrame = showFrame,
             content = content
         )
     }

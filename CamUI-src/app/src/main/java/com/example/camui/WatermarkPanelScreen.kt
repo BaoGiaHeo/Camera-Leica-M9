@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -187,12 +188,54 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
         title = stringResource(R.string.watermark_panel_title),
         breadcrumb = stringResource(R.string.watermark_panel_breadcrumb),
         modifier = Modifier.fillMaxSize(),
-        onBack = onBack
+        onBack = onBack,
+        showHeader = false,
+        showFooter = false,
+        showFrame = false
     ) {
-        Row(
-            Modifier.fillMaxSize().padding(horizontal = 10.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        Column(
+            Modifier.fillMaxSize()
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.verticalGradient(listOf(
+                    ComposeColor(0xFF111719), ComposeColor(0xFF090D0F), ComposeColor(0xFF101518)
+                )))
+                .border(1.dp, ComposeColor(0xFF36454B), RoundedCornerShape(12.dp))
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
+            Row(
+                Modifier.fillMaxWidth().height(40.dp)
+                    .shadow(5.dp, RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Brush.horizontalGradient(listOf(
+                        ComposeColor(0xFF273238), ComposeColor(0xFF151D21), ComposeColor(0xFF202A2E)
+                    )))
+                    .border(1.dp, ComposeColor(0xFF4B5B61), RoundedCornerShape(9.dp))
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
+                    Text(
+                        "WATERMARK STUDIO",
+                        color = ComposeColor(0xFFF2F5F3),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 1.1.sp
+                    )
+                    Text(
+                        "PHOTO SIGNATURE  ·  4:3 PREVIEW",
+                        color = ComposeColor(0xFF91A3A8),
+                        fontSize = 7.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.7.sp
+                    )
+                }
+                FujiKey("QUAY LẠI", onClick = onBack, modifier = Modifier.width(94.dp).height(30.dp))
+            }
+            Row(
+                Modifier.fillMaxSize().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
             Column(
                 Modifier.weight(1.05f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -204,7 +247,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     fontWeight = FontWeight.Bold
                 )
                 Box(
-                    Modifier.weight(1f).fillMaxWidth()
+                    Modifier.fillMaxHeight().weight(1f).aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Brush.verticalGradient(listOf(
                             ComposeColor(0xFF080A0C), ComposeColor(0xFF15191D), ComposeColor(0xFF090A0C)
@@ -216,9 +259,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         Image(
                             bitmap = it.asImageBitmap(),
                             contentDescription = stringResource(R.string.watermark_preview),
-                            modifier = Modifier.fillMaxWidth(0.94f)
-                                .aspectRatio(4f / 3f)
-                                .shadow(10.dp, RoundedCornerShape(7.dp))
+                            modifier = Modifier.fillMaxSize(0.96f)
+                                .shadow(12.dp, RoundedCornerShape(7.dp))
                                 .clip(RoundedCornerShape(7.dp))
                                 .border(1.dp, ComposeColor(0xFF68747B), RoundedCornerShape(7.dp)),
                             contentScale = ContentScale.Fit
@@ -368,7 +410,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         customModel = defaultModel
                         saveMode = "watermarked"
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(8.dp)
                 ) {
                     Text(stringResource(R.string.watermark_reset))
                 }
@@ -380,27 +423,41 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
 @Composable
 private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth(),
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(7.dp))
+            .background(ComposeColor(0xFF11191D))
+            .border(1.dp, ComposeColor(0xFF2E3C42), RoundedCornerShape(7.dp))
+            .padding(start = 10.dp, end = 5.dp, vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(label, color = ComposeColor.White, fontSize = 9.sp, modifier = Modifier.weight(1f))
+        Text(label, color = ComposeColor(0xFFE1E7E5), fontSize = 9.sp, modifier = Modifier.weight(1f))
         Checkbox(checked = checked, onCheckedChange = onChange)
     }
 }
 
 @Composable
 private fun WatermarkChoice(selected: Boolean, label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(10.dp)
-    Button(
-        onClick = onClick,
-        modifier = Modifier.shadow(if (selected) 6.dp else 2.dp, shape)
-            .border(1.dp, if (selected) ComposeColor(0xFFFFB24A) else ComposeColor(0xFF465159), shape),
-        shape = shape
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        Modifier.shadow(if (selected) 5.dp else 1.dp, shape)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    if (selected) listOf(ComposeColor(0xFF76502B), ComposeColor(0xFF3E2B1B))
+                    else listOf(ComposeColor(0xFF293237), ComposeColor(0xFF151D21))
+                )
+            )
+            .border(1.dp, if (selected) ComposeColor(0xFFFFB24A) else ComposeColor(0xFF465159), shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             label,
-            color = if (selected) ComposeColor.White else ComposeColor(0xFFCCCCCC),
-            fontSize = 9.sp
+            color = if (selected) ComposeColor(0xFFFFE0B4) else ComposeColor(0xFFD0D8D8),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
         )
     }
 }

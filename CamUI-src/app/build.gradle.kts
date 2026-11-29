@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 36
-        versionName = "5.0.0"
+        versionCode = 37
+        versionName = "5.0.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1068,11 +1068,27 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy)", "Offset(1040f * sx, 155f * sy), Offset(1040f * sx, 181f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
-        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1060f, 94f, 88f, 88f)")
-        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1060f, 250f, 88f, 88f)")
-        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1060f, 406f, 88f, 88f)")
-        source = source.replace("r(1028f, 588f, 84f, 82f)", "r(1060f, 562f, 88f, 88f)")
+        source = source.replace("r(1128f, 140f, 124f, 173f)", "r(1118f, 114f, 142f, 190f)")
+        source = source.replace("r(1128f, 348f, 124f, 167f)", "r(1118f, 322f, 142f, 190f)")
+        source = source.replace("r(1128f, 548f, 124f, 160f)", "r(1118f, 530f, 142f, 190f)")
+        // The fourth theme key was removed in 4.x; the three remaining keys now extend evenly to the lower preview edge.
+        check(source.contains("r(1118f, 114f, 142f, 190f)") && source.contains("r(1118f, 322f, 142f, 190f)") && source.contains("r(1118f, 530f, 142f, 190f)")) {
+            "5.0.1 side-key column bounds were not applied."
+        }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
+        source = source.replace("""            if (!state.hideOsd) {
+                val m = Color(0xCCFFFFFF); val w = 2f * u
+                drawLine(m, Offset(82f * sx, 143f * sy), Offset(104f * sx, 143f * sy), w)
+                drawLine(m, Offset(82f * sx, 143f * sy), Offset(82f * sx, 165f * sy), w)
+                drawLine(m, Offset(1085f * sx, 143f * sy), Offset(1063f * sx, 143f * sy), w)
+                drawLine(m, Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy), w)
+                drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy), w)
+                drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy), w)
+            }""", "")
+        check(!source.contains("Offset(82f * sx, 143f * sy)") &&
+            !source.contains("Offset(1085f * sx, 662f * sy)")) {
+            "5.0.1 legacy white preview corner markers are still present."
+        }
         source = source.replace("r(1180f, 95f, 565f, 297f)", "r(1218f, 94f, 570f, 306f)")
         source = source.replace("r(1188f, 151f, 300f, 54f)", "r(1230f, 145f, 276f, 52f)")
         source = source.replace("r(1188f, 211f, 300f, 54f)", "r(1230f, 205f, 276f, 52f)")

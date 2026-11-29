@@ -24,8 +24,7 @@ internal object WatermarkFinalizer {
         onStageDuration: ((String, Long) -> Unit)? = null,
         forceSkipWatermark: Boolean = false
     ): Boolean {
-        val enabled = !forceSkipWatermark && context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
-            .getBoolean("watermark_enabled", false)
+        val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val existing = ImageSink.readWatermarkMarker(context, uri)
         if (!enabled && existing == "FM-WM=0") {
@@ -42,7 +41,8 @@ internal object WatermarkFinalizer {
             Log.e(TAG, "$warning uri=$uri")
         }
 
-        val rendered = runCatching {
+        val markerBeforeRender = existing
+        var rendered = runCatching {
             applyCameraWatermark(
                 context = context,
                 uri = uri,
@@ -57,10 +57,33 @@ internal object WatermarkFinalizer {
                 forceSkipWatermark = forceSkipWatermark
             )
         }.onFailure {
-            Log.e(TAG, "Watermark finalizer failed for $uri", it)
+            Log.e(TAG, "Watermark/filter finalizer failed for $uri", it)
         }.getOrDefault(false)
 
-        val actual = ImageSink.readWatermarkMarker(context, uri)
+        var actual = ImageSink.readWatermarkMarker(context, uri)
+        // A missing/custom LUT must not suppress the watermark itself. Retry watermark-only
+        // only when the first attempt failed before changing the final JPEG/EXIF marker.
+        if (enabled && !rendered && actual == markerBeforeRender) {
+            Log.w(TAG, "Retrying watermark-only finalization after filter/export failure uri=$uri")
+            rendered = runCatching {
+                applyCameraWatermark(
+                    context = context,
+                    uri = uri,
+                    focal = focal,
+                    aperture = aperture,
+                    shutter = shutter,
+                    iso = iso,
+                    preservePhotoAspectRatio = true,
+                    applyFilter = false,
+                    captureTimestampMillis = captureTimestampMillis,
+                    onStageDuration = onStageDuration,
+                    forceSkipWatermark = false
+                )
+            }.onFailure {
+                Log.e(TAG, "Watermark-only fallback failed for $uri", it)
+            }.getOrDefault(false)
+            actual = ImageSink.readWatermarkMarker(context, uri)
+        }
         val pixelVerified = !enabled || (actual == "FM-WM=1" && ImageSink.verifyStoredWatermark(context, uri))
         val verified = actual == expected && pixelVerified
         if (!verified) {

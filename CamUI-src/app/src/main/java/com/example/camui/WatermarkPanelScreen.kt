@@ -61,7 +61,7 @@ import kotlinx.coroutines.withContext
 fun WatermarkPanelScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
-    var enabled by remember { mutableStateOf(prefs.getBoolean("watermark_enabled", true)) }
+    var enabled by remember { mutableStateOf(WatermarkPreferences.isEnabled(prefs)) }
     var layout by remember {
         mutableStateOf(
             WatermarkLayoutType.fromPreference(prefs.getString("watermark_template", "bar"))

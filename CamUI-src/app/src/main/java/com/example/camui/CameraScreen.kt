@@ -434,8 +434,7 @@ private suspend fun finalizeFujifilmBurstFrame(
 ): FujifilmBurstFrameFinalization = withContext(Dispatchers.IO) {
     val stageTimes = linkedMapOf<String, Long>()
     stageTimes["Chụp"] = captureLatencyMs.coerceAtLeast(0L)
-    val watermarkEnabled = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
-        .getBoolean("watermark_enabled", false)
+    val watermarkEnabled = WatermarkPreferences.isEnabled(context)
     val watermarkStartedAt = SystemClock.elapsedRealtime()
     runCatching {
         WatermarkFinalizer.ensure(
@@ -2733,6 +2732,9 @@ fun CameraScreen(
                     val availableEdgeModes = stackCameraCharacteristics?.get(
                         CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES
                     )
+                    val canUseFastNoiseReduction = availableNoiseModes?.contains(
+                        CaptureRequest.NOISE_REDUCTION_MODE_FAST
+                    ) == true
                     val canDisableNoiseReduction = availableNoiseModes?.contains(
                         CaptureRequest.NOISE_REDUCTION_MODE_OFF
                     ) == true
@@ -2762,10 +2764,15 @@ fun CameraScreen(
                             "target=8fps unsupported by HAL advertised=${advertisedStackFpsRanges.joinToString()}; using camera default"
                         )
                     }
-                    if (canDisableNoiseReduction) {
+                    val selectedNoiseReductionMode = when {
+                        canUseFastNoiseReduction -> CaptureRequest.NOISE_REDUCTION_MODE_FAST
+                        canDisableNoiseReduction -> CaptureRequest.NOISE_REDUCTION_MODE_OFF
+                        else -> null
+                    }
+                    selectedNoiseReductionMode?.let { selectedMode ->
                         stackCaptureExtender.setCaptureRequestOption(
                             CaptureRequest.NOISE_REDUCTION_MODE,
-                            CaptureRequest.NOISE_REDUCTION_MODE_OFF
+                            selectedMode
                         )
                     }
                     if (canUseFastEdge) {
@@ -2776,7 +2783,11 @@ fun CameraScreen(
                     }
                     android.util.Log.i(
                         "FUJI_CAPTURE",
-                        "SOFTWARE_STACK_FAST_PIPELINE noiseReduction=${if (canDisableNoiseReduction) "OFF" else "HAL_DEFAULT"} " +
+                        "SOFTWARE_STACK_FAST_PIPELINE noiseReduction=${when {
+                            canUseFastNoiseReduction -> "FAST"
+                            canDisableNoiseReduction -> "OFF"
+                            else -> "HAL_DEFAULT"
+                        }} " +
                             "edge=${if (canUseFastEdge) "FAST" else "HAL_DEFAULT"} zsl=$zslSupported flash=OFF"
                     )
                 }
@@ -3915,7 +3926,7 @@ fun CameraScreen(
                                 withContext(Dispatchers.Main) { filterPreviewSourceBitmap = unfilteredPreview }
                             }
                             val exportStageDurations = linkedMapOf<String, Long>()
-                            val watermarkWasRequested = appPrefs.getBoolean("watermark_enabled", false)
+                            val watermarkWasRequested = WatermarkPreferences.isEnabled(appPrefs)
                             val watermarkStartedAtMs = SystemClock.elapsedRealtime()
                             val stamped = runCatching {
                                 WatermarkFinalizer.ensure(
@@ -4481,7 +4492,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     val bracketAperture = bracketInfo
                         ?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
                         ?.firstOrNull()?.let { "f/%.1f".format(Locale.US, it) } ?: ""
-                    val watermarkWasRequested = appPrefs.getBoolean("watermark_enabled", false)
+                    val watermarkWasRequested = WatermarkPreferences.isEnabled(appPrefs)
                     val watermarkStartedAtMs = SystemClock.elapsedRealtime()
                     val stamped = withContext(Dispatchers.IO) {
                         runCatching {
@@ -4989,11 +5000,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var nextFrameNumber = acceptedFrameCount + 1
                                             val pendingCaptures = ArrayDeque<Deferred<Triple<Int, File, NightShotFrameCaptureResult>>>()
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)
-                                            // Two stills overlap callback/file work with bounded memory;
-                                            // exposure cadence remains controlled by the active camera HAL.
+                                            android.util.Log.i(
+                                                "FUJI_BURST_PIPELINE",
+                                                "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +
+                                                    "targetFps=8 queueDepth=$maxInFlightCaptures captureMode=MINIMIZE_LATENCY " +
+                                                    "zslRequested=true noiseReduction=FAST_OR_HAL_FAST edge=FAST"
+                                            )
+                                            // Keep a three-deep bounded still queue. ImageProxy buffers are copied
+                                            // and closed immediately, while compressed JPEG data stays under the
+                                            // existing 64 MiB cap; CameraX/HAL still controls sensor exposure cadence.
                                             val maxInFlightCaptures = if (
                                                 captureUseLunaDream || captureUseNightShot || captureUseMilkyWayStack
-                                            ) 2 else 1
+                                            ) 3 else 1
 
                                             while (
                                                 (acceptedFrameCount < maxFrames &&
@@ -5845,7 +5863,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val runtimeForDiagnostics = Runtime.getRuntime()
                                 val sampledUsedHeapBytes = (runtimeForDiagnostics.totalMemory() -
                                     runtimeForDiagnostics.freeMemory()).coerceAtLeast(0L)
-                                val watermarkWasRequested = appPrefs.getBoolean("watermark_enabled", false)
+                                val watermarkWasRequested = WatermarkPreferences.isEnabled(appPrefs)
                                 val watermarkExpectedForThisCapture = watermarkWasRequested && !captureIsUltraHdr
                                 val diagnosticMode = when {
                                     captureUseLunaDream15 -> "LunaDream 1.5"
@@ -5950,7 +5968,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     lastUri = saved
                                     thumbnailRequestKey++
                                     processingProgress = 100
-                                    val watermarkRequested = appPrefs.getBoolean("watermark_enabled", false)
+                                    val watermarkRequested = WatermarkPreferences.isEnabled(appPrefs)
                                     if (captureIsUltraHdr && watermarkRequested) {
                                         android.util.Log.i(
                                             "FUJI_WATERMARK",
@@ -6080,7 +6098,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         timestamp = captureTimestampMillis,
                                         mode = failedMode,
                                         filter = appPrefs.getString("selected_filter", "Không") ?: "Không",
-                                        watermarkEnabled = appPrefs.getBoolean("watermark_enabled", false),
+                                        watermarkEnabled = WatermarkPreferences.isEnabled(appPrefs),
                                         watermarkPrinted = false,
                                         outputWidth = failedDimensions.first,
                                         outputHeight = failedDimensions.second,
@@ -9121,7 +9139,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onToolbox = { showQuick = false; onOpenToolbox() },
                 onWatermarkPanel = { showQuick = false; onOpenWatermarkPanel() },
-                watermarkEnabled = appPrefs.getBoolean("watermark_enabled", false),
+                watermarkEnabled = WatermarkPreferences.isEnabled(appPrefs),
                 watermarkLayoutLabel = when (WatermarkLayoutType.fromPreference(appPrefs.getString("watermark_template", "bar"))) {
                     WatermarkLayoutType.BAR -> stringResource(R.string.watermark_layout_bar)
                     WatermarkLayoutType.CAPTION -> stringResource(R.string.watermark_layout_caption)

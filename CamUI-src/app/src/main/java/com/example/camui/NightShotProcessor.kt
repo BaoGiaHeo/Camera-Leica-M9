@@ -71,8 +71,16 @@ object NightShotProcessor {
     private const val TAG = "FUJI_NIGHTSHOT"
     private const val MAX_OUTPUT_PIXELS = 108_000_000L
     private const val FRAME_CAPTURE_TIMEOUT_MS = 12_000L
-    private val frameCaptureExecutor: ExecutorService = Executors.newFixedThreadPool(2) { runnable ->
-        Thread(runnable, "FujiFrameCapture").apply { isDaemon = true }
+    // Match the three-deep capture request queue. These workers only copy compressed JPEG
+    // buffers and close ImageProxy promptly; a modest scheduling boost reduces camera callback
+    // hold time without touching sensor exposure or the fusion algorithm.
+    private val frameCaptureExecutor: ExecutorService = Executors.newFixedThreadPool(3) { runnable ->
+        Thread({
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_MORE_FAVORABLE)
+            }
+            runnable.run()
+        }, "FujiFrameCapture").apply { isDaemon = true }
     }
     private val EXIF_TAGS = listOf(
         ExifInterface.TAG_DATETIME,
@@ -496,7 +504,9 @@ object NightShotProcessor {
             Log.i(TAG, "LunaDream worker plan: mode=$mode requested=$requested active=$actual availableProcessors=$available")
             Executors.newFixedThreadPool(actual) { runnable ->
                 Thread({
-                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+                    // Merge is foreground user work. Background priority made the selected
+                    // LunaDream mode wait behind unrelated app activity even after capture ended.
+                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) }
                     runnable.run()
                 }, "LunaDream-${mode.name.lowercase()}").apply { isDaemon = true }
             }

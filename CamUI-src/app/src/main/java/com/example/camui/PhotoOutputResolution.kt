@@ -387,8 +387,9 @@ object PhotoOutputResolution {
             val width = geometry.outputWidth
             val height = geometry.outputHeight
             val outputPixels = geometry.outputPixels
-            check(outputPixels >= Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS * 995L / 1000L) {
-                "Kích thước hình học thấp hơn mức an toàn 180MP: ${width}x$height."
+            check(outputPixels >= minimumPixels) {
+                "$modeLabel output is below its required pixel floor: ${width}x$height " +
+                    "pixels=$outputPixels minimum=$minimumPixels."
             }
             check(width <= 65_000 && height <= 65_000) {
                 "Kích thước đầu ra vượt giới hạn JPEG."

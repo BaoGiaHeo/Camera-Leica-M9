@@ -5157,6 +5157,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 if (manualColorTempEnabled) applyManualWhiteBalance(activeCamera, manualColorTemp)
                                 if (manualFocus > 0f) applyManualFocus(activeCamera, manualFocus)
                             }
+                            var rejectSavedCaptureForFailure = false
+                            var rejectedOutputDimensions = 0 to 0
                             LunaDreamProcessingScope.launch {
                                 try {
                                 // Publish a small preview of the first valid JPEG immediately,
@@ -5837,6 +5839,26 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30 -> nightShotMerged
                                     else -> false
                                 }
+                                val strictHighResolutionModelSelected =
+                                    captureUseRawDream20 || captureUseLunaDream20 ||
+                                        captureUseLunaDream25 || captureUseLunaDream30
+                                if (strictHighResolutionModelSelected &&
+                                    (!lunaDreamApplied || lunaDreamStackFallbackApplied)
+                                ) {
+                                    rejectSavedCaptureForFailure = true
+                                    rejectedOutputDimensions = withContext(Dispatchers.IO) {
+                                        CaptureDiagnostics.readImageDimensions(context, saved)
+                                    }
+                                    lunaDreamFailureReason =
+                                        "Model đã chọn ($captureLunaDreamModeLabel) không hoàn tất hoặc đã fallback; không xuất ảnh bằng LunaDream 1.5."
+                                    LunaDreamDiagnostics.record(
+                                        context,
+                                        "SELECTED_MODEL_REJECTED",
+                                        "mode=$captureLunaDreamModeLabel; merged=$nightShotMerged; " +
+                                            "fallbackApplied=$lunaDreamStackFallbackApplied; reason=$lunaDreamFailureReason"
+                                    )
+                                    error("LUNADREAM_SELECTED_MODEL_REJECTED: $lunaDreamFailureReason")
+                                }
                                 if (captureUseLunaDream) {
                                     LunaDreamDiagnostics.record(
                                         context,
@@ -5938,6 +5960,32 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 if (unfilteredPreview != null) {
                                     withContext(Dispatchers.Main) { filterPreviewSourceBitmap = unfilteredPreview }
                                 }
+                                val digitalZoomResult = if (
+                                    !captureIsUltraHdr &&
+                                    !captureRawOnly &&
+                                    captureDigitalCropRatio > 1.001f
+                                ) {
+                                    withContext(Dispatchers.Main) {
+                                        processingProgress = maxOf(processingProgress, 72)
+                                        processingLabel = context.getString(R.string.digital_zoom_processing)
+                                    }
+                                    withContext(Dispatchers.IO) {
+                                        DigitalZoomProcessor.applyLanczosCropToUri(
+                                            context = context,
+                                            uri = saved,
+                                            digitalCropRatio = captureDigitalCropRatio
+                                        )
+                                    }
+                                } else null
+                                val digitalZoomApplied = digitalZoomResult != null
+                                if (captureDigitalCropRatio > 1.001f && !digitalZoomApplied) {
+                                    android.util.Log.e(
+                                        "FUJI_DIGITAL_ZOOM",
+                                        "Requested total zoom=$captureRequestedZoomRatio but photo crop failed; " +
+                                            "camera-only JPEG is retained and must not be labeled DIGITAL"
+                                    )
+                                }
+
                                 val lookPrefs = appPrefs
                                 val selectedLookForCapture =
                                     (lookPrefs.getString("selected_filter", "None") ?: "None").trim()
@@ -6006,7 +6054,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     val requestedMp = when {
                                         captureUseNightShot -> 60_000_000L
                                         captureUseLunaDream15 && lunaDreamApplied -> lunaDreamOutputTarget("luna15")?.targetPixels
-                                        captureUseLunaDream20Stack && lunaDreamStackFallbackApplied -> 50_000_000L
+                                        captureUseLunaDream20Stack && lunaDreamStackFallbackApplied -> null
                                         captureUseRawDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
                                         captureUseLunaDream30 && lunaDreamApplied && lunaDream30TilePreflightReady -> lunaDreamOutputTarget("luna30")?.targetPixels
                                         captureUseLunaDream25 && lunaDreamApplied -> lunaDreamOutputTarget("luna25")?.targetPixels
@@ -6071,6 +6119,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 } else null
                                 val outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
                                 val outputResolutionApplied = outputResolutionResult != null
+                                if (strictHighResolutionModelSelected && lunaDreamApplied && !outputResolutionApplied) {
+                                    rejectSavedCaptureForFailure = true
+                                    rejectedOutputDimensions = withContext(Dispatchers.IO) {
+                                        CaptureDiagnostics.readImageDimensions(context, saved)
+                                    }
+                                    lunaDreamFailureReason =
+                                        "Không tạo được JPEG nội suy đúng kích thước cho $captureLunaDreamModeLabel; không lưu ảnh sai MP."
+                                    LunaDreamDiagnostics.record(
+                                        context,
+                                        "OUTPUT_MP_NOT_CREATED",
+                                        "mode=$captureLunaDreamModeLabel; reason=$lunaDreamFailureReason"
+                                    )
+                                    error("LUNADREAM_OUTPUT_MP_REJECTED: $lunaDreamFailureReason")
+                                }
                                 if (captureUseLunaDream30) {
                                     val actualPixels = outputResolutionResult?.actualPixels ?: runCatching {
                                         val dimensions = CaptureDiagnostics.readImageDimensions(context, saved)
@@ -6110,32 +6172,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             it
                                         )
                                     }
-                                }
-
-                                val digitalZoomResult = if (
-                                    !captureIsUltraHdr &&
-                                    !captureRawOnly &&
-                                    captureDigitalCropRatio > 1.001f
-                                ) {
-                                    withContext(Dispatchers.Main) {
-                                        processingProgress = maxOf(processingProgress, 87)
-                                        processingLabel = context.getString(R.string.digital_zoom_processing)
-                                    }
-                                    withContext(Dispatchers.IO) {
-                                        DigitalZoomProcessor.applyLanczosCropToUri(
-                                            context = context,
-                                            uri = saved,
-                                            digitalCropRatio = captureDigitalCropRatio
-                                        )
-                                    }
-                                } else null
-                                val digitalZoomApplied = digitalZoomResult != null
-                                if (captureDigitalCropRatio > 1.001f && !digitalZoomApplied) {
-                                    android.util.Log.e(
-                                        "FUJI_DIGITAL_ZOOM",
-                                        "Requested total zoom=$captureRequestedZoomRatio but photo crop failed; " +
-                                            "camera-only JPEG is retained and must not be labeled DIGITAL"
-                                    )
                                 }
 
                                 // Apply watermark only after final MP resampling so text,
@@ -6196,8 +6232,40 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     if (captureIsUltraHdr) publishUltraHdrCapture(context, saved)
                                     else finalizeCapturedImageMetadata(context, saved)
                                 }.getOrDefault(false)
-                                val diagnosticDimensions = outputResolutionResult?.let { it.width to it.height }
-                                    ?: withContext(Dispatchers.IO) { CaptureDiagnostics.readImageDimensions(context, saved) }
+                                val finalJpegDimensionsFromHeader = withContext(Dispatchers.IO) {
+                                    CaptureDiagnostics.readImageDimensions(context, saved)
+                                }
+                                val finalJpegPixelsFromHeader =
+                                    finalJpegDimensionsFromHeader.first.toLong() * finalJpegDimensionsFromHeader.second.toLong()
+                                val requestedLunaDreamPixels = when {
+                                    captureUseLunaDream15 -> 50_000_000L
+                                    captureUseRawDream20 || captureUseLunaDream20 -> 108_000_000L
+                                    captureUseLunaDream25 || captureUseLunaDream30 -> 180_000_000L
+                                    else -> null
+                                }
+                                if (requestedLunaDreamPixels != null && lunaDreamApplied) {
+                                    val withinOnePercent = isWithinRequestedPixelTolerance(
+                                        finalJpegPixelsFromHeader,
+                                        requestedLunaDreamPixels,
+                                        tolerancePercent = 1
+                                    )
+                                    val report = "mode=$captureLunaDreamModeLabel; requestedPixels=$requestedLunaDreamPixels; " +
+                                        "actualPixels=$finalJpegPixelsFromHeader; actualMP=${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}; " +
+                                        "width=${finalJpegDimensionsFromHeader.first}; height=${finalJpegDimensionsFromHeader.second}; " +
+                                        "withinOnePercent=$withinOnePercent; source=stored JPEG header"
+                                    android.util.Log.i("FUJI_LUNADREAM_MP", "FINAL_JPEG_MP $report")
+                                    LunaDreamDiagnostics.record(context, "FINAL_JPEG_MP", report)
+                                    if (!withinOnePercent) {
+                                        rejectSavedCaptureForFailure = true
+                                        rejectedOutputDimensions = finalJpegDimensionsFromHeader
+                                        lunaDreamFailureReason =
+                                            "MP thực ${finalJpegDimensionsFromHeader.first}×${finalJpegDimensionsFromHeader.second} " +
+                                            "(${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}MP) lệch quá ±1% " +
+                                            "so với ${requestedLunaDreamPixels / 1_000_000L}MP."
+                                        error("LUNADREAM_FINAL_JPEG_MP_REJECTED: $lunaDreamFailureReason")
+                                    }
+                                }
+                                val diagnosticDimensions = finalJpegDimensionsFromHeader
                                 val runtimeForDiagnostics = Runtime.getRuntime()
                                 val sampledUsedHeapBytes = (runtimeForDiagnostics.totalMemory() -
                                     runtimeForDiagnostics.freeMemory()).coerceAtLeast(0L)
@@ -6277,9 +6345,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     captureUseDeviceProcessing -> "Xử lý ảnh gốc thiết bị chưa hoàn tất · giữ ảnh JPEG"
                                     else -> "Chụp ảnh thường"
                                 }
-                                val inspectorOutputSize = outputResolutionResult?.let {
-                                    "${it.width}×${it.height} · ${(it.actualPixels + 500_000L) / 1_000_000L}MP"
-                                } ?: "Không nội suy độ phân giải"
+                                val inspectorOutputSize =
+                                    "${finalJpegDimensionsFromHeader.first}×${finalJpegDimensionsFromHeader.second} · " +
+                                        "${(finalJpegPixelsFromHeader + 500_000L) / 1_000_000L}MP · JPEG header"
                                 appPrefs.edit()
                                     .putString("photo_lunadream_status:$saved", inspectorLunaDreamStatus)
                                     .putString("photo_camera_id:$saved", activeCameraDetails?.id ?: "Không công bố")
@@ -6313,9 +6381,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             "Skipped watermark on Ultra HDR to preserve the original gain map."
                                         )
                                     }
-                                    val actualOutputMp = outputResolutionResult?.let {
-                                        ((it.actualPixels + 500_000L) / 1_000_000L).toInt()
-                                    } ?: 0
+                                    val actualOutputMp =
+                                        ((finalJpegPixelsFromHeader + 500_000L) / 1_000_000L).toInt()
                                     val message = when {
                                         captureUseRawDream20 && lunaDreamStackFallbackApplied ->
                                             localizedUiText(context, "LunaDream 2.0 không hoàn tất; đã dùng thuật toán dự phòng 1.5. Lý do:") +
@@ -6416,7 +6483,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     "Capture processing pipeline failed; publishing the last valid capture. reason=$reason",
                                     failure
                                 )
-                                val failedDimensions = withContext(Dispatchers.IO) {
+                                val failedDimensions = if (rejectSavedCaptureForFailure) {
+                                    rejectedOutputDimensions
+                                } else withContext(Dispatchers.IO) {
                                     CaptureDiagnostics.readImageDimensions(context, saved)
                                 }
                                 val failedRuntime = Runtime.getRuntime()
@@ -6449,20 +6518,23 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     )
                                 )
                                 CaptureDiagnostics.recordWarning(context, "$failedMode failed: $reason")
-                                runCatching {
-                                    context.contentResolver.update(
-                                        saved,
-                                        ContentValues().apply {
-                                            put(MediaStore.Images.Media.IS_PENDING, 0)
-                                        },
-                                        null,
-                                        null
-                                    )
-                                }.onFailure {
-                                    android.util.Log.e("FUJI_LUNADREAM", "Could not publish the preserved capture", it)
+                                if (rejectSavedCaptureForFailure) {
+                                    runCatching { context.contentResolver.delete(saved, null, null) }
+                                        .onFailure { android.util.Log.e("FUJI_LUNADREAM", "Could not delete rejected output", it) }
+                                } else {
+                                    runCatching {
+                                        context.contentResolver.update(
+                                            saved,
+                                            ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                                            null,
+                                            null
+                                        )
+                                    }.onFailure {
+                                        android.util.Log.e("FUJI_LUNADREAM", "Could not publish the preserved capture", it)
+                                    }
                                 }
                                 withContext(Dispatchers.Main) {
-                                    lastUri = saved
+                                    lastUri = if (rejectSavedCaptureForFailure) null else saved
                                     thumbnailRequestKey++
                                     isProcessing = false
                                     processingProgress = 0
@@ -6470,12 +6542,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     nightShotCaptureInProgress = false
                                     multiFrameHoldActive = false
                                     multiFrameRenderStarted = false
+                                    val failureText = if (rejectSavedCaptureForFailure) {
+                                        "Đã hủy ảnh vì model/MP không đạt yêu cầu; không lưu ảnh sai model hoặc sai MP. Lý do:"
+                                    } else {
+                                        "Ảnh đã chụp nhưng hậu kỳ gặp lỗi; tệp ảnh hợp lệ gần nhất đã được giữ. Lý do:"
+                                    }
                                     localizedToast(
                                         context,
-                                        localizedUiText(
-                                            context,
-                                            "Ảnh đã chụp nhưng hậu kỳ gặp lỗi; tệp ảnh hợp lệ gần nhất đã được giữ. Lý do:"
-                                        ) + " " + reason,
+                                        localizedUiText(context, failureText) + " " + reason,
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }

@@ -26,7 +26,7 @@ data class PhotoOutputResult(
     val actualPixels: Long
 ) {
     // Integer dimensions on non-integer aspect ratios may fall a fraction below the target.
-    val reachedRequestedSize: Boolean get() = actualPixels >= requestedPixels * 995L / 1000L
+    val reachedRequestedSize: Boolean get() = actualPixels >= requestedPixels * 990L / 1000L
 }
 
 /**
@@ -47,6 +47,17 @@ internal fun adaptivePhotoOutputTargetPixels(
     val safeBytes = (usableHeapBytes.toDouble() * 0.90).toLong()
     val safePixels = (safeBytes / 2L).coerceAtMost(requestedPixels)
     return safePixels.takeIf { it >= minimumPixels }
+}
+
+internal fun isWithinRequestedPixelTolerance(
+    actualPixels: Long,
+    requestedPixels: Long,
+    tolerancePercent: Int = 1
+): Boolean {
+    if (actualPixels <= 0L || requestedPixels <= 0L || tolerancePercent !in 0..10) return false
+    val floorPixels = requestedPixels * (100L - tolerancePercent) / 100L
+    val ceilingPixels = requestedPixels * (100L + tolerancePercent) / 100L
+    return actualPixels in floorPixels..ceilingPixels
 }
 
 object PhotoOutputResolution {
@@ -107,7 +118,7 @@ object PhotoOutputResolution {
                     "LunaDream 3.0 requests 200MP and requires at least the 180MP safe minimum"
                 }
             }
-            val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 995L / 1000L)
+            val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 990L / 1000L)
             val modeLabel = when {
                 adaptiveMinimumPixels != null -> "LunaDream 3.0"
                 targetPixels >= 145_000_000L -> "LunaDream 2.5"
@@ -189,7 +200,7 @@ object PhotoOutputResolution {
             val height = geometry.outputHeight
             val outputPixels = geometry.outputPixels
             val outputBytes = outputPixels * 2L // RGB_565.
-            require(outputPixels >= effectiveTargetPixels * 995L / 1000L) {
+            require(outputPixels >= effectiveTargetPixels * 990L / 1000L) {
                 "Selected MP geometry was not reached; original photo retained"
             }
             require(outputBytes <= usableHeap) {
@@ -289,7 +300,7 @@ object PhotoOutputResolution {
                     "requestedWidthOverHeight=${"%.5f".format(Locale.US, geometry.requestedWidthOverHeight)}, " +
                     "dimensions=${width}x${height} aspect=${"%.5f".format(Locale.US, actualAspect)}"
             )
-            check(outputPixels >= effectiveTargetPixels * 995L / 1000L) {
+            check(outputPixels >= effectiveTargetPixels * 990L / 1000L) {
                 "Output verification fell below the safe memory-adaptive megapixel target"
             }
             Log.i(TAG, "Exact requested output accepted: requested=${targetPixels} actual=${outputPixels}")

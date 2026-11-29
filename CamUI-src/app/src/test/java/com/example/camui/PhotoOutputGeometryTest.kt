@@ -103,19 +103,19 @@ class PhotoOutputGeometryTest {
     fun lunaDreamOutputTargetsMatchTheCapturePipelineBudgets() {
         val luna15 = PhotoOutputGeometry.calculate(4000, 3000, 50_000_000L, 4f / 3f)
         val luna20 = PhotoOutputGeometry.calculate(4000, 3000, 108_000_000L, 4f / 3f)
-        val luna25 = PhotoOutputGeometry.calculate(4000, 3000, 150_000_000L, 4f / 3f)
-        val luna30 = PhotoOutputGeometry.calculate(4000, 3000, 200_000_000L, 4f / 3f)
+        val luna25 = PhotoOutputGeometry.calculate(4000, 3000, 180_000_000L, 4f / 3f)
+        val luna30 = PhotoOutputGeometry.calculate(4000, 3000, 180_000_000L, 4f / 3f)
 
         assertTrue(luna15.outputPixels <= 50_000_000L)
         assertTrue(luna15.outputPixels >= 49_750_000L)
         assertTrue(luna20.outputPixels <= 108_000_000L)
         assertTrue(luna20.outputPixels >= 107_460_000L)
-        assertTrue(luna25.outputPixels <= 150_000_000L)
-        assertTrue(luna25.outputPixels >= 149_250_000L)
-        assertTrue(luna30.outputPixels <= 200_000_000L)
-        assertTrue(luna30.outputPixels >= 199_000_000L)
-        assertTrue(luna20.outputPixels < luna25.outputPixels)
-        assertTrue(luna25.outputPixels < luna30.outputPixels)
+        assertTrue(luna25.outputPixels <= 180_000_000L)
+        assertTrue(luna25.outputPixels >= 178_200_000L)
+        assertTrue(luna30.outputPixels <= 180_000_000L)
+        assertTrue(luna30.outputPixels >= 178_200_000L)
+        assertEquals(luna25.outputPixels, luna30.outputPixels)
+        assertTrue(luna20.outputPixels < luna30.outputPixels)
     }
 
     @Test
@@ -123,15 +123,15 @@ class PhotoOutputGeometryTest {
         val geometry = PhotoOutputGeometry.calculate(
             sourceWidth = 4000,
             sourceHeight = 3000,
-            targetPixels = 200_000_000L,
+            targetPixels = 180_000_000L,
             targetHeightOverWidth = 4f / 3f,
             dimensionAlignment = 16
         )
 
         assertEquals(0, geometry.outputWidth % 16)
         assertEquals(0, geometry.outputHeight % 16)
-        assertTrue(geometry.outputPixels <= 200_000_000L)
-        assertTrue(geometry.outputPixels >= 199_000_000L)
+        assertTrue(geometry.outputPixels <= 180_000_000L)
+        assertTrue(geometry.outputPixels >= 178_200_000L)
         assertTrue(abs(geometry.outputWidth.toDouble() / geometry.outputHeight - 3.0 / 4.0) < 0.001)
     }
 

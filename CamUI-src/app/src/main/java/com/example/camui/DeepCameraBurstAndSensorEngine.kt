@@ -1198,7 +1198,7 @@ class UltraFastBurstEngine(private val context: Context) {
 
             val bestFps = chooseBestHighFpsRange(currentCharacteristics, preferredFps)
             val capabilities = currentCharacteristics
-                ?.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES).orEmpty()
+                ?.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?.toSet().orEmpty()
             val manualSensorAvailable =
                 CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in capabilities
             val sensorIsoRange = currentCharacteristics
@@ -1462,7 +1462,7 @@ class UltraFastBurstEngine(private val context: Context) {
             return bitmap to BurstCaptureStats(
                 capturedCount = framesCopy.size,
                 mergedCount = acc?.mergedFrameCount ?: 0,
-                failedFrameCount = (failedCount.get() + (targetFrames - framesCopy.size - failedCount.get()).coerceAtLeast(0)),
+                failedFrameCount = (safeTarget - framesCopy.size).coerceAtLeast(0),
                 rejectedGhostPixelsRatio = acc?.ghostRejectionRatio() ?: 0f,
                 captureElapsedMs = captureMs,
                 mergeElapsedMs = mergeMs,

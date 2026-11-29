@@ -3,6 +3,7 @@
         <item name="android:fontFamily">sans</item>
         <item name="android:colorAccent">#F5C842</item>
         <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowFullscreen">true</item>
         <item name="android:navigationBarColor">#121212</item>
         <item name="android:statusBarColor">#121212</item>
         <item name="android:windowActionModeOverlay">true</item>

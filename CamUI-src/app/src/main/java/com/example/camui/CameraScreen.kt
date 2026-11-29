@@ -981,7 +981,7 @@ fun CameraScreen(
     val flashPulseEnabled = illuminationMode == "pulse"
     var timerSec by remember { mutableIntStateOf(appPrefs.getInt("camera_timer_seconds", 0).coerceIn(0, 10)) }
     var timerMenuVisible by remember { mutableStateOf(false) }
-    var fullscreenPreview by remember { mutableStateOf(false) }
+    var previewHudHidden by remember { mutableStateOf(false) }
     DisposableEffect(appPrefs) {
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { shared, key ->
             when (key) {
@@ -8841,8 +8841,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
                 aeLocked = aeLocked,
                 afLocked = focusLocked,
-                hideOsd = false,
-                fullscreenPreview = fullscreenPreview,
+                hideOsd = previewHudHidden,
+                fullscreenPreview = false,
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
                 zoomBarVisible = zoomOverlayVisible,
@@ -8914,8 +8914,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onTimerMenu = { timerMenuVisible = !timerMenuVisible },
                 onFullscreenPreview = {
-                    fullscreenPreview = !fullscreenPreview
-                    if (fullscreenPreview) showQuick = false
+                    previewHudHidden = !previewHudHidden
+                    if (previewHudHidden) showQuick = false
                 },
                 onCycleNightShot = {
                     if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {

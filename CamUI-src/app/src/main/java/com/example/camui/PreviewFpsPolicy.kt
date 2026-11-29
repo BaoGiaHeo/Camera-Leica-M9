@@ -38,15 +38,16 @@ internal fun supportedPreviewFpsModes(
     fun aeCanReach(fps: Int): Boolean = ranges.any { it.lower <= fps && it.upper >= fps }
 
     return buildList {
-        if (aeCanReach(60) && streamCanReach(60)) add("60")
+        // Expose a maximum fixed target of 30 FPS. AUTO is also restricted to an
+        // AE range capped at 30 FPS so it cannot drift back up to 60.
         if (aeCanReach(30) && streamCanReach(30)) add("30")
         if (aeCanReach(24) && streamCanReach(24)) add("24")
-        if (ranges.any { it.lower <= 24 && it.upper >= 60 } && streamCanReach(60)) add("AUTO")
+        if (ranges.any { it.lower <= 24 && it.upper == 30 } && streamCanReach(30)) add("AUTO")
     }
 }
 
 internal fun highestSupportedPreviewFpsMode(modes: List<String>): String =
-    listOf("60", "30", "24", "AUTO").firstOrNull { it in modes } ?: "AUTO"
+    listOf("30", "24", "AUTO").firstOrNull { it in modes } ?: "AUTO"
 
 /** Reads actual rear-camera AE ranges and SurfaceTexture stream durations. */
 internal fun discoverSupportedPreviewFpsModes(context: Context): List<String> {
@@ -89,20 +90,25 @@ internal fun selectPreviewFpsRange(
     }
 
     if (mode.equals("AUTO", ignoreCase = true)) {
-        val autoRange = ranges.firstOrNull { it.lower <= 24 && it.upper >= 60 }
+        val autoRange = ranges
+            .filter { it.lower <= 24 && it.upper == 30 }
+            .minByOrNull { it.upper - it.lower }
             ?: return PreviewFpsSelection(
-                ranges.maxByOrNull { it.upper }, null, true,
-                "Camera2 did not expose a variable range covering 24..60 FPS"
+                ranges.filter { it.upper <= 30 }.maxByOrNull { it.upper },
+                null,
+                true,
+                "Camera2 did not expose an AE range capped at 30 FPS"
             )
         return PreviewFpsSelection(
             range = autoRange,
             targetFps = null,
             fellBack = false,
-            reason = "AE range allows automatic adaptation from 24 to 60 FPS"
+            reason = "AE range allows automatic adaptation up to 30 FPS"
         )
     }
 
-    val requested = mode.toIntOrNull()?.takeIf { it in setOf(24, 30, 60) } ?: 60
+    // Legacy saved values such as "60" are normalized to 30 FPS.
+    val requested = mode.toIntOrNull()?.takeIf { it in setOf(24, 30) } ?: 30
     val exactFixed = ranges.firstOrNull { it.lower == requested && it.upper == requested }
     if (exactFixed != null) {
         return PreviewFpsSelection(exactFixed, requested, false, "Exact fixed FPS range")
@@ -117,9 +123,8 @@ internal fun selectPreviewFpsRange(
         )
     }
 
-    // Only expose the app's supported fixed targets (60/30/24); do not
-    // invent intermediate values such as 48 FPS from a broad AE range.
-    val fallbackTarget = listOf(30, 24).firstOrNull { candidate ->
+    // Only expose supported targets below the requested value; never synthesize 48/60 FPS.
+    val fallbackTarget = listOf(24).firstOrNull { candidate ->
         candidate < requested && ranges.any { it.lower <= candidate && it.upper >= candidate }
     }
     val selected = fallbackTarget?.let { target ->

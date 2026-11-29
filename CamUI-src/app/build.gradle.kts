@@ -343,12 +343,12 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         check(source.contains(zoomDeltaActionAnchor)) { "CameraUiActions onZoomStep anchor missing." }
         source = source.replace(
             zoomDeltaActionAnchor,
-            zoomDeltaActionAnchor + "\\n    val onZoomDelta: ((Float) -> Unit)? = null,"
+            zoomDeltaActionAnchor + "\n    val onZoomDelta: ((Float) -> Unit)? = null,"
         )
         if (!source.contains("import androidx.compose.runtime.withFrameNanos")) {
             source = source.replace(
                 "import androidx.compose.runtime.rememberUpdatedState",
-                "import androidx.compose.runtime.rememberUpdatedState\\nimport androidx.compose.runtime.withFrameNanos"
+                "import androidx.compose.runtime.rememberUpdatedState\nimport androidx.compose.runtime.withFrameNanos"
             )
         }
         val metalButtonHoldAnchor = """    onHoldEnd: (() -> Unit)? = null,

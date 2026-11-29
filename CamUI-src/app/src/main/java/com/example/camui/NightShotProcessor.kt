@@ -116,6 +116,75 @@ object NightShotProcessor {
         else -> 1
     }
 
+    private data class FrameSharpnessScore(
+        val file: File,
+        val score: Float,
+        val width: Int,
+        val height: Int
+    )
+
+    /** Laplacian variance on a small, 3x3-prefiltered luma thumbnail. */
+    private fun frameSharpnessScore(file: File): FrameSharpnessScore {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(file.absolutePath, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+            return FrameSharpnessScore(file, 0f, 0, 0)
+        }
+        var sampleSize = 1
+        while (bounds.outWidth / sampleSize > 320 || bounds.outHeight / sampleSize > 240) {
+            sampleSize *= 2
+        }
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSize
+            inPreferredConfig = Bitmap.Config.ARGB_8888
+        }
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath, options)
+            ?: return FrameSharpnessScore(file, 0f, 0, 0)
+        try {
+            val width = bitmap.width
+            val height = bitmap.height
+            if (width < 5 || height < 5) return FrameSharpnessScore(file, 0f, width, height)
+            val pixels = IntArray(width * height)
+            bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
+            val lumaPixels = IntArray(pixels.size) { index -> luma(pixels[index]) }
+            val smoothed = IntArray(pixels.size)
+            for (y in 1 until height - 1) {
+                for (x in 1 until width - 1) {
+                    var total = 0
+                    for (dy in -1..1) for (dx in -1..1) {
+                        total += lumaPixels[(y + dy) * width + x + dx]
+                    }
+                    smoothed[y * width + x] = total / 9
+                }
+            }
+            var sum = 0.0
+            var sumSquared = 0.0
+            var count = 0L
+            for (y in 2 until height - 2) {
+                for (x in 2 until width - 2) {
+                    val index = y * width + x
+                    val lap = (
+                        smoothed[index - 1] + smoothed[index + 1] +
+                            smoothed[index - width] + smoothed[index + width] -
+                            4 * smoothed[index]
+                        ).coerceIn(-96, 96).toDouble()
+                    sum += lap
+                    sumSquared += lap * lap
+                    count++
+                }
+            }
+            if (count == 0L) return FrameSharpnessScore(file, 0f, width, height)
+            val mean = sum / count
+            val variance = (sumSquared / count - mean * mean).coerceAtLeast(0.0)
+            return FrameSharpnessScore(file, sqrt(variance).toFloat(), width, height)
+        } finally {
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
+    private fun rankFramesBySharpness(frames: List<File>): List<FrameSharpnessScore> =
+        frames.map(::frameSharpnessScore).sortedByDescending { it.score }
+
     private fun activeWorkerCount(executor: ExecutorService): Int =
         (executor as? java.util.concurrent.ThreadPoolExecutor)
             ?.maximumPoolSize
@@ -488,12 +557,31 @@ object NightShotProcessor {
         var alignmentReferenceState: AlignmentReferenceState? = null
         var publishing = false
         var currentStage = "initializing merge"
+        var currentStageStartedAtMs = mergeStartedAt
+        val stageDurationsMs = linkedMapOf<String, Long>()
         val stageWatchdog = if (mode == MergeMode.LUNA_DREAM_3_0) {
             LunaDreamStageWatchdog(context, "LunaDream 3.0")
         } else null
+        fun finishCurrentStage() {
+            if (currentStage == "initializing merge") return
+            val elapsed = (SystemClock.elapsedRealtime() - currentStageStartedAtMs).coerceAtLeast(0L)
+            stageDurationsMs[currentStage] = elapsed
+            if (isLunaDreamMerge) {
+                val details = "mode=$mode; stage=$currentStage; elapsedMs=$elapsed"
+                Log.i(TAG, "LUNADREAM_PIPELINE_STAGE_COMPLETE $details")
+                LunaDreamDiagnostics.record(context, "PIPELINE_STAGE_COMPLETE", details)
+            }
+        }
         fun beginStage(name: String, budgetMs: Long) {
+            finishCurrentStage()
             stageWatchdog?.beginStage(name, budgetMs)
             currentStage = name
+            currentStageStartedAtMs = SystemClock.elapsedRealtime()
+            if (isLunaDreamMerge) {
+                val details = "mode=$mode; stage=$name; budgetMs=$budgetMs"
+                Log.i(TAG, "LUNADREAM_PIPELINE_STAGE_START $details")
+                LunaDreamDiagnostics.record(context, "PIPELINE_STAGE_START", details)
+            }
         }
         fun checkStageWatchdog() {
             stageWatchdog?.checkpoint()
@@ -524,8 +612,26 @@ object NightShotProcessor {
                 }, "LunaDream-${mode.name.lowercase()}").apply { isDaemon = true }
             }
         } else null
+        var processingFrames: List<File> = frames
         return try {
+            if (isLunaDreamMerge) {
+                beginStage("chấm điểm độ nét và chọn khung tham chiếu", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)
+                val ranking = rankFramesBySharpness(frames)
+                processingFrames = ranking.map { it.file }
+                val selected = ranking.firstOrNull()
+                val rankingSummary = ranking.mapIndexed { index, item ->
+                    (index + 1).toString() + ":" + item.file.name +
+                        "=" + "%.3f".format(Locale.US, item.score)
+                }.joinToString(",")
+                val details = "mode=$mode; selected=" +
+                    (selected?.file?.name ?: "original-first-frame") +
+                    "; score=" + (selected?.score ?: 0f) +
+                    "; candidates=$rankingSummary"
+                Log.i(TAG, "LUNADREAM_REFERENCE_FRAME_SELECTED $details")
+                LunaDreamDiagnostics.record(context, "REFERENCE_FRAME_SELECTED", details)
+            }
             beginStage("đọc EXIF khung đầu", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)
+            // Keep original metadata; use the sharpest image as the fusion reference.
             val firstExif = readExif(frames.first())
             val stackPixelLimit = when (mode) {
                 MergeMode.HDR_BRACKET, MergeMode.FOCUS_STACK -> 16_000_000L
@@ -542,7 +648,7 @@ object NightShotProcessor {
             beginStage("giải mã khung đầu", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
             val firstDecodeStartedAt = SystemClock.elapsedRealtime()
             base = decodeUpright(
-                frames.first(),
+                processingFrames.first(),
                 null,
                 null,
                 stackPixelLimit,
@@ -590,16 +696,16 @@ object NightShotProcessor {
                 }
             }
 
-            val totalMergedFrames = (frames.size - 1).coerceAtLeast(1)
-            for (frameIndex in 1 until frames.size) {
-                beginStage("giải mã khung ${frameIndex + 1}/${frames.size}", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
+            val totalMergedFrames = (processingFrames.size - 1).coerceAtLeast(1)
+            for (frameIndex in 1 until processingFrames.size) {
+                beginStage("giải mã khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
                 val frameDecodeStartedAt = SystemClock.elapsedRealtime()
-                val current = decodeUpright(frames[frameIndex], width, height, stackPixelLimit)
+                val current = decodeUpright(processingFrames[frameIndex], width, height, stackPixelLimit)
                     ?: error("Could not decode frame " + (frameIndex + 1))
                 decodeMs += SystemClock.elapsedRealtime() - frameDecodeStartedAt
                 checkStageWatchdog()
                 try {
-                    beginStage("căn chỉnh khung ${frameIndex + 1}/${frames.size}", Tuning.LUNA_DREAM_30_ALIGN_BUDGET_MS)
+                    beginStage("căn chỉnh khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_ALIGN_BUDGET_MS)
                     val alignmentStartedAt = SystemClock.elapsedRealtime()
                     val alignment = if (mode == MergeMode.STAR_TRAILS) {
                         AlignmentTransform()
@@ -618,7 +724,7 @@ object NightShotProcessor {
                         Log.d(TAG, "Affine aligned frame ${frameIndex + 1} for $mode: dx=$shiftX dy=$shiftY")
                     }
 
-                    beginStage("ghép khung ${frameIndex + 1}/${frames.size}", Tuning.LUNA_DREAM_30_FUSION_BUDGET_MS)
+                    beginStage("ghép khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_FUSION_BUDGET_MS)
                     val fusionStartedAt = SystemClock.elapsedRealtime()
                     if (isLunaDreamStackMode(mode)) {
                         fuseLunaDreamFrameParallel(
@@ -778,16 +884,17 @@ object NightShotProcessor {
                 }
             }
 
-            beginStage("khử nhiễu và phục hồi chi tiết", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
             if (mode == MergeMode.NIGHT_AVERAGE) {
-                // Lift dark mid-tones after motion-aware averaging, preserving bright star cores.
+                beginStage("nâng mid-tone và sao sau ghép", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
                 brightenNightResult(base!!)
                 enhanceNightStarPeaks(base!!)
             } else if (mode == MergeMode.MILKY_WAY_STACK) {
-                // Add restrained optical star peaks to point sources already present in the stack.
+                beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
                 enhanceNightStarPeaks(base!!)
             } else if (mode == MergeMode.LUNA_DREAM_1_5) {
+                beginStage("khử nhiễu cạnh và phục hồi nét 1.5", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
                 val detailStartedAt = SystemClock.elapsedRealtime()
+                // 1.5 denoises colour first, then adds a capped luma-only edge residual.
                 applyLunaDream15FinishingPass(base!!) { stageProgress ->
                     runCatching { onProgress?.invoke(stageProgress) }
                 }
@@ -797,9 +904,8 @@ object NightShotProcessor {
                 mode == MergeMode.LUNA_DREAM_2_5 ||
                 mode == MergeMode.LUNA_DREAM_3_0
             ) {
-                // 2.0 retains the established sequence. 2.5/3.0 add an edge-coherent
-                // finish pass that only adjusts texture already present in captured pixels.
                 val detailStartedAt = SystemClock.elapsedRealtime()
+                beginStage("khử nhiễu sau ghép thời gian", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
                 applyLunaDreamNoiseReduction(
                     base!!,
                     strength = 2,
@@ -808,6 +914,7 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(90 + (stageProgress * 2 / 100)) }
                 }
+                beginStage("phục hồi nét cạnh sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
                 applyLunaDream20DetailRecovery(
                     base!!,
                     workers = lunaFusionExecutor
@@ -815,12 +922,10 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(92 + (stageProgress / 2)) }
                 }
-                when (mode) {
-                    MergeMode.LUNA_DREAM_2_5 ->
-                        applyLunaDreamFineTextureRecovery(base!!, strength = 0.08f)
-                    MergeMode.LUNA_DREAM_3_0 ->
-                        applyLunaDreamFineTextureRecovery(base!!, strength = 0.12f)
-                    else -> Unit
+                if (mode == MergeMode.LUNA_DREAM_2_5 || mode == MergeMode.LUNA_DREAM_3_0) {
+                    beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
+                    val fineTextureStrength = if (mode == MergeMode.LUNA_DREAM_3_0) 0.12f else 0.08f
+                    applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             }
@@ -882,6 +987,7 @@ object NightShotProcessor {
             runCatching { onProgress?.invoke(100) }
             val totalMergeMs = SystemClock.elapsedRealtime() - mergeStartedAt
             stageWatchdog?.finish()
+            finishCurrentStage()
             Log.i(
                 TAG,
                 "Merged " + frames.size + " frames as " + mode + " at " + width + "x" + height +
@@ -895,7 +1001,7 @@ object NightShotProcessor {
                     "MERGE_SUCCESS",
                     "mode=$mode; frames=${frames.size}; output=${width}x$height; " +
                         "decode=${decodeMs}ms; align=${alignmentMs}ms; fusion=${fusionMs}ms; " +
-                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; total=${totalMergeMs}ms"
+                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; total=${totalMergeMs}ms; stages=$stageDurationsMs"
                 )
             }
             true
@@ -917,12 +1023,14 @@ object NightShotProcessor {
             } else {
                 rawReason
             }
+            runCatching { finishCurrentStage() }
             Log.e(
                 TAG,
                 "Multi-frame merge failed for $mode at stage=$currentStage after " +
                     elapsedMs +
                     "ms; decode=$decodeMs align=$alignmentMs fusion=$fusionMs " +
                     "detail=$detailRecoveryMs encode=$encodeMs publish=$publishMs; " +
+                    "stageDurations=$stageDurationsMs; " +
                     "heapUsed=" + (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) +
                     "; reason=$reason; original capture remains available",
                 failure
@@ -933,7 +1041,7 @@ object NightShotProcessor {
                     "MERGE_FAILED",
                     "mode=$mode; stage=$currentStage; frames=${frames.size}; elapsed=${elapsedMs}ms; " +
                         "decode=${decodeMs}ms; align=${alignmentMs}ms; fusion=${fusionMs}ms; " +
-                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; " +
+                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; stages=$stageDurationsMs; " +
                         "heapUsed=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}; " +
                         "maxHeap=${Runtime.getRuntime().maxMemory()}; reason=$reason",
                     failure

@@ -9529,16 +9529,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onHoldStart = { startContinuousBurst() },
                 onHoldEnd = { stopContinuousBurst() }
             )
-            // Load a real leather photo only when the optional bg_leather drawable exists.
-            // Otherwise pass null so CameraUi creates and tiles its procedural fallback.
-            val bgLeatherResourceId = remember(context) {
-                context.resources.getIdentifier("bg_leather", "drawable", context.packageName)
-            }
-            val bgLeatherPainter = if (bgLeatherResourceId != 0) {
-                painterResource(bgLeatherResourceId)
-            } else {
-                null
-            }
+            // Load the real bundled leather material. The old lookup searched for
+            // "bg_leather", while the drawable in this project is
+            // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.
+            val bgLeatherPainter = painterResource(R.drawable.fuji_leather_texture)
             CameraUi(
                 state = cameraUiState,
                 actions = cameraUiActions,

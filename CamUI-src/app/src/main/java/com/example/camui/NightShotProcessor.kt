@@ -1364,6 +1364,11 @@ object NightShotProcessor {
     ): LunaDreamMotionMask? {
         val currentThumbnail = makeAlignmentThumbnail(currentFrame)
         try {
+            fun pixelLuma(color: Int): Int = luma(
+                (color ushr 16) and 0xFF,
+                (color ushr 8) and 0xFF,
+                color and 0xFF
+            )
             val width = referenceThumbnail.width
             val height = referenceThumbnail.height
             if (currentThumbnail.width != width || currentThumbnail.height != height ||
@@ -1375,8 +1380,8 @@ object NightShotProcessor {
             val currentPixels = IntArray(count)
             referenceThumbnail.getPixels(referencePixels, 0, width, 0, 0, width, height)
             currentThumbnail.getPixels(currentPixels, 0, width, 0, 0, width, height)
-            val referenceLuma = IntArray(count) { luma(referencePixels[it]) }
-            val currentValues = IntArray(count) { luma(currentPixels[it]) }
+            val referenceLuma = IntArray(count) { pixelLuma(referencePixels[it]) }
+            val currentValues = IntArray(count) { pixelLuma(currentPixels[it]) }
             val referenceValues = referenceLuma.copyOf()
             currentValues.sort()
             referenceValues.sort()
@@ -1411,7 +1416,7 @@ object NightShotProcessor {
                         colourError += max(kotlin.math.abs(rr - cr),
                             max(kotlin.math.abs(rg - cg), kotlin.math.abs(rb - cb))).toFloat()
                         val adjustedLuma = (referenceLuma[(y + dy) * width + x + dx] * exposureGain).roundToInt()
-                        lumaError += kotlin.math.abs(adjustedLuma - luma(current)).toFloat()
+                        lumaError += kotlin.math.abs(adjustedLuma - pixelLuma(current)).toFloat()
                     }
                     colourError /= 9f
                     lumaError /= 9f
@@ -1420,9 +1425,9 @@ object NightShotProcessor {
                         (referenceLuma[y * width + x + 1] * exposureGain).roundToInt() -
                         (referenceLuma[(y - 1) * width + x] * exposureGain).roundToInt() -
                         (referenceLuma[(y + 1) * width + x] * exposureGain).roundToInt()
-                    val currentLap = 4 * luma(sampleCurrent(x, y)) -
-                        luma(sampleCurrent(x - 1, y)) - luma(sampleCurrent(x + 1, y)) -
-                        luma(sampleCurrent(x, y - 1)) - luma(sampleCurrent(x, y + 1))
+                    val currentLap = 4 * pixelLuma(sampleCurrent(x, y)) -
+                        pixelLuma(sampleCurrent(x - 1, y)) - pixelLuma(sampleCurrent(x + 1, y)) -
+                        pixelLuma(sampleCurrent(x, y - 1)) - pixelLuma(sampleCurrent(x, y + 1))
                     val edgeError = kotlin.math.abs(referenceLap - currentLap).toFloat()
                     val colourScore = ((colourError - 24f) / 48f).coerceIn(0f, 1f)
                     val lumaScore = ((lumaError - 25f) / 42f).coerceIn(0f, 1f)

@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 31
-        versionName = "4.1.0"
+        versionCode = 32
+        versionName = "4.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -486,26 +486,37 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
 private fun FilterLookSwatch(id: String, selected: Boolean) {
     val key = id.lowercase()
     val colours = when {
-        key.contains("acros") || key.contains("bw") || key.contains("mono") ->
-            Color(0xFF303236) to Color(0xFFD8DADD)
-        key.contains("kodak") || key.contains("warm") || key.contains("negative") ->
-            Color(0xFFD98242) to Color(0xFF4B2D35)
-        key.contains("chrome") || key.contains("cinema") || key.contains("arri") ->
-            Color(0xFF274F6B) to Color(0xFFE0A96D)
-        key.contains("leica") || key.contains("contrast") ->
-            Color(0xFF1F252B) to Color(0xFFB9C4D0)
-        key.contains("vivid") || key.contains("vibrant") || key.contains("positive") ->
-            Color(0xFFDE4F57) to Color(0xFF3F9C8B)
-        else -> listOf(
-            Color(0xFF5E778C) to Color(0xFFD4AE82),
-            Color(0xFFB55E4F) to Color(0xFFE2B67A),
-            Color(0xFF3E765F) to Color(0xFFBACB92),
-            Color(0xFF4E5E9B) to Color(0xFFB7A0D2),
-            Color(0xFF7A4B77) to Color(0xFFDAA6BD),
-            Color(0xFF355F72) to Color(0xFF8CC7CE),
-            Color(0xFF8C7545) to Color(0xFFD6CB9A),
-            Color(0xFF6E7480) to Color(0xFFC0C8CD)
-        )[(key.hashCode() and Int.MAX_VALUE) % 8]
+        key.contains("acros") || key.contains("mono") || key.contains("tri_x") || key.contains("t_max") ->
+            listOf(Color(0xFF17191B), Color(0xFF777B7E), Color(0xFFE7E7E4))
+        key.contains("velvia") || key.contains("vivid") || key.contains("positive") || key.contains("ektar") ->
+            listOf(Color(0xFFB82F4A), Color(0xFF238B76), Color(0xFFFFC34D))
+        key.contains("eterna") || key.contains("s_log") || key.contains("soft_log") ->
+            listOf(Color(0xFF172C42), Color(0xFF56757B), Color(0xFFB7AA91))
+        key.contains("800t") || key.contains("cool") || key.contains("zeiss_cool") ->
+            listOf(Color(0xFF164D78), Color(0xFF25A7B7), Color(0xFFB4A1C8))
+        key.contains("gold") || key.contains("warm") || key.contains("nostalgic") ->
+            listOf(Color(0xFF75432D), Color(0xFFD99A48), Color(0xFFF0D4A0))
+        key.contains("portra") || key.contains("400h") || key.contains("astia") ->
+            listOf(Color(0xFF805C62), Color(0xFFD29F86), Color(0xFFF0D6B4))
+        key.contains("chrome") || key.contains("negative") ->
+            listOf(Color(0xFF253F50), Color(0xFF68858A), Color(0xFFD2B28A))
+        key.contains("bleach") || key.contains("street") || key.contains("leica") ->
+            listOf(Color(0xFF202A32), Color(0xFF8A9291), Color(0xFFC5B69D))
+        key.contains("agfa") ->
+            listOf(Color(0xFF405D48), Color(0xFFB87956), Color(0xFFD9C4A2))
+        else -> {
+            val palettes = listOf(
+                listOf(Color(0xFF5E778C), Color(0xFFD4AE82), Color(0xFF39454E)),
+                listOf(Color(0xFFB55E4F), Color(0xFFE2B67A), Color(0xFF45343D)),
+                listOf(Color(0xFF3E765F), Color(0xFFBACB92), Color(0xFF263F38)),
+                listOf(Color(0xFF4E5E9B), Color(0xFFB7A0D2), Color(0xFF303A61)),
+                listOf(Color(0xFF7A4B77), Color(0xFFDAA6BD), Color(0xFF452D4B)),
+                listOf(Color(0xFF355F72), Color(0xFF8CC7CE), Color(0xFF243D50)),
+                listOf(Color(0xFF8C7545), Color(0xFFD6CB9A), Color(0xFF4E4633)),
+                listOf(Color(0xFF6E7480), Color(0xFFC0C8CD), Color(0xFF343B43))
+            )
+            palettes[(key.hashCode() and Int.MAX_VALUE) % palettes.size]
+        }
     }
     Box(
         Modifier.size(d(54f), d(28f))
@@ -513,8 +524,9 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
             .border(d(if (selected) 2f else 1f), if (selected) Color(0xFF70E5EE) else Color(0xFF8A9297), RoundedCornerShape(d(7f)))
     ) {
         Row(Modifier.fillMaxSize()) {
-            Box(Modifier.weight(1f).fillMaxHeight().background(colours.first))
-            Box(Modifier.weight(1f).fillMaxHeight().background(colours.second))
+            colours.forEach { colour ->
+                Box(Modifier.weight(1f).fillMaxHeight().background(colour))
+            }
         }
         Box(Modifier.fillMaxWidth().height(d(4f)).align(Alignment.BottomCenter).background(Color(0x66808080)))
     }

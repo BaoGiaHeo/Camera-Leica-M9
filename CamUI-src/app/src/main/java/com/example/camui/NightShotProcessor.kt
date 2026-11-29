@@ -1429,13 +1429,16 @@ object NightShotProcessor {
                         pixelLuma(sampleCurrent(x - 1, y)) - pixelLuma(sampleCurrent(x + 1, y)) -
                         pixelLuma(sampleCurrent(x, y - 1)) - pixelLuma(sampleCurrent(x, y + 1))
                     val edgeError = kotlin.math.abs(referenceLap - currentLap).toFloat()
-                    val colourScore = ((colourError - 24f) / 48f).coerceIn(0f, 1f)
-                    val lumaScore = ((lumaError - 25f) / 42f).coerceIn(0f, 1f)
-                    val edgeScore = ((edgeError - 8f) / 28f).coerceIn(0f, 1f)
+                    // Lower patch thresholds catch slower/low-contrast subject motion
+                    // without treating isolated noise as movement (3x3 averaging and
+                    // the Laplacian edge gate remain active).
+                    val colourScore = ((colourError - 18f) / 42f).coerceIn(0f, 1f)
+                    val lumaScore = ((lumaError - 22f) / 38f).coerceIn(0f, 1f)
+                    val edgeScore = ((edgeError - 6f) / 24f).coerceIn(0f, 1f)
                     val confidence = max(colourScore * 0.62f + edgeScore * 0.38f,
                         lumaScore * 0.48f + edgeScore * 0.52f)
-                    if ((colourError > 30f && edgeError > 9f) ||
-                        (lumaError > 42f && edgeError > 11f)
+                    if ((colourError > 23f && edgeError > 7f) ||
+                        (lumaError > 32f && edgeError > 9f)
                     ) {
                         raw[y * width + x] = (confidence * 255f).roundToInt().coerceIn(0, 255).toByte()
                     }

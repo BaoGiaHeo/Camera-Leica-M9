@@ -1415,10 +1415,20 @@ fun CameraScreen(
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
         runCatching {
-            context.startActivity(Intent.createChooser(viewIntent, "Xem ảnh gần nhất"))
-        }.onFailure {
-            android.util.Log.w("FUJI_ALBUM", "Native image viewer unavailable; opening in-app album", it)
-            onOpenAlbum(uri)
+            // Open with Android's preferred image viewer/gallery first.
+            context.startActivity(viewIntent)
+        }.onFailure { directFailure ->
+            runCatching {
+                context.startActivity(Intent.createChooser(viewIntent, "Xem ảnh gần nhất"))
+            }.onFailure { chooserFailure ->
+                android.util.Log.w(
+                    "FUJI_ALBUM",
+                    "Native image viewer unavailable; opening in-app album",
+                    chooserFailure
+                )
+                directFailure.addSuppressed(chooserFailure)
+                onOpenAlbum(uri)
+            }
         }
     }
     LaunchedEffect(isProcessing, lastUri) {
@@ -2008,102 +2018,8 @@ fun CameraScreen(
     DisposableEffect(Unit) {
         onDispose { CameraSoundEngine.stopAll() }
     }
-    LaunchedEffect(zoomHoldDirection, camera, activeCameraDetails, activePhysicalCameraDetails, camera2Inventory) {
-        val direction = zoomHoldDirection
-        val active = camera
-        if (direction == 0 || active == null) return@LaunchedEffect
-        // A short press is handled once by FujiKey.onClick; don't start the
-        // continuous camera command loop until the shared hold threshold elapses.
-        delay(FUJI_KEY_HOLD_THRESHOLD_MS)
-        if (zoomHoldDirection != direction) return@LaunchedEffect
-        var lastZoomFuture: com.google.common.util.concurrent.ListenableFuture<*>? = null
-        var targetZoom = zoomSel
-        var previousFrame = 0L
-        val holdStartedAtMs = SystemClock.elapsedRealtime()
-        var zoomFrameIndex = 0L
-        var lastDiagnosticAt = SystemClock.uptimeMillis()
-        var tickCount = 0
-        android.util.Log.d("FUJI_ZOOM", "PRESS_START direction=$direction zoom=$targetZoom")
-        while (true) {
-            val frame = withFrameNanos { it }
-            val dt = if (previousFrame == 0L) 0f else
-                ((frame - previousFrame) / 1_000_000_000f).coerceIn(0f, 0.05f)
-            previousFrame = frame
-            if (dt <= 0f) continue
-            zoomFrameIndex++
-            val state = active.cameraInfo.zoomState.value ?: continue
-            val minimum = state.minZoomRatio
-            val cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(
-                activeCameraDetails,
-                state.maxZoomRatio
-            )
-            val zoomAssessment = Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
-            val maximum = maxTotalSelectableZoom(cameraReportedMaximum, zoomAssessment)
-            val traversalSeconds = if (maximum <= 2.001f) 1.2f else 6.5f
-            val next = advanceLogarithmicZoomRatio(
-                currentZoom = targetZoom,
-                direction = direction,
-                minimumRatio = minimum,
-                maximumRatio = maximum,
-                deltaSeconds = dt,
-                traversalSeconds = traversalSeconds
-            )
-            if (kotlin.math.abs(next - targetZoom) > 0.0005f) {
-                val crossedZoomMilestones = zoomHapticMilestonesCrossed(targetZoom, next)
-                if (appPrefs.getBoolean("haptic_feedback_enabled", true)) {
-                    crossedZoomMilestones.forEach { milestone ->
-                        localView.performHapticFeedback(
-                            if (milestone == 1f) HapticFeedbackConstants.CONTEXT_CLICK
-                            else HapticFeedbackConstants.CLOCK_TICK
-                        )
-                    }
-                }
-                targetZoom = next
-                val plan = resolveZoomExecutionPlan(
-                    requestedZoomRatio = next,
-                    minimumCameraRatio = minimum,
-                    cameraReportedMaximum = cameraReportedMaximum,
-                    assessment = zoomAssessment
-                )
-                zoomSel = plan.effectiveZoomRatio
-                actualZoomRatio = plan.effectiveZoomRatio
-                digitalZoomCropScale = plan.digitalCropRatio
-                zoomInteractionGeneration++
-                if (abs(state.zoomRatio - plan.cameraControlZoomRatio) > 0.002f) {
-                    lastZoomFuture = active.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
-                }
-                tickCount++
-            }
-            if (SystemClock.elapsedRealtime() - holdStartedAtMs <= 3_000L) {
-                val capturedZoom = zoomFromCaptureResult.takeIf { it.isFinite() }?.toString() ?: "NO_CAPTURE_RESULT"
-                android.util.Log.d(
-                    "FUJI_ZOOM_FRAME",
-                    "frame=$zoomFrameIndex direction=${if (direction > 0) "IN" else "OUT"} dt=$dt " +
-                        "zoomTarget=$targetZoom zoomFromCaptureResult=$capturedZoom " +
-                        "activePhysicalCameraId=$activePhysicalCameraId " +
-                        "previewTransform=${previewTransformTextState.value} " +
-                        "previewRect=${previewBoundsTextState.value}"
-                )
-            }
-            val now = SystemClock.uptimeMillis()
-            if (now - lastDiagnosticAt >= 1_000L) {
-                val commandState = when {
-                    lastZoomFuture == null -> "NO_COMMAND"
-                    !lastZoomFuture!!.isDone -> "PENDING"
-                    else -> runCatching {
-                        lastZoomFuture!!.get()
-                        "COMPLETED"
-                    }.getOrElse { "FAILED:${it.cause?.javaClass?.simpleName ?: it.javaClass.simpleName}" }
-                }
-                android.util.Log.d(
-                    "FUJI_ZOOM",
-                    "HOLD_TICK direction=${if (direction > 0) "IN" else "OUT"} ticks=$tickCount zoomTarget=$targetZoom cameraZoom=${state.zoomRatio} command=$commandState"
-                )
-                lastDiagnosticAt = now
-                tickCount = 0
-            }
-        }
-    }
+    // Zoom hold input is driven only by zoomBarRequests (conflated, 30Hz hardware cap).
+    // The former frame-clock loop raced this queue and caused visible lens jitter.
     LaunchedEffect(evHoldDirection, camera, mode, proSel) {
         val direction = evHoldDirection
         val active = camera
@@ -2245,10 +2161,11 @@ fun CameraScreen(
     var previewGapStartedAtMs by remember(previewView) { mutableLongStateOf(0L) }
     val frozenPreviewAlpha by animateFloatAsState(
         targetValue = if (
-            previewFreezeEffect == "off" &&
-            !isProcessing &&
-            frozenPreviewBitmap != null &&
-            previewStreamState != PreviewView.StreamState.STREAMING
+            frozenPreviewBitmap != null && (
+                (isProcessing && previewFreezeEffect != "off") ||
+                (previewFreezeEffect == "off" && !isProcessing &&
+                    previewStreamState != PreviewView.StreamState.STREAMING)
+            )
         ) 1f else 0f,
         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
         label = "frozen preview crossfade"
@@ -5430,19 +5347,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         val expectedFrame = acceptedFrameCount + pendingCaptures.size
                                                         processingLabel = when {
                                                             captureUseLunaDream15 ->
-                                                                "LunaDream 1.5: thu khung $expectedFrame/$maxFrames · mục tiêu 8FPS"
+                                                                "LunaDream 1.5: thu khung $expectedFrame/$maxFrames"
                                                             captureUseRawDream20 ->
                                                                 "RawDream 2.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseLunaDream20 ->
-                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames · mục tiêu 8FPS"
+                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseLunaDream25 ->
-                                                                "LunaDream 3.0: thu khung $expectedFrame/$maxFrames · mục tiêu 8FPS"
+                                                                "LunaDream 3.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseLunaDream30 ->
                                                                 "LunaDream 3.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseMilkyWayStack ->
                                                                 "NightShotMode Milky Way: thu khung $expectedFrame/$maxFrames"
                                                             captureUseNightShot ->
-                                                                "NightShotMode: thu khung $expectedFrame/$maxFrames · mục tiêu 8FPS"
+                                                                "NightShotMode: thu khung $expectedFrame/$maxFrames"
                                                             else -> "Multi-frame: chụp khung $expectedFrame/5"
                                                         }
                                                         processingProgress = if (captureUseNightShot) {
@@ -6689,6 +6606,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         val current = zoomBarDrawRatio.floatValue
         val next = (current * exp(direction * speed * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
         if (abs(next - current) >= 0.0005f) {
+            if (appPrefs.getBoolean("haptic_feedback_enabled", true)) {
+                zoomHapticMilestonesCrossed(current, next).forEach { milestone ->
+                    localView.performHapticFeedback(
+                        if (milestone == 1f) HapticFeedbackConstants.CONTEXT_CLICK
+                        else HapticFeedbackConstants.CLOCK_TICK
+                    )
+                }
+            }
             zoomBarDrawRatio.floatValue = next
             zoomBarRequests.trySend(next to false)
         }
@@ -8586,7 +8511,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 )
                                 Spacer(Modifier.weight(1f))
                                 Text(
-                                    if (nightShotMode == "night") "AUTO · EV 0.0 · 8 FRAMES · 8FPS"
+                                    if (nightShotMode == "night") "AUTO · EV 0.0 · MULTI-FRAME"
                                     else "${starTrailExposureSeconds}s · ISO 800 · EV 0.0",
                                     color = CamColors.Sub,
                                     fontWeight = FontWeight.SemiBold,
@@ -9351,7 +9276,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             nightShotDurationSeconds == 5 -> 10
                             else -> 0
                         }
-                        if (nextDuration > 0 && lunaDreamMode != "off") {
+                        val pausedLunaDream = nextDuration > 0 && lunaDreamMode != "off"
+                        if (pausedLunaDream) {
                             lunaDreamMode = "off"
                             appPrefs.edit().putString("lunadream_mode", "off").apply()
                         }
@@ -9363,7 +9289,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             .apply()
                         showLunaDream = false
                         showQuick = false
-                        modeActivationMessage = null
+                        modeActivationMessage = when {
+                            pausedLunaDream -> "LUNADREAM TẠM DỪNG\nNIGHT SHOT ĐÃ ĐƯỢC KÍCH HOẠT"
+                            nextDuration == 0 -> "NIGHT SHOT ĐÃ TẮT"
+                            else -> "NIGHT SHOT · ${nextDuration}s\nSẴN SÀNG CHỤP"
+                        }
                     }
                 },
                 onTimerSelect = { seconds ->
@@ -9669,7 +9599,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 targetHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape),
                 onSelectedModeChange = { selected ->
                     if (selected != "off" && nightShotMode != "off") {
-                        modeActivationMessage = "NIGHT SHOT ĐANG BẬT\nTắt Night Shot trước khi mở LunaDream."
+                        modeActivationMessage = "NIGHT SHOT ĐANG HOẠT ĐỘNG\nTắt Night Shot để sử dụng LunaDream."
                     } else {
                         lunaDreamMode = selected
                         appPrefs.edit().putString("lunadream_mode", selected).apply()

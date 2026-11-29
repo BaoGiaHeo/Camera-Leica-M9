@@ -31,7 +31,6 @@ internal object FastLocalToneMapper {
             val pixels = IntArray(count)
             thumbnail.getPixels(pixels, 0, mapWidth, 0, 0, mapWidth, mapHeight)
             val logLuminance = FloatArray(count)
-            var globalLogMean = 0f
             for (i in pixels.indices) {
                 val color = pixels[i]
                 val red = ((color ushr 16) and 0xFF) / 255f
@@ -42,10 +41,7 @@ internal object FastLocalToneMapper {
                     0.0722f * blue.pow(2.2f)
                 val value = ln(max(luminance, 0.00001f))
                 logLuminance[i] = value
-                globalLogMean += value
             }
-            globalLogMean /= count.coerceAtLeast(1).toFloat()
-
             // Self-guided filter: q = mean(a) * I + mean(b), with a=var/(var+eps).
             // The separable box filter makes the low-resolution illumination pass O(N).
             val radius = (min(mapWidth, mapHeight) / 72).coerceIn(4, 10)
@@ -68,6 +64,18 @@ internal object FastLocalToneMapper {
             val illumination = FloatArray(count) { index ->
                 (meanA[index] * logLuminance[index] + meanB[index])
             }
+
+            // Robust exposure estimate from the guided illumination map. Sampling
+            // caps temporary memory while remaining deterministic.
+            val medianSampleStep = (count / 131_072).coerceAtLeast(1)
+            val medianSamples = FloatArray((count + medianSampleStep - 1) / medianSampleStep)
+            var medianSampleIndex = 0
+            for (index in illumination.indices step medianSampleStep) {
+                medianSamples[medianSampleIndex++] = exp(illumination[index])
+            }
+            medianSamples.sort()
+            val medianBase = medianSamples[medianSampleIndex / 2]
+            val exposureGain = (0.20f / (medianBase + 0.0001f)).coerceIn(0.6f, 3.5f)
 
             val sourceWidth = bitmap.width
             val sourceHeight = bitmap.height
@@ -93,31 +101,26 @@ internal object FastLocalToneMapper {
                     )
                     val sourceLog = ln(sourceLuma)
                     val mapX = ((x + 0.5f) * mapScaleX - 0.5f).coerceIn(0f, (mapWidth - 1).toFloat())
-                    val base = sampleBilinear(illumination, mapWidth, mapHeight, mapX, mapY)
-                    val detail = sourceLog - base
+                    val baseLog = sampleBilinear(illumination, mapWidth, mapHeight, mapX, mapY)
+                    val baseLinear = exp(baseLog).coerceAtLeast(0.00001f)
+                    val detail = sourceLog - baseLog
 
-                    // Compress only broad illumination; retain fine captured texture.
-                    val compressedBase = globalLogMean +
-                        (base - globalLogMean) * 0.72f + 0.14f
-                    val mappedLog = compressedBase + detail * 1.02f
-                    val mappedLinear = exp(mappedLog).coerceIn(0f, 1.6f)
-                    val acesInput = mappedLinear * 1.18f
-                    val aces = ((acesInput * (2.51f * acesInput + 0.03f)) /
+                    // ACES compresses low-frequency illumination, then captured detail
+                    // is reinjected. This avoids treating texture as part of the HDR base.
+                    val acesInput = baseLinear * exposureGain
+                    val acesBase = ((acesInput * (2.51f * acesInput + 0.03f)) /
                         (acesInput * (2.43f * acesInput + 0.59f) + 0.14f)).coerceIn(0f, 1f)
-
-                    // Avoid lifting deep sensor noise as strongly as real mid-tone detail.
-                    val noiseGate = when {
-                        sourceLuma < 0.0015f -> 0.24f
-                        sourceLuma < 0.008f -> 0.42f
-                        sourceLuma < 0.035f -> 0.72f
-                        else -> 1f
-                    }
-                    val targetLuma = (sourceLuma + (aces - sourceLuma) * noiseGate)
+                    val noiseGate = (sourceLuma / (sourceLuma + 0.015f)).coerceIn(0.25f, 1f)
+                    val targetLuma = (acesBase * exp(detail * 1.05f * noiseGate))
                         .coerceIn(0.00001f, 1f)
-                    val gain = targetLuma / sourceLuma
-                    val outRed = (red * gain).coerceIn(0f, 1f).pow(1f / 2.2f)
-                    val outGreen = (green * gain).coerceIn(0f, 1f).pow(1f / 2.2f)
-                    val outBlue = (blue * gain).coerceIn(0f, 1f).pow(1f / 2.2f)
+
+                    // A subtle chroma compression keeps saturated highlights natural.
+                    val ratioRed = (red / sourceLuma).coerceAtLeast(0f).pow(0.95f)
+                    val ratioGreen = (green / sourceLuma).coerceAtLeast(0f).pow(0.95f)
+                    val ratioBlue = (blue / sourceLuma).coerceAtLeast(0f).pow(0.95f)
+                    val outRed = (ratioRed * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
+                    val outGreen = (ratioGreen * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
+                    val outBlue = (ratioBlue * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
                     outputRow[x] = (0xFF shl 24) or
                         ((outRed * 255f).roundToInt().coerceIn(0, 255) shl 16) or
                         ((outGreen * 255f).roundToInt().coerceIn(0, 255) shl 8) or

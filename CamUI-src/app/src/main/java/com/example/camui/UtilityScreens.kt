@@ -2487,41 +2487,46 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
         name.contains("tri-x") || name.contains("t-max")
     val saturation = when {
         mono -> 0f
-        name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.34f
-        name.contains("chrome") || name.contains("classic neg") -> 0.82f
-        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.78f
-        name.contains("portra") || name.contains("400h") || name.contains("astia") -> 0.91f
-        name.contains("kodachrome") || name.contains("cross") -> 1.17f
-        category == "basic" -> if (name == "natural") 0.96f else 1.13f
+        name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.44f
+        name.contains("classic chrome") -> 0.76f
+        name.contains("classic neg") || name.contains("chrome") -> 0.82f
+        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.72f
+        name.contains("portra") || name.contains("400h") || name.contains("astia") -> 0.88f
+        name.contains("kodachrome") || name.contains("cross") -> 1.24f
+        category == "basic" -> if (name == "natural") 0.96f else 1.18f
+        name.contains("agfa") -> 1.14f
         else -> 1.02f
     }
     val contrast = when {
-        name.contains("bleach") || name.contains("tri-x") || name.contains("street") -> 1.20f
-        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.84f
-        name.contains("portra") || name.contains("400h") || name.contains("astia") -> 0.93f
-        name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.12f
-        name.contains("classic chrome") -> 1.08f
+        name.contains("bleach") -> 1.30f
+        name.contains("tri-x") || name.contains("street") -> 1.24f
+        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.80f
+        name.contains("portra") || name.contains("400h") || name.contains("astia") -> 0.90f
+        name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.18f
+        name.contains("classic chrome") -> 1.12f
+        name.contains("classic neg") -> 1.10f
         else -> 1.0f
     }
     val warmth = when {
         name.contains("gold") || name.contains("portra") || name.contains("warm") ||
-            name.contains("nostalgic") || name.contains("positive") -> 0.24f
-        name.contains("800t") || name.contains("cool") || name.contains("s-cinetone") -> -0.20f
-        name.contains("kodachrome") || name.contains("ektachrome") -> 0.12f
+            name.contains("nostalgic") || name.contains("positive") -> 0.30f
+        name.contains("800t") || name.contains("cool") || name.contains("s-cinetone") -> -0.25f
+        name.contains("kodachrome") || name.contains("ektachrome") -> 0.16f
         else -> 0f
     }
     val tint = when {
-        name.contains("agfa") || name.contains("classic neg") || name.contains("nostalgic") -> 0.10f
-        name.contains("magenta") || name.contains("leica") -> -0.04f
+        name.contains("agfa") || name.contains("classic neg") || name.contains("nostalgic") -> 0.14f
+        name.contains("magenta") || name.contains("leica") -> -0.08f
         else -> 0f
     }
     val fade = when {
-        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.10f
-        name.contains("classic chrome") || name.contains("portra") -> 0.035f
+        name.contains("eterna") || name.contains("soft log") || name.contains("s-log") -> 0.14f
+        name.contains("classic chrome") -> 0.055f
+        name.contains("portra") -> 0.05f
         else -> 0f
     }
     val blueShadow = when {
-        name.contains("800t") || name.contains("cool") || name.contains("cinematic") -> 0.16f
+        name.contains("800t") || name.contains("cool") || name.contains("cinematic") -> 0.22f
         name.contains("gold") || name.contains("warm") -> -0.06f
         else -> 0f
     }

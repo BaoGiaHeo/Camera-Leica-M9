@@ -1616,8 +1616,7 @@ fun CameraScreen(
                             "Could not encode the merged Camera2 YUV frame"
                         }
                         output.flush()
-                        output.fd.sync()
-                    }
+                        }
                 } finally {
                     if (uprightBitmap !== mergedBitmap && !uprightBitmap.isRecycled) uprightBitmap.recycle()
                     if (!mergedBitmap.isRecycled) mergedBitmap.recycle()
@@ -5100,6 +5099,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             nightShotCaptureInProgress = false
                         }
                         if (saved != null) {
+                            // Publish the complete CameraX JPEG immediately for ordinary stills.
+                            // Filters/watermark can then update this same MediaStore item in the
+                            // background; the gallery never waits on multi-frame processing.
+                            if (!captureUseLunaDream && !captureUseNightShot) {
+                                val published = runCatching {
+                                    context.contentResolver.update(
+                                        saved,
+                                        ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                                        null,
+                                        null
+                                    ) > 0
+                                }.onFailure {
+                                    android.util.Log.e("FUJI_CAPTURE", "Could not publish the original still JPEG immediately", it)
+                                }.getOrDefault(false)
+                                android.util.Log.i(
+                                    "FUJI_CAPTURE",
+                                    "ORDINARY_JPEG_PUBLISHED_IMMEDIATELY uri=$saved success=$published postProcess=async"
+                                )
+                            }
                             if (captureNightShotExtension && captureUseNightShot) {
                                 multiFrameHoldActive = false
                                 multiFrameRenderStarted = false
@@ -5296,12 +5314,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     )
                                                 }
                                             }
-                                            // Keep a three-deep bounded still queue. ImageProxy buffers are copied
-                                            // and closed immediately, while compressed JPEG data stays under the
-                                            // existing 64 MiB cap; CameraX/HAL still controls sensor exposure cadence.
+                                            // Keep a two-deep bounded still queue for stacked capture. ImageProxy
+                                            // buffers are copied and closed immediately; limiting queued still requests
+                                            // reduces HAL/ImageReader pressure without changing resolution or JPEG quality.
+                                            // CameraX/HAL still controls actual sensor exposure cadence.
                                             val maxInFlightCaptures = if (
                                                 captureUseLunaDream || captureUseNightShot || captureUseMilkyWayStack
-                                            ) 3 else 1
+                                            ) 2 else 1
                                             android.util.Log.i(
                                                 "FUJI_BURST_PIPELINE",
                                                 "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +

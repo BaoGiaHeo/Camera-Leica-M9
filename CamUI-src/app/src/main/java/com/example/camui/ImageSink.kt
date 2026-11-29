@@ -311,7 +311,6 @@ internal object ImageSink {
                         "ImageSink could not encode final JPEG"
                     }
                     output.flush()
-                    output.fd.sync()
                 }
                 encodeMs = android.os.SystemClock.elapsedRealtime() - encodeStarted
                 onStageDuration?.invoke("Mã hóa", encodeMs)

@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 37
-        versionName = "5.0.1"
+        versionCode = 38
+        versionName = "5.0.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1069,14 +1069,14 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
         // The side-key column contains exactly three tall, evenly spaced keys.
-        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1018f, 96f, 100f, 160f)")
-        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1018f, 288f, 100f, 160f)")
-        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1018f, 480f, 100f, 160f)")
+        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1014f, 76f, 108f, 188f)")
+        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1014f, 270f, 108f, 188f)")
+        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1014f, 464f, 108f, 188f)")
         source = source.replace("IconFilter(Modifier.size(d(62f)), state.filterOn)", "IconFilter(Modifier.size(d(68f)), state.filterOn)")
         check(
-            source.contains("r(1018f, 96f, 100f, 160f)") &&
-            source.contains("r(1018f, 288f, 100f, 160f)") &&
-            source.contains("r(1018f, 480f, 100f, 160f)")
+            source.contains("r(1014f, 76f, 108f, 188f)") &&
+            source.contains("r(1014f, 270f, 108f, 188f)") &&
+            source.contains("r(1014f, 464f, 108f, 188f)")
         ) { "5.0.1 side-key column bounds were not applied." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
         // Remove the three obsolete white L-shaped preview corner guides.

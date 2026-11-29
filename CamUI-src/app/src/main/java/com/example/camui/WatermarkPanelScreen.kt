@@ -204,8 +204,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().height(40.dp)
-                    .shadow(5.dp, RoundedCornerShape(9.dp))
+                Modifier.fillMaxWidth().height(46.dp)
+                    .shadow(7.dp, RoundedCornerShape(10.dp))
                     .clip(RoundedCornerShape(9.dp))
                     .background(Brush.horizontalGradient(listOf(
                         ComposeColor(0xFF273238), ComposeColor(0xFF151D21), ComposeColor(0xFF202A2E)
@@ -216,18 +216,18 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
                     Text(
-                        "WATERMARK STUDIO",
+                        "FUJIFILM SIGNATURE STUDIO",
                         color = ComposeColor(0xFFF2F5F3),
-                        fontSize = 11.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Black,
-                        letterSpacing = 1.1.sp
+                        letterSpacing = 1.25.sp
                     )
                     Text(
-                        "PHOTO SIGNATURE  ·  4:3 PREVIEW",
+                        "LIVE PREVIEW  ·  4:3  ·  VERSION 5.0.2",
                         color = ComposeColor(0xFF91A3A8),
-                        fontSize = 7.sp,
+                        fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.7.sp
+                        letterSpacing = 0.8.sp
                     )
                 }
                 FujiKey("QUAY LẠI", onClick = onBack, modifier = Modifier.width(94.dp).height(30.dp))
@@ -281,8 +281,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     )))
                     .border(1.dp, ComposeColor(0xFF465159), RoundedCornerShape(14.dp))
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.watermark_enabled), color = ComposeColor.White, fontWeight = FontWeight.Bold)

@@ -222,7 +222,6 @@ object NightShotProcessor {
 // JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
                 FileOutputStream(destination).use { output ->
                     input.copyTo(output)
-                    output.fd.sync()
                 }
             } ?: error("Cannot read the first camera frame")
             destination.length() > 0L
@@ -440,7 +439,6 @@ object NightShotProcessor {
                     "$modeLabel JPEG encoding failed"
                 }
                 output.flush()
-                output.fd.sync()
             }
             check(processedFile.exists() && processedFile.length() > 0L) {
                 "$modeLabel produced an empty output file"
@@ -451,7 +449,6 @@ object NightShotProcessor {
 // JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
                 FileOutputStream(backupFile).use { output ->
                     input.copyTo(output)
-                    output.fd.sync()
                 }
             } ?: error("Cannot back up original $modeLabel photo")
             check(backupFile.length() > 0L) { "Original backup is empty" }
@@ -959,7 +956,6 @@ object NightShotProcessor {
                     "Could not encode merged image"
                 }
                 output.flush()
-                output.fd.sync()
             }
             writeExif(tempOutput, firstExif)
             encodeMs = SystemClock.elapsedRealtime() - encodeStartedAt

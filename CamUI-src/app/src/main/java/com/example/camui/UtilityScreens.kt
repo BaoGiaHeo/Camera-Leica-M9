@@ -3537,13 +3537,29 @@ fun applyCameraWatermark(
     )
 
     return runCatching {
-        val estimatedPixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
-        val estimatedBytes = estimatedPixels * 4L // RGB_565 source + RGB_565 final canvas
+        val sourcePixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
+        // Both decoded source and rendered output use RGB_565 on the high-resolution path.
+        // Estimate the real footer/card canvas rather than assuming a same-size copy and
+        // adding a fixed 96MB reserve on top of those two bitmap allocations.
+        val watermarkGeometry = WatermarkGeometry.build(bounds.outWidth, bounds.outHeight, settings, metadata)
+        val sourceBitmapBytes = sourcePixels * 2L
+        val outputBitmapBytes = watermarkGeometry.canvasWidth.toLong() *
+            watermarkGeometry.canvasHeight.toLong() * 2L
+        val rendererReserveBytes = 32L * 1024L * 1024L
+        val requiredWatermarkHeap = sourceBitmapBytes + outputBitmapBytes + rendererReserveBytes
         val runtime = Runtime.getRuntime()
         val usedHeap = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
         val availableHeap = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)
-        require(estimatedBytes + 96L * 1024L * 1024L <= availableHeap) {
-            "Not enough memory to render watermark without reducing source resolution"
+        android.util.Log.i(
+            "FUJI_WATERMARK",
+            "MEMORY_PREFLIGHT source=${bounds.outWidth}x${bounds.outHeight} " +
+                "canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight} " +
+                "sourceBytes=$sourceBitmapBytes outputBytes=$outputBitmapBytes " +
+                "reserveBytes=$rendererReserveBytes requiredBytes=$requiredWatermarkHeap availableBytes=$availableHeap"
+        )
+        require(requiredWatermarkHeap <= availableHeap) {
+            "Not enough memory to render watermark: required=$requiredWatermarkHeap available=$availableHeap " +
+                "source=${bounds.outWidth}x${bounds.outHeight} canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight}"
         }
 
         val originalCopy = if (watermarkEnabled && settings.saveMode.equals("both", true)) {

@@ -21,7 +21,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object FastLocalToneMapper {
     private const val MAX_MAP_DIMENSION = 720
     private const val GUIDED_EPSILON = 0.045f
-    private const val STRIPE_ROWS = 16
+    private const val STRIPE_ROWS = 64
     private const val CHROMA_STEPS = 1024
     private const val CHROMA_MAX = 128f
     private const val BASE_EXP_STEPS = 4096
@@ -129,9 +129,10 @@ internal object FastLocalToneMapper {
     }
 
     /**
-     * The local map is shared and immutable. Workers read and write disjoint 16-row
-     * stripes; bitmap access itself is synchronized, while expensive pixel math runs in
-     * parallel. This avoids a second full-resolution IntArray and retains every pixel.
+     * The local map is shared and immutable. Workers read and write disjoint 64-row
+     * stripes; bitmap access is synchronized only for each larger transfer, while
+     * expensive pixel math runs in parallel. This avoids a second full-resolution
+     * IntArray and retains every source pixel with the same tone-map equations.
      */
     private fun applyOutputRows(
         bitmap: Bitmap,

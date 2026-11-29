@@ -239,7 +239,11 @@ internal object CameraPreviewProcessingEffect {
         canvas: Canvas, width: Float, height: Float, time: Float,
         alpha: Float, density: Float
     ) {
-        val rect = RectF(1f, 1f, width - 1f, height - 1f)
+        // Keep glow and edge away from all four Canvas bounds equally. The old 1px
+        // inset clipped the wide blurred stroke, especially along the lower edge.
+        val safeInset = 12f * density.coerceAtLeast(0.5f)
+        if (width <= safeInset * 2f || height <= safeInset * 2f) return
+        val rect = RectF(safeInset, safeInset, width - safeInset, height - safeInset)
         val colors = intArrayOf(
             0xFFFF6F91.toInt(), 0xFFFFC16F.toInt(), 0xFFD9E66F.toInt(),
             0xFF65DDB1.toInt(), 0xFF64C8FF.toInt(), 0xFF9C91FF.toInt(),
@@ -251,10 +255,10 @@ internal object CameraPreviewProcessingEffect {
         })
         val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 10f * density
+            strokeWidth = 7f * density
             shader = sweep
-            this.alpha = (alpha * 90f).toInt().coerceIn(0, 255)
-            maskFilter = BlurMaskFilter(10f * density, BlurMaskFilter.Blur.NORMAL)
+            this.alpha = (alpha * 85f).toInt().coerceIn(0, 255)
+            maskFilter = BlurMaskFilter(5f * density, BlurMaskFilter.Blur.NORMAL)
             screenBlend(this)
         }
         canvas.drawRoundRect(rect, 10f, 10f, glow)

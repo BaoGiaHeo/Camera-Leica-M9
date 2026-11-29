@@ -696,6 +696,8 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val horizonRollDegrees: Float = 0f,
     val batteryLow: Boolean = false,
     val batteryBlinkOn: Boolean = true,
+    val albumThumbnail: ImageBitmap? = null,
+    val isProcessing: Boolean = false,
 )"""
         )
         source = source.replace(

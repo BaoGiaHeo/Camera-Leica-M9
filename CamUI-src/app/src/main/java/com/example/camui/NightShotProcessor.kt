@@ -108,6 +108,9 @@ object NightShotProcessor {
             mode == MergeMode.LUNA_DREAM_2_5 ||
             mode == MergeMode.LUNA_DREAM_3_0
 
+    private fun needsNightToneWorkers(mode: MergeMode): Boolean =
+        mode == MergeMode.NIGHT_AVERAGE || mode == MergeMode.MILKY_WAY_STACK
+
     private fun requestedWorkers(mode: MergeMode): Int = when (mode) {
         MergeMode.LUNA_DREAM_1_5 -> minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
         MergeMode.LUNA_DREAM_2_0 -> minOf(6, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
@@ -595,14 +598,20 @@ object NightShotProcessor {
                     "maxHeap=${Runtime.getRuntime().maxMemory()}"
             )
         }
-        val lunaFusionExecutor: ExecutorService? = if (isLunaDreamStackMode(mode)) {
-            val requested = requestedWorkers(mode)
+        val lunaFusionExecutor: ExecutorService? = if (
+            isLunaDreamStackMode(mode) || needsNightToneWorkers(mode)
+        ) {
+            val requested = if (isLunaDreamStackMode(mode)) {
+                requestedWorkers(mode)
+            } else {
+                minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
+            }
             val available = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             val actual = requested.coerceAtMost(available)
             if (actual != requested) {
                 Log.w(TAG, "LunaDream $mode requested $requested workers; clamped to $actual because availableProcessors=$available")
             }
-            Log.i(TAG, "LunaDream worker plan: mode=$mode requested=$requested active=$actual availableProcessors=$available")
+            Log.i(TAG, "Merge worker plan: mode=$mode requested=$requested active=$actual availableProcessors=$available")
             Executors.newFixedThreadPool(actual) { runnable ->
                 Thread({
                     // Merge is foreground user work. Background priority made the selected
@@ -886,7 +895,7 @@ object NightShotProcessor {
 
             if (mode == MergeMode.NIGHT_AVERAGE) {
                 beginStage("nâng mid-tone và sao sau ghép", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
-                brightenNightResult(base!!)
+                brightenNightResult(base!!, workers = lunaFusionExecutor)
                 enhanceNightStarPeaks(base!!)
             } else if (mode == MergeMode.MILKY_WAY_STACK) {
                 beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
@@ -1162,7 +1171,7 @@ object NightShotProcessor {
         return (kotlin.math.abs(left - right) + kotlin.math.abs(up - down)).coerceIn(0, 255)
     }
 
-    private fun brightenNightResult(bitmap: Bitmap) {
+    private fun brightenNightResult(bitmap: Bitmap, workers: ExecutorService? = null) {
         val width = bitmap.width
         val height = bitmap.height
         if (width <= 0 || height <= 0) return
@@ -1207,30 +1216,73 @@ object NightShotProcessor {
             (255.0 * (value / 255.0).pow(gamma)).roundToInt().coerceIn(0, 255)
         }
 
-        val row = IntArray(width)
         val progressInterval = (height / 8).coerceAtLeast(1)
-        for (rowIndex in 0 until height) {
-            bitmap.getPixels(row, 0, width, 0, rowIndex, width, 1)
-            for (x in 0 until width) {
-                val color = row[x]
-                val red = Color.red(color)
-                val green = Color.green(color)
-                val blue = Color.blue(color)
-                val oldLuma = luma(red, green, blue)
-                if (oldLuma > 0) {
-                    val newLuma = lookup[oldLuma]
-                    val gain = (newLuma.toFloat() / oldLuma.toFloat()).coerceAtMost(8f)
-                    row[x] = Color.rgb(
-                        (red * gain).roundToInt().coerceIn(0, 255),
-                        (green * gain).roundToInt().coerceIn(0, 255),
-                        (blue * gain).roundToInt().coerceIn(0, 255)
-                    )
+        if (workers == null || activeWorkerCount(workers) <= 1) {
+            val row = IntArray(width)
+            for (rowIndex in 0 until height) {
+                bitmap.getPixels(row, 0, width, 0, rowIndex, width, 1)
+                for (x in 0 until width) {
+                    val color = row[x]
+                    val red = (color ushr 16) and 0xFF
+                    val green = (color ushr 8) and 0xFF
+                    val blue = color and 0xFF
+                    val oldLuma = luma(red, green, blue)
+                    if (oldLuma > 0) {
+                        val gain = (lookup[oldLuma].toFloat() / oldLuma.toFloat()).coerceAtMost(8f)
+                        row[x] = packRgb(
+                            (red * gain).roundToInt().coerceIn(0, 255),
+                            (green * gain).roundToInt().coerceIn(0, 255),
+                            (blue * gain).roundToInt().coerceIn(0, 255)
+                        )
+                    }
+                }
+                bitmap.setPixels(row, 0, width, 0, rowIndex, width, 1)
+                if (rowIndex % progressInterval == 0) {
+                    Log.d(TAG, "Adaptive night tone map row $rowIndex/$height; median=$medianLuma gamma=$gamma")
                 }
             }
-            bitmap.setPixels(row, 0, width, 0, rowIndex, width, 1)
-            if (rowIndex % progressInterval == 0) {
-                Log.d(TAG, "Adaptive night tone map row $rowIndex/$height; median=$medianLuma gamma=$gamma")
+        } else {
+            val workerCount = minOf(activeWorkerCount(workers), 4)
+            val stripeRows = 16
+            val nextTop = java.util.concurrent.atomic.AtomicInteger(0)
+            val completedRows = java.util.concurrent.atomic.AtomicInteger(0)
+            val jobs = List(workerCount) {
+                Callable {
+                    val rows = IntArray(width * stripeRows)
+                    while (true) {
+                        val top = nextTop.getAndAdd(stripeRows)
+                        if (top >= height) break
+                        val count = minOf(stripeRows, height - top)
+                        synchronized(bitmap) {
+                            bitmap.getPixels(rows, 0, width, 0, top, width, count)
+                        }
+                        for (rowIndex in 0 until count) {
+                            val offset = rowIndex * width
+                            for (x in 0 until width) {
+                                val color = rows[offset + x]
+                                val red = (color ushr 16) and 0xFF
+                                val green = (color ushr 8) and 0xFF
+                                val blue = color and 0xFF
+                                val oldLuma = luma(red, green, blue)
+                                if (oldLuma > 0) {
+                                    val gain = (lookup[oldLuma].toFloat() / oldLuma.toFloat()).coerceAtMost(8f)
+                                    rows[offset + x] = packRgb(
+                                        (red * gain).roundToInt().coerceIn(0, 255),
+                                        (green * gain).roundToInt().coerceIn(0, 255),
+                                        (blue * gain).roundToInt().coerceIn(0, 255)
+                                    )
+                                }
+                            }
+                        }
+                        synchronized(bitmap) {
+                            bitmap.setPixels(rows, 0, width, 0, top, width, count)
+                        }
+                        completedRows.addAndGet(count)
+                    }
+                }
             }
+            workers.invokeAll(jobs).forEach { it.get() }
+            Log.i(TAG, "Adaptive night tone map completed in parallel: rows=${completedRows.get()}/$height workers=$workerCount")
         }
         Log.i(TAG, "Adaptive night brightness applied: median=$medianLuma gamma=$gamma")
     }

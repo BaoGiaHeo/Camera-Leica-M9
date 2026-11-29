@@ -233,7 +233,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 FujiKey("QUAY LẠI", onClick = onBack, modifier = Modifier.width(94.dp).height(30.dp))
             }
             Row(
-                Modifier.fillMaxSize().weight(1f),
+                Modifier.fillMaxWidth().weight(1f),
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
             Column(

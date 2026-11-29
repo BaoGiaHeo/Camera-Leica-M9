@@ -333,12 +333,15 @@ object PhotoOutputResolution {
         context: Context,
         uri: Uri,
         targetPixels: Long,
-        targetHeightOverWidth: Float?
+        targetHeightOverWidth: Float?,
+        minimumPixels: Long,
+        modeLabel: String
     ): PhotoOutputResult? {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val sourceBackup = File(context.cacheDir, "fuji-lunadream-30-source-$stamp.jpg")
-        val encodedTemp = File(context.cacheDir, "fuji-lunadream-30-tile-$stamp.jpg")
-        val watchdog = LunaDreamStageWatchdog(context, "LunaDream 3.0 tile upscale")
+        val filePrefix = modeLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
+        val sourceBackup = File(context.cacheDir, "fuji-$filePrefix-source-$stamp.jpg")
+        val encodedTemp = File(context.cacheDir, "fuji-$filePrefix-tile-$stamp.jpg")
+        val watchdog = LunaDreamStageWatchdog(context, "$modeLabel tile upscale")
         var replacing = false
         return try {
             watchdog.beginStage("đọc EXIF và sao lưu JPEG nguồn", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)

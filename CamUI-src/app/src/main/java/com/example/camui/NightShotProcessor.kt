@@ -1442,30 +1442,89 @@ object NightShotProcessor {
                 }
             }
 
-            val dilated = ByteArray(count)
-            for (y in 1 until height - 1) for (x in 1 until width - 1) {
-                var value = 0
-                for (dy in -1..1) for (dx in -1..1) {
-                    value = max(value, raw[(y + dy) * width + x + dx].toInt() and 0xFF)
-                }
-                dilated[y * width + x] = value.toByte()
-            }
-            val softened = ByteArray(count)
+            // Close holes inside moving subjects, then expand the mask past their edges.
+            // Radius scales with the thumbnail: it approximates the Python 13x13 close +
+            // dilation after quarter-resolution processing without an OpenCV dependency.
+            val morphologyRadius = (min(width, height) / 96).coerceIn(2, 5)
+            val closed = morphologyFilter(
+                morphologyFilter(raw, width, height, morphologyRadius, dilation = true),
+                width, height, morphologyRadius, dilation = false
+            )
+            val expanded = morphologyFilter(
+                closed, width, height, morphologyRadius, dilation = true
+            )
+            val softened = boxBlurMask(expanded, width, height, radius = 2)
             var maskedPixels = 0
-            for (y in 1 until height - 1) for (x in 1 until width - 1) {
-                var sum = 0
-                for (dy in -1..1) for (dx in -1..1) {
-                    sum += dilated[(y + dy) * width + x + dx].toInt() and 0xFF
-                }
-                val value = (sum / 9).coerceIn(0, 255)
-                softened[y * width + x] = value.toByte()
-                if (value >= 128) maskedPixels++
+            for (value in softened) {
+                if ((value.toInt() and 0xFF) >= 128) maskedPixels++
             }
             Log.d(TAG, "LunaDream motion mask=" + (maskedPixels * 100 / count) + "%; exposureGain=" + exposureGain)
             return LunaDreamMotionMask(width, height, softened)
         } finally {
             if (currentThumbnail !== currentFrame && !currentThumbnail.isRecycled) currentThumbnail.recycle()
         }
+    }
+
+    /** Separable square morphology: O(width * height * radius), not radius squared. */
+    private fun morphologyFilter(
+        source: ByteArray,
+        width: Int,
+        height: Int,
+        radius: Int,
+        dilation: Boolean
+    ): ByteArray {
+        require(source.size == width * height)
+        val horizontal = ByteArray(source.size)
+        val output = ByteArray(source.size)
+        val neutral = if (dilation) 0 else 255
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                var value = neutral
+                for (offset in -radius..radius) {
+                    val sample = source[row + (x + offset).coerceIn(0, width - 1)].toInt() and 0xFF
+                    value = if (dilation) max(value, sample) else min(value, sample)
+                }
+                horizontal[row + x] = value.toByte()
+            }
+        }
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var value = neutral
+                for (offset in -radius..radius) {
+                    val sample = horizontal[(y + offset).coerceIn(0, height - 1) * width + x].toInt() and 0xFF
+                    value = if (dilation) max(value, sample) else min(value, sample)
+                }
+                output[y * width + x] = value.toByte()
+            }
+        }
+        return output
+    }
+
+    /** Small separable box feather to soften the closed/deghost mask boundary. */
+    private fun boxBlurMask(source: ByteArray, width: Int, height: Int, radius: Int): ByteArray {
+        val horizontal = IntArray(source.size)
+        val output = ByteArray(source.size)
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                var sum = 0
+                for (offset in -radius..radius) {
+                    sum += source[row + (x + offset).coerceIn(0, width - 1)].toInt() and 0xFF
+                }
+                horizontal[row + x] = sum / (radius * 2 + 1)
+            }
+        }
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var sum = 0
+                for (offset in -radius..radius) {
+                    sum += horizontal[(y + offset).coerceIn(0, height - 1) * width + x]
+                }
+                output[y * width + x] = (sum / (radius * 2 + 1)).coerceIn(0, 255).toByte()
+            }
+        }
+        return output
     }
 
     private fun buildGrayPyramid(bitmap: Bitmap): List<GrayLevel> {

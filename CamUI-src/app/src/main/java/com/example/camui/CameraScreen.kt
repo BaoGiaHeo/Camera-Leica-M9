@@ -8707,21 +8707,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 scale = designScale
             ) { onOpenSettings() }
         }
-        val sunButton: @Composable (Modifier) -> Unit = { keyModifier ->
-            FujiCameraKey(
-                if (lightUi) "Mặt trăng" else "Mặt trời",
-                modifier = keyModifier,
-                icon = if (lightUi) "moon" else "sun",
-                selected = lightUi,
-                iconColor = if (lightUi) Color(0xFF343434) else Color(0xFFE0B64D),
-                scale = designScale
-            ) {
-                lightUi = !lightUi
-                appPrefs.edit().putBoolean("camera_light_ui_enabled", lightUi).apply()
-                CrashContextDiagnostics.recordUiEvent("CAMERA_THEME light=$lightUi")
-            }
-        }
-
         if (isLandscape) {
             Column(
                 sideModifier.fillMaxSize().then(panelShell)
@@ -8733,7 +8718,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 filterButton(Modifier.size(Tuning.CAMERA_SIDE_KEY_WIDTH_DP.dp * designScale, 66.dp * designScale))
                 settingsButton(Modifier.size(Tuning.CAMERA_SIDE_KEY_WIDTH_DP.dp * designScale, 66.dp * designScale))
                 Spacer(Modifier.weight(1f))
-                sunButton(Modifier.size(48.dp * designScale))
             }
         } else {
             Spacer(sideModifier.height(0.dp))
@@ -8856,7 +8840,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             modifier = Modifier.weight(1f).fillMaxWidth(),
                             onDismiss = { filterDialogVisible = false },
                             onSelect = { selected ->
-                                val nextFilter = selected
+                                val nextFilter = if (
+                                    selected != "None" && activeFilter.equals(selected, ignoreCase = true)
+                                ) "None" else selected
                                 activeFilter = nextFilter
                                 appPrefs.edit().putString("selected_filter", nextFilter).apply()
                                 filterDialogVisible = false
@@ -9377,9 +9363,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             .apply()
                         showLunaDream = false
                         showQuick = false
-                        modeActivationMessage = if (nightShotMode == "night") {
-                            "NIGHT SHOT · " + nightShotDurationSeconds + " s\nMỤC TIÊU 8 FPS"
-                        } else "NIGHT SHOT ĐÃ TẮT"
+                        modeActivationMessage = null
                     }
                 },
                 onTimerSelect = { seconds ->
@@ -9679,15 +9663,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
                         .apply()
                     showLunaDream = false
-                    modeActivationMessage = if (enabled) {
-                        "NIGHT SHOT · " + nightShotDurationSeconds + " s\nMỤC TIÊU 8 FPS"
-                    } else "NIGHT SHOT ĐÃ TẮT"
+                    modeActivationMessage = null
                 },
                 selectedMode = lunaDreamMode,
                 targetHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape),
                 onSelectedModeChange = { selected ->
                     if (selected != "off" && nightShotMode != "off") {
-                        modeActivationMessage = "HÃY TẮT NIGHT SHOT TRƯỚC KHI CHỌN LUNADREAM"
+                        modeActivationMessage = "NIGHT SHOT ĐANG BẬT\nTắt Night Shot trước khi mở LunaDream."
                     } else {
                         lunaDreamMode = selected
                         appPrefs.edit().putString("lunadream_mode", selected).apply()

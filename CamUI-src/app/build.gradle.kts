@@ -529,9 +529,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         check(source.contains("state.albumThumbnail")) {
             "4.1 recent-photo album slot was not generated."
         }
-        check(source.contains("val isProcessing: Boolean = false")) {
-            "4.1 processing status was not added to camera UI state."
-        }
         source = source.replace(
             """                    state.filterRows.forEach { row ->
                         CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) { a.onFilterSelect(row.first) }
@@ -679,6 +676,12 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val isProcessing: Boolean = false,
 )"""
         )
+        check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
+            "4.1 recent-photo thumbnail state was not added to camera UI state."
+        }
+        check(source.contains("val isProcessing: Boolean = false")) {
+            "4.1 processing status was not added to camera UI state."
+        }
         check(source.contains("state.horizonRollDegrees")) {
             "Fuji 4.0 horizon level overlay was not inserted into CameraUi."
         }

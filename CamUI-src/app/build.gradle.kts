@@ -336,6 +336,91 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         source = source.replace(zoomMinusHandler, "__FUJI_ZOOM_PLUS__")
         source = source.replace(zoomPlusHandler, zoomMinusHandler)
         source = source.replace("__FUJI_ZOOM_PLUS__", zoomPlusHandler)
+
+        // Port the supplied CameraUi (2).kt frame callback into the generated camera UI.
+        // The legacy onHold/onClick callbacks remain as fallbacks and for single taps.
+        val zoomDeltaActionAnchor = """    val onZoomStep: (Int) -> Unit = {},"""
+        check(source.contains(zoomDeltaActionAnchor)) { "CameraUiActions onZoomStep anchor missing." }
+        source = source.replace(
+            zoomDeltaActionAnchor,
+            zoomDeltaActionAnchor + "\\n    val onZoomDelta: ((Float) -> Unit)? = null,"
+        )
+        if (!source.contains("import androidx.compose.runtime.withFrameNanos")) {
+            source = source.replace(
+                "import androidx.compose.runtime.rememberUpdatedState",
+                "import androidx.compose.runtime.rememberUpdatedState\\nimport androidx.compose.runtime.withFrameNanos"
+            )
+        }
+        val metalButtonHoldAnchor = """    onHoldEnd: (() -> Unit)? = null,
+    onClick: () -> Unit,"""
+        check(source.contains(metalButtonHoldAnchor)) { "MetalButton onHoldEnd parameter anchor missing." }
+        source = source.replace(
+            metalButtonHoldAnchor,
+            """    onHoldEnd: (() -> Unit)? = null,
+    onHoldFrame: ((Float) -> Unit)? = null,
+    onClick: () -> Unit,"""
+        )
+        val metalButtonStateAnchor = """    val holdEnd by rememberUpdatedState(onHoldEnd)
+    val scale by animateFloatAsState"""
+        check(source.contains(metalButtonStateAnchor)) { "MetalButton hold callback state anchor missing." }
+        source = source.replace(
+            metalButtonStateAnchor,
+            """    val holdEnd by rememberUpdatedState(onHoldEnd)
+    val holdFrame by rememberUpdatedState(onHoldFrame)
+    val scale by animateFloatAsState"""
+        )
+        val metalButtonLoopAnchor = """                        val h = hold
+                        val job = if (h != null) scope.launch {
+                            delay(350)
+                            while (true) { fired[0] = true; h(); delay(70) }
+                        } else null
+                        tryAwaitRelease()
+                        job?.cancel()
+                        if (h != null) holdEnd?.invoke()"""
+        check(source.contains(metalButtonLoopAnchor)) { "MetalButton legacy hold loop anchor missing." }
+        source = source.replace(
+            metalButtonLoopAnchor,
+            """                        val h = hold
+                        val hf = holdFrame
+                        val job = if (hf != null) scope.launch {
+                            delay(350)
+                            var last = withFrameNanos { it }
+                            while (true) {
+                                val now = withFrameNanos { it }
+                                fired[0] = true
+                                hf(((now - last) / 1_000_000f / 70f).coerceIn(0f, 3f))
+                                last = now
+                            }
+                        } else if (h != null) scope.launch {
+                            delay(350)
+                            while (true) { fired[0] = true; h(); delay(70) }
+                        } else null
+                        tryAwaitRelease()
+                        job?.cancel()
+                        if (h != null || hf != null) holdEnd?.invoke()"""
+        )
+        val positiveHoldAnchor = """onHold = { actions.onZoomStep(1) }, onHoldEnd = actions.onZoomFinished,
+            onClick = { actions.onZoomStepTap(1) },"""
+        val negativeHoldAnchor = """onHold = { actions.onZoomStep(-1) }, onHoldEnd = actions.onZoomFinished,
+            onClick = { actions.onZoomStepTap(-1) },"""
+        check(source.contains(positiveHoldAnchor) && source.contains(negativeHoldAnchor)) {
+            "T/W zoom hold anchors missing after button direction normalization."
+        }
+        source = source.replace(
+            positiveHoldAnchor,
+            """onHold = { actions.onZoomStep(1) }, onHoldEnd = actions.onZoomFinished,
+            onHoldFrame = actions.onZoomDelta?.let { zd -> { frameDelta: Float -> zd(frameDelta) } },
+            onClick = { actions.onZoomStepTap(1) },"""
+        )
+        source = source.replace(
+            negativeHoldAnchor,
+            """onHold = { actions.onZoomStep(-1) }, onHoldEnd = actions.onZoomFinished,
+            onHoldFrame = actions.onZoomDelta?.let { zd -> { frameDelta: Float -> zd(-frameDelta) } },
+            onClick = { actions.onZoomStepTap(-1) },"""
+        )
+        check(source.contains("zd(frameDelta)") && source.contains("zd(-frameDelta)")) {
+            "Per-frame zoom callback was not generated for both T and W."
+        }
         source = source.replace("""Tx("W", fs(66f))""", """Tx("__FUJI_ZOOM_TOP__", fs(66f))""")
         source = source.replace("""Tx("T", fs(66f))""", """Tx("W", fs(66f))""")
         source = source.replace("""Tx("__FUJI_ZOOM_TOP__", fs(66f))""", """Tx("T", fs(66f))""")

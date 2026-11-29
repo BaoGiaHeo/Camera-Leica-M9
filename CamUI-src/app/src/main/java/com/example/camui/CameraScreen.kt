@@ -5929,10 +5929,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 // Stamp the selected look and watermark on the merged working-resolution
                                 // JPEG before 108/150/200MP resampling. The tile encoder remaps its verified
                                 // pixel region and preserves the complete stamped canvas.
-                                val lunaDream30TilePreflightReady = if (
-                                    (captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30) &&
-                                    lunaDreamApplied && !captureIsUltraHdr
-                                ) {
+                                val highResolutionLunaDream = captureUseLunaDream20 ||
+                                    captureUseLunaDream25 || captureUseLunaDream30
+                                val lunaDreamHighResStampNeeded = highResolutionLunaDream &&
+                                    lunaDreamApplied && !captureIsUltraHdr &&
+                                    (WatermarkPreferences.isEnabled(context) || lookRequested)
+                                val lunaDream30TilePreflightReady = if (lunaDreamHighResStampNeeded) {
                                     val preStampStartedAtMs = SystemClock.elapsedRealtime()
                                     val preStamped = withContext(Dispatchers.IO) {
                                         runCatching {
@@ -5968,7 +5970,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                     }
                                     preStamped
-                                } else false
+                                } else {
+                                    highResolutionLunaDream && lunaDreamApplied && !captureIsUltraHdr
+                                }
+                                // Preserve the full footer/card canvas only when it was actually stamped.
+                                val lunaDreamHighResCanvasStamped =
+                                    lunaDreamHighResStampNeeded && lunaDream30TilePreflightReady
 
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 72) }
 
@@ -5998,8 +6005,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                     withContext(Dispatchers.IO) {
                                         runCatching {
-                                            val highResolutionLunaDream = captureUseLunaDream20 ||
-                                                captureUseLunaDream25 || captureUseLunaDream30
                                             if (highResolutionLunaDream && !lunaDream30TilePreflightReady) {
                                                 error(
                                                     "LunaDream high-resolution output stopped because the merged JPEG " +
@@ -6012,9 +6017,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     context,
                                                     saved,
                                                     requestedMp,
-                                                    targetHeightOverWidth = if (highResolutionLunaDream &&
-                                                        lunaDream30TilePreflightReady
-                                                    ) null else outputHeightOverWidth,
+                                                    targetHeightOverWidth = if (lunaDreamHighResCanvasStamped) {
+                                                        null
+                                                    } else outputHeightOverWidth,
                                                     adaptiveMinimumPixels = if (captureUseLunaDream30) {
                                                         Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
                                                     } else null,

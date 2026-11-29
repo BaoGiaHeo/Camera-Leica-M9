@@ -1085,11 +1085,18 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             source.contains("r(1068f, 468f, 100f, 180f)")
         ) { "5.4.0 side-key column bounds were not generated." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
-        source = source.replace(
-            "val hudShadow = Shadow(Color.Black.copy(alpha = 0.48f * (1f - themeMix * 0.68f)), Offset(0f, 1.2f), 1.8f)",
-            "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
-        )
-        check(source.contains("val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)")) {
+        // Match the HUD shadow declaration by line, not by its exact source formatting.
+        // The upstream CameraUi source can vary in whitespace between revisions.
+        val hudShadowLine = Regex("""(?m)^([ \\t]*)val hudShadow\\s*=\\s*Shadow\\([^\\r\\n]*$""")
+        val hudShadowMatches = hudShadowLine.findAll(source).toList()
+        check(hudShadowMatches.size == 1) {
+            "Expected exactly one HUD shadow declaration, found ${hudShadowMatches.size}."
+        }
+        source = hudShadowLine.replace(source) { match ->
+            match.groupValues[1] +
+                "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+        }
+        check(source.contains("0.78f * (1f - themeMix * 0.45f)")) {
             "5.4.0 HUD shadow patch did not apply."
         }
         source = source.replace(

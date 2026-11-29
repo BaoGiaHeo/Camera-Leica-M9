@@ -8804,8 +8804,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 focusText = if (manualFocusDragActive) {
                     String.format(Locale.US, "%.1f", pendingManualFocusValue[0])
                 } else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
-                zoom01 = ((zoomSel - uiMinZoom) / (uiMaxZoom - uiMinZoom).coerceAtLeast(0.001f)).coerceIn(0f, 1f),
-                zoomText = String.format(Locale.US, "%.1fx", zoomSel),
+                zoom01 = ((zoomBarDrawRatio.floatValue - uiMinZoom) / (uiMaxZoom - uiMinZoom).coerceAtLeast(0.001f)).coerceIn(0f, 1f),
+                zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
                 aeLocked = aeLocked,
                 afLocked = focusLocked,
                 hideOsd = false,

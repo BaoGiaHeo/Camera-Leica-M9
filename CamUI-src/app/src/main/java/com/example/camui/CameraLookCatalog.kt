@@ -28,7 +28,31 @@ internal val builtInCameraLookGroupDefinitions = listOf(
     BuiltInCameraLookGroupDefinition("zeiss", listOf("Zeiss Cool", "Zeiss Warm")),
     BuiltInCameraLookGroupDefinition("sony", listOf("Sony S-Cinetone", "Sony S-Log3")),
     BuiltInCameraLookGroupDefinition("cinema_log", listOf("Cine Tone", "Cinematic Log", "Soft Log")),
-    BuiltInCameraLookGroupDefinition("basic", listOf("Vivid", "Natural", "Cool", "Warm"))
+    BuiltInCameraLookGroupDefinition("basic", listOf("Vivid", "Natural", "Cool", "Warm")),
+    BuiltInCameraLookGroupDefinition("camera_looks", listOf(
+        "Fujifilm CC II",
+        "Pearl Glow",
+        "Pocket",
+        "Fujifilm NN",
+        "Fujifilm NC",
+        "Ricoh Positive Film",
+        "Ricoh Negative Film",
+        "All-Round 400",
+        "Hasselblad Blue",
+        "Kodak 5207",
+        "Fujifilm CC",
+        "800T Cool Tone",
+        "Fujifilm C200",
+        "G7X II",
+        "Kodak 5219",
+        "Classic U",
+        "G12",
+        "Kodak Positive 64",
+        "Hasselblad Blue II",
+        "Panasonic S9 Warm Tone",
+        "Ricoh GR III",
+        "Sigma BF"
+    ))
 )
 
 /** Stable names and category IDs for legacy regression tests. */
@@ -136,7 +160,8 @@ private val builtInCameraLookCategoryNames = mapOf(
     "zeiss" to "Zeiss",
     "sony" to "Sony",
     "cinema_log" to "Điện ảnh / Log",
-    "basic" to "Cơ bản"
+    "basic" to "Cơ bản",
+    "camera_looks" to "Camera Looks"
 )
 
 internal val builtInCameraLookPresetDefinitions: List<BuiltInCameraLookPresetDefinition> =
@@ -165,5 +190,5 @@ internal fun builtInCameraLookDefinition(id: String): BuiltInCameraLookPresetDef
     builtInCameraLookPresetDefinitions.firstOrNull { it.id == id }
 
 internal fun builtInCameraLookCatalogIsValid(): Boolean =
-    builtInCameraLookPresetDefinitions.size == 46 &&
-        builtInCameraLookPresetDefinitions.map { it.id }.toSet().size == 46
+    builtInCameraLookPresetDefinitions.size == 68 &&
+        builtInCameraLookPresetDefinitions.map { it.id }.toSet().size == 68

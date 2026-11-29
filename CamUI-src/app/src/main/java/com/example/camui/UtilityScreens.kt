@@ -2485,6 +2485,35 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
     val category = definition.categoryId
     val mono = category == "bw" || name.contains("acros") || name.contains("mono") ||
         name.contains("tri-x") || name.contains("t-max")
+    // App-authored recipes translated from the supplied still-camera filter descriptions.
+    // Portra 160 already exists in the catalog; replace its recipe instead of duplicating it.
+    val suppliedRecipe = when (name) {
+        "portra 160" -> LegacyCameraLookRecipe(0.88f, 0.92f, 0.18f, 0.02f, 0.085f, 0.01f, 0f, false)
+        "fujifilm cc ii" -> LegacyCameraLookRecipe(0.79f, 1.06f, 0.08f, 0.03f, 0.055f, 0.09f, 0.035f, false)
+        "pearl glow" -> LegacyCameraLookRecipe(0.98f, 0.92f, 0.10f, 0.02f, 0.17f, -0.02f, 0f, false)
+        "pocket" -> LegacyCameraLookRecipe(1.16f, 1.06f, 0.025f, -0.015f, 0f, 0f, 0f, false)
+        "fujifilm nn" -> LegacyCameraLookRecipe(0.84f, 0.94f, 0.17f, 0.085f, 0.075f, 0.03f, 0.035f, false)
+        "fujifilm nc" -> LegacyCameraLookRecipe(1.13f, 1.09f, 0.04f, -0.015f, 0.015f, 0.015f, 0f, false)
+        "ricoh positive film" -> LegacyCameraLookRecipe(1.17f, 1.15f, 0.075f, -0.01f, 0f, 0f, 0f, false)
+        "ricoh negative film" -> LegacyCameraLookRecipe(0.85f, 0.90f, 0.075f, 0.025f, 0.105f, 0.025f, 0f, false)
+        "all-round 400" -> LegacyCameraLookRecipe(1.01f, 1.025f, 0.015f, 0f, 0.035f, 0.01f, 0f, false)
+        "hasselblad blue" -> LegacyCameraLookRecipe(0.94f, 1.035f, -0.075f, -0.025f, 0.025f, 0.28f, 0f, false)
+        "kodak 5207" -> LegacyCameraLookRecipe(1.04f, 1.08f, 0.22f, 0.035f, 0.045f, -0.04f, 0.015f, false)
+        "fujifilm cc" -> LegacyCameraLookRecipe(0.77f, 1.10f, 0.055f, 0.05f, 0.06f, 0.12f, 0.035f, false)
+        "800t cool tone" -> LegacyCameraLookRecipe(1.00f, 1.085f, -0.24f, -0.035f, 0.025f, 0.31f, 0f, false)
+        "fujifilm c200" -> LegacyCameraLookRecipe(1.04f, 0.985f, 0.11f, 0.025f, 0.04f, -0.015f, 0.015f, false)
+        "g7x ii" -> LegacyCameraLookRecipe(1.12f, 1.055f, 0.035f, -0.01f, 0.015f, 0f, 0f, false)
+        "kodak 5219" -> LegacyCameraLookRecipe(0.95f, 0.96f, 0.18f, 0.025f, 0.085f, -0.035f, 0f, false)
+        "classic u" -> LegacyCameraLookRecipe(0.93f, 0.965f, 0.17f, 0.035f, 0.08f, -0.025f, 0.015f, false)
+        "g12" -> LegacyCameraLookRecipe(1.08f, 1.09f, 0.045f, -0.025f, 0.045f, 0f, 0f, false)
+        "kodak positive 64" -> LegacyCameraLookRecipe(1.16f, 1.20f, 0.20f, 0.015f, 0.015f, -0.045f, 0f, false)
+        "hasselblad blue ii" -> LegacyCameraLookRecipe(1.02f, 1.085f, 0.015f, -0.045f, 0.02f, 0.34f, 0f, false)
+        "panasonic s9 warm tone" -> LegacyCameraLookRecipe(0.97f, 0.985f, 0.26f, 0.035f, 0.06f, -0.065f, 0.01f, false)
+        "ricoh gr iii" -> LegacyCameraLookRecipe(0.88f, 1.16f, 0.015f, 0f, 0.035f, 0.10f, 0f, false)
+        "sigma bf" -> LegacyCameraLookRecipe(1.09f, 1.07f, 0.015f, -0.01f, 0.01f, 0f, 0f, false)
+        else -> null
+    }
+    if (suppliedRecipe != null) return suppliedRecipe
     val saturation = when {
         mono -> 0f
         name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.44f
@@ -3185,20 +3214,7 @@ fun applyCameraWatermark(
     val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     val watermarkEnabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(preferences)
     val filterPreset = preferences.getString("selected_filter", "None") ?: "None"
-    val hasCustomAdjustments =
-        kotlin.math.abs(preferences.getFloat("film_custom_highlight", 0f)) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_shadow", 0f)) > 0.001f ||
-        preferences.getFloat("film_custom_color_chrome", 0f) > 0.001f ||
-        preferences.getFloat("film_custom_grain", 0f) > 0.001f ||
-        preferences.getFloat("film_custom_sharpness", 0f) > 0.001f ||
-        preferences.getFloat("film_custom_noise_reduction", 0f) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_filter_intensity", 1f) - 1f) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_temperature", 0f)) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_tone", 0f)) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_saturation", 1f) - 1f) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_hue", 0f)) > 0.001f ||
-        kotlin.math.abs(preferences.getFloat("film_custom_lightness", 0f)) > 0.001f
-    val filterRequested = applyFilter && (filterPreset != "None" || hasCustomAdjustments)
+    val filterRequested = applyFilter && !filterPreset.equals("None", ignoreCase = true)
     if (!watermarkEnabled && !filterRequested) {
         val sourceExifForSkip = readImageExifAttributes(context, uri)
         val originalBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }

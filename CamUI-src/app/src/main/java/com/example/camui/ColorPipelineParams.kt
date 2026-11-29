@@ -23,16 +23,17 @@ internal data class ColorPipelineParams(
     companion object {
         fun from(context: Context, lutId: String): ColorPipelineParams {
             val prefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+            val active = !lutId.equals("None", ignoreCase = true)
             return ColorPipelineParams(
                 lutId = lutId,
-                intensity = prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f),
-                toneX = prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f),
-                toneY = prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f),
-                highlights = prefs.getFloat("film_custom_highlight", 0f).coerceIn(-1f, 1f),
-                shadows = prefs.getFloat("film_custom_shadow", 0f).coerceIn(-1f, 1f),
-                colorChrome = prefs.getFloat("film_custom_color_chrome", 0f).coerceIn(0f, 1f),
-                sharpness = prefs.getFloat("film_custom_sharpness", 0f).coerceIn(0f, 1f),
-                noiseReduction = prefs.getFloat("film_custom_noise_reduction", 0f).coerceIn(0f, 1f)
+                intensity = if (active) prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f) else 1f,
+                toneX = if (active) prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) else 0f,
+                toneY = if (active) prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) else 0f,
+                highlights = if (active) prefs.getFloat("film_custom_highlight", 0f).coerceIn(-1f, 1f) else 0f,
+                shadows = if (active) prefs.getFloat("film_custom_shadow", 0f).coerceIn(-1f, 1f) else 0f,
+                colorChrome = if (active) prefs.getFloat("film_custom_color_chrome", 0f).coerceIn(0f, 1f) else 0f,
+                sharpness = if (active) prefs.getFloat("film_custom_sharpness", 0f).coerceIn(0f, 1f) else 0f,
+                noiseReduction = if (active) prefs.getFloat("film_custom_noise_reduction", 0f).coerceIn(0f, 1f) else 0f
             )
         }
     }

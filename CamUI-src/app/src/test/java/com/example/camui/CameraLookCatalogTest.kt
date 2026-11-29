@@ -6,12 +6,12 @@ import org.junit.Test
 
 class CameraLookCatalogTest {
     @Test
-    fun keepsAllFortySixBuiltInLookNamesAndTheirCategories() {
+    fun keepsAllSixtyEightBuiltInLookNamesAndTheirCategories() {
         val catalog = builtInCameraLookCatalog()
-        assertEquals(46, catalog.size)
-        assertEquals(46, catalog.map { it.second }.distinct().size)
+        assertEquals(68, catalog.size)
+        assertEquals(68, catalog.map { it.second }.distinct().size)
         assertEquals(
-            setOf("fujifilm", "color_film", "classic", "bw", "leica", "hasselblad", "zeiss", "sony", "cinema_log", "basic"),
+            setOf("fujifilm", "color_film", "classic", "bw", "leica", "hasselblad", "zeiss", "sony", "cinema_log", "basic", "camera_looks"),
             catalog.map { it.first }.toSet()
         )
         assertTrue(catalog.all { (category, name) -> category.isNotBlank() && name.isNotBlank() })

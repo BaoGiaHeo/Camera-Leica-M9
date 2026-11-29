@@ -4085,7 +4085,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         aeLockedAtCapture = aeAtStart
         afLockedAtCapture = afAtStart
         CrashContextDiagnostics.recordUiEvent(
-            "BURST_START queueCapacity=6 requestIntervalMs=200 mode=${if (nightShotMode == "night") "Night Shot" else "Pro"} AE-L=$aeAtStart AF-L=$afAtStart"
+            "BURST_START queueCapacity=6 requestIntervalMs=125 mode=${if (nightShotMode == "night") "Night Shot" else "Pro"} AE-L=$aeAtStart AF-L=$afAtStart"
         )
 
         burstSessionJob = scope.launch {
@@ -5217,10 +5217,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             }
                                             if (burstElapsedMs > 1_300L && (captureUseLunaDream || captureUseNightShot)) {
                                                 val camWarning = if (captureUseNightShot) {
-                                                    "CAM: Night Shot thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1s). " +
+                                                    "CAM: Night Shot thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP, thời gian phơi sáng và giới hạn HAL; không thể ép cảm biến vượt thời gian phơi sáng vật lý."
                                                 } else {
-                                                    "CAM: LunaDream thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1s). " +
+                                                    "CAM: LunaDream thu ${stackedFrames.size} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP và giới hạn tốc độ của HAL."
                                                 }
                                                 android.util.Log.w("FUJI_CAM_WARNING", camWarning)
@@ -8777,7 +8777,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
                 iso = if (isoText == "AUTO") "ISO AUTO" else "ISO $isoText",
                 kelvin = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
-                ev = evIndex * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
+                ev = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                 evMin = uiEvMin,
                 evMax = uiEvMax,
                 batteryPct = batteryPercent,
@@ -8799,8 +8799,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 batteryBlinkOn = batteryLowBlinkOn,
                 aspect = "4:3",
                 dr = "DR100",
-                focus01 = if (maxFocus > 0f) (manualFocus / maxFocus).coerceIn(0f, 1f) else 0f,
-                focusText = if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
+                focus01 = manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f),
+                focusText = if (manualFocusDragActive) {
+                    String.format(Locale.US, "%.1f", pendingManualFocusValue[0])
+                } else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
                 zoom01 = ((zoomSel - uiMinZoom) / (uiMaxZoom - uiMinZoom).coerceAtLeast(0.001f)).coerceIn(0f, 1f),
                 zoomText = String.format(Locale.US, "%.1fx", zoomSel),
                 aeLocked = aeLocked,

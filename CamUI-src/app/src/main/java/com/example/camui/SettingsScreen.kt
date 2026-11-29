@@ -119,16 +119,7 @@ fun SettingsScreen(
     }
     val visibleSettingItems = localizedSettingItems
     val activeIndex = visibleSettingItems.indexOfFirst { it.title == selectedCategory }.coerceAtLeast(0) + 1
-    fun displayTabLabel(item: SettingItem): String = when (item.icon) {
-        "tab_01" -> "CÔNG CỤ"
-        "tab_02" -> "AF/MF"
-        "tab_03" -> "I.Q."
-        "tab_04" -> "FLASH"
-        "tab_05" -> "ĐÊM"
-        "tab_06" -> "HUD"
-        "tab_09" -> "MY"
-        else -> item.title.uppercase()
-    }
+    fun displayTabLabel(item: SettingItem): String = item.title
     val screenConfig = LocalConfiguration.current
     val sx = screenConfig.screenWidthDp.toFloat() / 1846f
     val sy = screenConfig.screenHeightDp.toFloat() / 852f
@@ -148,13 +139,13 @@ fun SettingsScreen(
     }
     val tabWidth: (SettingItem) -> androidx.compose.ui.unit.Dp = { item ->
         when (item.icon) {
-            "tab_01" -> 150.dp
-            "tab_02" -> 132.dp
-            "tab_03" -> 104.dp
-            "tab_04" -> 112.dp
-            "tab_05" -> 108.dp
-            "tab_06" -> 158.dp
-            else -> 96.dp
+            "tab_01" -> 154.dp
+            "tab_02" -> 184.dp
+            "tab_03" -> 166.dp
+            "tab_04" -> 82.dp
+            "tab_05" -> 100.dp
+            "tab_06" -> 190.dp
+            else -> 104.dp
         }
     }
     Box(
@@ -221,7 +212,7 @@ fun SettingsScreen(
                                 Text(
                                     label,
                                     color = if (selected) Color(0xFF9CF4F1) else Color(0xFFE4E7E8),
-                                    fontSize = 11.sp,
+                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis

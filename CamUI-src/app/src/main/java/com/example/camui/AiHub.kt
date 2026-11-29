@@ -197,9 +197,9 @@ fun LunaDreamBottomSheet(
 
                                 Column(
                                     Modifier.fillMaxWidth().weight(1f)
-                                        .clip(RoundedCornerShape(14.dp))
+                                        .clip(RoundedCornerShape(10.dp))
                                         .background(Brush.linearGradient(listOf(Color(0xFF281D1E), Color(0xFF141B20))))
-                                        .border(1.dp, Color(0xFFB96D70), RoundedCornerShape(14.dp))
+                                        .border(1.dp, Color(0xFFB96D70), RoundedCornerShape(10.dp))
                                         .padding(horizontal = 14.dp, vertical = 10.dp),
                                     verticalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
@@ -281,23 +281,23 @@ private fun LunaDreamModeCard(
     Box(modifier) {
         Column(
             Modifier.fillMaxSize()
-                .shadow(if (selected) 12.dp else 4.dp, RoundedCornerShape(14.dp))
-                .clip(RoundedCornerShape(14.dp))
+                .shadow(if (selected) 12.dp else 4.dp, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF1C3037), LunaPanel)))
-                .border(if (selected) 2.dp else 1.dp, accent, RoundedCornerShape(14.dp))
+                .border(if (selected) 2.dp else 1.dp, accent, RoundedCornerShape(10.dp))
                 .clickable(enabled = enabled, onClick = onClick)
-                .padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+                .padding(horizontal = 11.dp, vertical = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(title, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1)
                 when (icon) {
                     "bolt" -> Text("ϟ", color = Color(0xFFFFD36A), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                     "balance" -> Text("⚖", color = LunaCyan, fontSize = 20.sp)
                     "camera" -> FujiIconGlyph("camera", Modifier.size(23.dp), LunaCyan)
                 }
             }
-            Text(description, color = LunaMuted, fontSize = 14.sp, lineHeight = 18.sp, maxLines = 2)
+            Text(description, color = LunaMuted, fontSize = 12.sp, lineHeight = 14.sp, maxLines = 2)
         }
         if (recommended) {
             Box(

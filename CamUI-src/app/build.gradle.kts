@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 38
-        versionName = "5.0.2"
+        versionCode = 39
+        versionName = "5.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1135,7 +1135,56 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(px(150f), ly), Offset(px(436f), ly)", "Offset(px(130f), ly), Offset(px(490f), ly)")
         source = source.replace("Offset(px(672f), ly), Offset(px(1074f), ly)", "Offset(px(760f), ly), Offset(px(1138f), ly)")
         source = source.replace("        // cột giữa\n        drawRoundRect(\n            Color(0xFF161719), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)), CornerRadius(px(22f)),\n        )\n        drawRoundRect(\n            Color(0xFF2C2D30), Offset(px(1018f), py(96f)), Size(px(110f), py(580f)),\n            CornerRadius(px(22f)), style = Stroke(px(1.5f)),\n        )\n", "")
-        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(688f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        listOf(126f to 57f, 1032f to 57f, 126f to 744f, 1032f to 744f).forEach { (x, y) ->\n            drawCircle(Color(0xFF303437), px(5.5f), Offset(px(x), py(y)))\n            drawCircle(Color(0xFFB7BDC0), px(3.2f), Offset(px(x), py(y)))\n            drawLine(Color(0xFF50575A), Offset(px(x - 1.8f), py(y)), Offset(px(x + 1.8f), py(y)), px(0.8f))\n        }\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(74f)), Offset(px(1005f), py(74f)), px(1f))\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(726f)), Offset(px(1005f), py(726f)), px(1f))\n        // đường kẻ + chân trang")
+        source = source.replace("        // đường kẻ + chân trang", "        drawRoundRect(\n            Color(0x88C3C8CA),\n            Offset(px(118f), py(49f)),\n            Size(px(922f), py(688f)),\n            CornerRadius(px(108f)),\n            style = Stroke(px(1.6f))\n        )\n        listOf(126f to 57f, 1032f to 57f, 126f to 744f, 1032f to 744f).forEach { (x, y) ->\n            drawCircle(Color(0xFF303437), px(5.5f), Offset(px(x), py(y)))\n            drawCircle(Color(0xFFB7BDC0), px(3.2f), Offset(px(x), py(y)))\n            drawLine(Color(0xFF50575A), Offset(px(x - 1.8f), py(y)), Offset(px(x + 1.8f), py(y)), px(0.8f))\n        }\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(74f)), Offset(px(1005f), py(74f)), px(1f))\n        drawLine(Color(0x556F7C80), Offset(px(156f), py(726f)), Offset(px(1005f), py(726f)), px(1f))
+        // 5.3.0 RIGHT CONTROL FRAME: same background Canvas as the left camera body.
+        // Canvas coordinates are transformed with px/py so normal and reverse landscape match.
+        drawRoundRect(
+            Color(0x12000000),
+            Offset(px(1199f), py(30f)),
+            Size(px(614f), py(785f)),
+            CornerRadius(px(94f))
+        )
+        drawRoundRect(
+            Color(0x1A000000),
+            Offset(px(1198f), py(28f)),
+            Size(px(614f), py(785f)),
+            CornerRadius(px(93f))
+        )
+        drawRoundRect(
+            Color(0x22000000),
+            Offset(px(1197f), py(26f)),
+            Size(px(614f), py(785f)),
+            CornerRadius(px(92f))
+        )
+        drawRoundRect(
+            Brush.verticalGradient(
+                colors = listOf(Color(0xFF303133), Color(0xFF2A2A2A), Color(0xFF202123)),
+                startY = py(24f),
+                endY = py(809f)
+            ),
+            Offset(px(1196f), py(24f)),
+            Size(px(614f), py(785f)),
+            CornerRadius(px(90f))
+        )
+        drawRoundRect(
+            Color(0xFF4A4A4A),
+            Offset(px(1196f), py(24f)),
+            Size(px(614f), py(785f)),
+            CornerRadius(px(90f)),
+            style = Stroke(px(5f))
+        )
+        drawRoundRect(
+            Color(0x44FFFFFF),
+            Offset(px(1200f), py(28f)),
+            Size(px(606f), py(777f)),
+            CornerRadius(px(86f)),
+            style = Stroke(px(1.1f))
+        )
+        drawLine(Color(0x66FFFFFF), Offset(px(1290f), py(26f)), Offset(px(1716f), py(26f)), px(1.4f))
+        drawLine(Color(0x44FFFFFF), Offset(px(1198f), py(114f)), Offset(px(1198f), py(719f)), px(1.4f))
+        drawLine(Color(0x66000000), Offset(px(1290f), py(807f)), Offset(px(1716f), py(807f)), px(1.6f))
+        drawLine(Color(0x77000000), Offset(px(1808f), py(114f)), Offset(px(1808f), py(719f)), px(1.6f))
+        // đường kẻ + chân trang")
         source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
         source = source.replace("        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {", "        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        if (s.nightShotEnabled) {\n            FujiIconGlyph(\"moon\", Modifier.size(d(19f)), Color(0xFF9DECF4))\n            Tx(s.nightShotDurationSeconds.toString() + \"s\", fs(14f), Color(0xFF9DECF4), family = FontFamily.SansSerif)\n        }\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {")
         source = source.replace("r(184f, 608f, 330f, 32f)", "r(184f, 608f, 500f, 32f)")

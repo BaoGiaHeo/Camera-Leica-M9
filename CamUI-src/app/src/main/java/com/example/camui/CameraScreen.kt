@@ -7215,11 +7215,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             label = "camera-preview-ratio"
                         )
                         val previewMaxWidth = (maxWidth - 10.dp * designScale).coerceAtLeast(1.dp)
-                        val previewMaxHeight = (maxHeight - 12.dp * designScale).coerceAtLeast(1.dp)
+                        val previewMaxHeight = (maxHeight - 10.dp * designScale).coerceAtLeast(1.dp)
                         val previewWidth = minOf(previewMaxWidth, previewMaxHeight * animatedFrameWidthOverHeight)
                         val previewHeight = previewWidth / animatedFrameWidthOverHeight
                         val frameWidth = previewWidth + 10.dp * designScale
-                        val frameHeight = previewHeight + 12.dp * designScale
+                        val frameHeight = previewHeight + 10.dp * designScale
                         Box(
                             Modifier
                                 .width(frameWidth)
@@ -8799,68 +8799,84 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         .padding(6.dp * designScale),
                     verticalArrangement = Arrangement.spacedBy(4.dp * designScale)
                 ) {
-                    if (filterDialogVisible) {
-                        Camera310FilterDropdown(
-                            visible = true,
-                            presets = camera310FilterPresets,
-                            activeFilter = activeFilter,
-                            lightMode = lightUi,
-                            modifier = Modifier.weight(1f).fillMaxWidth(),
-                            onDismiss = { filterDialogVisible = false },
-                            onSelect = { selected ->
-                                val nextFilter = if (
-                                    selected != "None" && activeFilter.equals(selected, ignoreCase = true)
-                                ) "None" else selected
-                                activeFilter = nextFilter
-                                appPrefs.edit().putString("selected_filter", nextFilter).apply()
-                                filterDialogVisible = false
-                                // The preview LaunchedEffect prepares the LUT on Dispatchers.IO
-                                // and installs it once; never build a 3D atlas in this click callback.
-                                CrashContextDiagnostics.recordUiEvent("PREVIEW_FILTER_REQUESTED id=$nextFilter")
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        AnimatedVisibility(
+                            visible = filterDialogVisible,
+                            modifier = Modifier.fillMaxSize(),
+                            enter = fadeIn(tween(170, delayMillis = 120)),
+                            exit = fadeOut(tween(120))
+                        ) {
+                            Camera310FilterDropdown(
+                                visible = true,
+                                presets = camera310FilterPresets,
+                                activeFilter = activeFilter,
+                                lightMode = lightUi,
+                                modifier = Modifier.fillMaxSize(),
+                                onDismiss = { filterDialogVisible = false },
+                                onSelect = { selected ->
+                                    val nextFilter = if (
+                                        selected != "None" && activeFilter.equals(selected, ignoreCase = true)
+                                    ) "None" else selected
+                                    activeFilter = nextFilter
+                                    appPrefs.edit().putString("selected_filter", nextFilter).apply()
+                                    filterDialogVisible = false
+                                    CrashContextDiagnostics.recordUiEvent("PREVIEW_FILTER_REQUESTED id=$nextFilter")
+                                }
+                            )
+                        }
+                        AnimatedVisibility(
+                            visible = !filterDialogVisible,
+                            modifier = Modifier.fillMaxSize(),
+                            enter = fadeIn(tween(180, delayMillis = 120)),
+                            exit = fadeOut(tween(120))
+                        ) {
+                            Column(
+                                Modifier.fillMaxSize(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp * designScale)
+                            ) {
+                                Text(
+                                    if (lunaDreamMode == "off") "PRO CAMERA" else "LUNADREAM ${lunaDreamMode.removePrefix("luna")}",
+                                    color = foreground,
+                                    fontSize = 12.sp * designScale,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontFamily = Fuji310Font,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    "NHIỆT ĐỘ  ${if (measuredBatteryTempC >= 0) measuredBatteryTempC.toString() + "°C" else "--"}",
+                                    color = subForeground,
+                                    fontSize = 10.sp * designScale,
+                                    fontFamily = Fuji310Font
+                                )
+                                Text(
+                                    "PREVIEW  ${previewFpsMode.uppercase()}",
+                                    color = subForeground,
+                                    fontSize = 10.sp * designScale,
+                                    fontFamily = Fuji310Font
+                                )
+                                Text(
+                                    "FPS  ${if (measuredPreviewFps.isFinite()) "%.1f".format(Locale.US, measuredPreviewFps) else "--"}",
+                                    color = subForeground,
+                                    fontSize = 10.sp * designScale,
+                                    fontFamily = Fuji310Font
+                                )
+                                Text(
+                                    if (batteryCharging) "PIN · ĐANG SẠC" else "PIN · ${batteryPercent.coerceAtLeast(0)}%",
+                                    color = if (batteryWarningState.lowRed) Color(0xFFD8283C) else subForeground,
+                                    fontSize = 10.sp * designScale,
+                                    fontFamily = Fuji310Font
+                                )
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    if (activeFilter == "None") "FILM · ẢNH GỐC" else "FILM · ${cameraLookDisplayName(context, activeFilter)}",
+                                    color = if (activeFilter == "None") subForeground else Color(0xFFF0A030),
+                                    fontFamily = Fuji310Font,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 10.sp * designScale,
+                                    maxLines = 2
+                                )
                             }
-                        )
-                    } else {
-                        Text(
-                            if (lunaDreamMode == "off") "PRO CAMERA" else "LUNADREAM ${lunaDreamMode.removePrefix("luna")}",
-                            color = foreground,
-                            fontSize = 12.sp * designScale,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontFamily = Fuji310Font,
-                            maxLines = 1
-                        )
-                        Text(
-                            "NHIỆT ĐỘ  ${if (measuredBatteryTempC >= 0) measuredBatteryTempC.toString() + "°C" else "--"}",
-                            color = subForeground,
-                            fontSize = 10.sp * designScale,
-                            fontFamily = Fuji310Font
-                        )
-                        Text(
-                            "PREVIEW  ${previewFpsMode.uppercase()}",
-                            color = subForeground,
-                            fontSize = 10.sp * designScale,
-                            fontFamily = Fuji310Font
-                        )
-                        Text(
-                            "FPS  ${if (measuredPreviewFps.isFinite()) "%.1f".format(Locale.US, measuredPreviewFps) else "--"}",
-                            color = subForeground,
-                            fontSize = 10.sp * designScale,
-                            fontFamily = Fuji310Font
-                        )
-                        Text(
-                            if (batteryCharging) "PIN · ĐANG SẠC" else "PIN · ${batteryPercent.coerceAtLeast(0)}%",
-                            color = if (batteryWarningState.lowRed) Color(0xFFD8283C) else subForeground,
-                            fontSize = 10.sp * designScale,
-                            fontFamily = Fuji310Font
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            if (activeFilter == "None") "FILM · ẢNH GỐC" else "FILM · ${cameraLookDisplayName(context, activeFilter)}",
-                            color = if (activeFilter == "None") subForeground else Color(0xFFF0A030),
-                            fontFamily = Fuji310Font,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp * designScale,
-                            maxLines = 2
-                        )
+                        }
                     }
                 }
             }

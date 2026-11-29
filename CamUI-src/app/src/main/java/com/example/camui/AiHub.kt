@@ -138,7 +138,7 @@ fun LunaDreamBottomSheet(
 
                     BoxWithConstraints(
                         Modifier.fillMaxWidth().weight(1f)
-                            .shadow(18.dp, RoundedCornerShape(23.dp))
+                            .shadow(22.dp, RoundedCornerShape(23.dp))
                             .clip(RoundedCornerShape(23.dp))
                             .background(Brush.linearGradient(listOf(Color(0xFF102830), Color(0xFF11212A), Color(0xFF0A151C))))
                             .border(2.dp, Color(0xFF50DCE8), RoundedCornerShape(23.dp))
@@ -289,7 +289,7 @@ private fun LunaDreamModeCard(
     Box(modifier) {
         Column(
             Modifier.fillMaxSize()
-                .shadow(if (selected) 12.dp else 4.dp, RoundedCornerShape(10.dp))
+                .shadow(if (selected) 15.dp else 6.dp, RoundedCornerShape(10.dp))
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.linearGradient(listOf(Color(0xFF1C3037), LunaPanel)))
                 .border(if (selected) 2.dp else 1.dp, accent, RoundedCornerShape(10.dp))

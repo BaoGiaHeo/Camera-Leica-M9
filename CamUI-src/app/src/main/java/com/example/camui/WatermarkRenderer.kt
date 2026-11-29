@@ -349,29 +349,51 @@ internal object WatermarkRenderer {
         val primary = if (dark) WHITE else BLACK
         val secondary = if (dark) 0xFFB7B7BC.toInt() else 0xFF6E6E6E.toInt()
         val location = metadata.visibleLocation(settings)
-        drawRichLine(
-            canvas,
-            listOf(
-                Fragment("Shot on ", fonts.regular, secondary, fonts.regularCapRatio),
-                Fragment(metadata.cameraName, fonts.semibold, primary, fonts.semiboldCapRatio)
-            ),
-            geometry.canvasWidth * 0.36f,
-            footerTop + s * 0.078f,
-            geometry.canvasWidth * 0.64f,
-            s * 0.025f
-        )
-        val logoHeight = s * 0.030f
-        val logoWidth = logoHeight * 6.2f
-        val logoCenterX = geometry.canvasWidth * 0.82f
-        val logoCenterY = footerTop + s * 0.078f
+
+        val textSize = s * 0.025f
+        val labelPaint = Paint().apply {
+            typeface = fonts.regular
+            color = secondary
+            this.textSize = textSize
+            isAntiAlias = true
+        }
+        val modelPaint = Paint().apply {
+            typeface = fonts.semibold
+            color = primary
+            this.textSize = textSize
+            isAntiAlias = true
+        }
+        val label = "Shot on "
+        val model = metadata.cameraName
+        val baseLogoHeight = textSize * 1.18f
+        val baseLogoWidth = baseLogoHeight * 6.2f
+        val gap = textSize * 0.40f
+        val availableWidth = geometry.canvasWidth * 0.92f
+        val naturalWidth = labelPaint.measureText(label) + modelPaint.measureText(model) + gap + baseLogoWidth
+        val fitScale = (availableWidth / naturalWidth.coerceAtLeast(1f)).coerceIn(0.65f, 1f)
+        labelPaint.textSize = textSize * fitScale
+        modelPaint.textSize = textSize * fitScale
+        val labelWidth = labelPaint.measureText(label)
+        val modelWidth = modelPaint.measureText(model)
+        val logoHeight = baseLogoHeight * fitScale
+        val logoWidth = baseLogoWidth * fitScale
+        val groupWidth = labelWidth + modelWidth + gap + logoWidth
+        var x = centerX - groupWidth * 0.5f
+        val baseline = footerTop + s * 0.078f
+        canvas.drawText(label, x, baseline, labelPaint)
+        x += labelWidth
+        canvas.drawText(model, x, baseline, modelPaint)
+        x += modelWidth + gap
+        val textCenterY = baseline + (modelPaint.ascent() + modelPaint.descent()) * 0.5f
         drawLogo(
             context, canvas,
             WatermarkRect(
-                logoCenterX - logoWidth * 0.5f, logoCenterY - logoHeight * 0.5f,
-                logoCenterX + logoWidth * 0.5f, logoCenterY + logoHeight * 0.5f
+                x, textCenterY - logoHeight * 0.5f,
+                x + logoWidth, textCenterY + logoHeight * 0.5f
             ),
             dark
         )
+
         val f = settings.fields
         val line2 = buildList {
             if (f.focalLength) metadata.focal(settings).takeIf { it.isNotBlank() }?.let(::add)

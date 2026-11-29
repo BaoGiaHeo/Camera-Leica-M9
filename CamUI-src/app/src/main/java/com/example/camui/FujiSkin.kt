@@ -71,6 +71,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -215,12 +216,12 @@ fun FujiLeatherSurface(
                 }
             )
         }
-        if (!lightMode) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+        if (!lightMode) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.10f)))
         if (!simpleMode && !lightMode) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.radialGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.24f))
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.15f))
                     )
                 )
             )
@@ -715,13 +716,15 @@ fun FujiScreenScaffold(
 ) {
     val kk7Font = FujiTypography.composeFamily(androidx.compose.ui.platform.LocalContext.current)
     val cleanVersionName = BuildConfig.VERSION_NAME.replace(Regex("(?i)dream$"), "").trim()
+    val scaffoldShape = RoundedCornerShape(8.dp)
     val frameModifier = if (showFrame) {
-        Modifier.border(1.dp, Color(0xFF465159), RoundedCornerShape(8.dp))
+        Modifier.border(1.dp, Color(0xFF526269), scaffoldShape)
     } else Modifier
     Column(
         modifier.fillMaxSize()
-            .clip(RoundedCornerShape(8.dp))
-            .background(FujiSkin.body)
+            .shadow(if (showFrame) 12.dp else 0.dp, scaffoldShape)
+            .clip(scaffoldShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF292D30), Color(0xFF1A1D1F), Color(0xFF111416))))
             .then(frameModifier)
     ) {
         if (showHeader) {
@@ -747,7 +750,7 @@ fun FujiScreenScaffold(
         }
         Column(
             Modifier.weight(1f).fillMaxWidth()
-                .background(FujiSkin.lcd)
+                .background(Brush.verticalGradient(listOf(Color(0xFF0E1214), Color(0xFF050708), Color(0xFF101416))))
                 .padding(horizontal = 9.dp, vertical = 7.dp),
             content = content
         )

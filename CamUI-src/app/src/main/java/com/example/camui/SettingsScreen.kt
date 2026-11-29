@@ -319,9 +319,10 @@ private fun SettingsGroupRow(
 ) {
     Column(
         Modifier.fillMaxWidth().padding(vertical = 3.dp)
+            .shadow(7.dp, RoundedCornerShape(7.dp))
             .clip(RoundedCornerShape(7.dp))
-            .background(Color(0xFF111C21))
-            .border(1.dp, Color(0xFF344B53), RoundedCornerShape(7.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF1D2B30), Color(0xFF111C21), Color(0xFF0C1418))))
+            .border(1.dp, Color(0xFF526A72), RoundedCornerShape(7.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {

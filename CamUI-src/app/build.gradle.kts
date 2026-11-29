@@ -1076,16 +1076,40 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
         // The side-key column contains exactly three tall, evenly spaced keys.
-        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1014f, 76f, 108f, 188f)")
-        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1014f, 270f, 108f, 188f)")
-        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1014f, 464f, 108f, 188f)")
-        source = source.replace("IconFilter(Modifier.size(d(62f)), state.filterOn)", "IconFilter(Modifier.size(d(68f)), state.filterOn)")
+        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1068f, 80f, 100f, 180f)")
+        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1068f, 274f, 100f, 180f)")
+        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1068f, 468f, 100f, 180f)")
         check(
-            source.contains("r(1014f, 76f, 108f, 188f)") &&
-            source.contains("r(1014f, 270f, 108f, 188f)") &&
-            source.contains("r(1014f, 464f, 108f, 188f)")
-        ) { "5.0.1 side-key column bounds were not applied." }
+            source.contains("r(1068f, 80f, 100f, 180f)") &&
+            source.contains("r(1068f, 274f, 100f, 180f)") &&
+            source.contains("r(1068f, 468f, 100f, 180f)")
+        ) { "5.4.0 side-key column bounds were not generated." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
+        source = source.replace(
+            "val hudShadow = Shadow(Color.Black.copy(alpha = 0.48f * (1f - themeMix * 0.68f)), Offset(0f, 1.2f), 1.8f)",
+            "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+        )
+        check(source.contains("val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)")) {
+            "5.4.0 HUD shadow patch did not apply."
+        }
+        source = source.replace(
+            """private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {
+    val dateTime""",
+            """private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {
+    if (!s.hideOsd) {
+        Box(
+            r(174f, 576f, 820f, 110f)
+                .clip(RoundedCornerShape(d(13f)))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.48f))
+                    )
+                )
+        )
+    }
+    val dateTime"""
+        )
+        check(source.contains("r(174f, 576f, 820f, 110f)")) { "5.4.0 HUD contrast band did not apply." }
         // Remove the three obsolete white L-shaped preview corner guides.
         source = source.replace("""            if (!state.hideOsd) {
                 val m = Color(0xCCFFFFFF); val w = 2f * u
@@ -1379,7 +1403,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
                 val vignette = Brush.radialGradient(
                     colors = listOf(
                         Color.Transparent,
-                        Color.Black.copy(alpha = if (lightUi) 0f else 0.28f)
+                        Color.Black.copy(alpha = if (lightUi) 0f else 0.14f)
                     ),
                     center = Offset(size.width * 0.50f, size.height * 0.46f),
                     radius = size.maxDimension * 0.78f
@@ -1418,7 +1442,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             Image(leather, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         }
         if (!lightUi) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.34f)))
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.07f)))
         }
         // Real texture wins when supplied; otherwise use the generated grain above the dark layer.
         val tile = fallbackTile

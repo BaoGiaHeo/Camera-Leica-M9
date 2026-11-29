@@ -50,7 +50,7 @@ internal object Tuning {
     const val CAMERA_AF_SETTINGS_HEIGHT_DP = 54f
     const val CAMERA_SHUTTER_SIZE_DP = 118f
     const val CAMERA_PREVIEW_BORDER_DP = 5f
-    const val CAMERA_PREVIEW_CHIN_EXTRA_DP = 7f
+    const val CAMERA_PREVIEW_CHIN_EXTRA_DP = 5f
     const val CAMERA_PREVIEW_OUTER_RADIUS_DP = 16f
     const val CAMERA_PREVIEW_INNER_RADIUS_DP = 12f
     const val CAMERA_HUD_WIDTH_FRACTION = 0.88f

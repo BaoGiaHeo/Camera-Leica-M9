@@ -1068,27 +1068,31 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy)", "Offset(1040f * sx, 155f * sy), Offset(1040f * sx, 181f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
-        // TEMPORARY source-shape diagnostics: inspect the exact generated camera controls and legacy corner markers.
-        listOf("IconAlbum(Modifier", "IconFilter(Modifier", "IconMenu(Modifier", "drawReticle(", "0xCCFFFFFF", "Offset(82f * sx").forEach { term ->
-            val index = source.indexOf(term)
-            if (index >= 0) {
-                val from = (index - 420).coerceAtLeast(0)
-                val to = (index + 700).coerceAtMost(source.length)
-                println("CAMUI_TEMPLATE_DEBUG[$term]=" + source.substring(from, to).replace("\n", " | "))
-            } else {
-                println("CAMUI_TEMPLATE_DEBUG[$term]=NOT_FOUND")
-            }
-        }
+        // The side-key column contains exactly three tall, evenly spaced keys.
+        source = source.replace("r(1028f, 110f, 84f, 80f)", "r(1018f, 96f, 100f, 160f)")
+        source = source.replace("r(1028f, 210f, 84f, 133f)", "r(1018f, 288f, 100f, 160f)")
+        source = source.replace("r(1028f, 377f, 84f, 164f)", "r(1018f, 480f, 100f, 160f)")
+        source = source.replace("IconFilter(Modifier.size(d(62f)), state.filterOn)", "IconFilter(Modifier.size(d(68f)), state.filterOn)")
+        check(
+            source.contains("r(1018f, 96f, 100f, 160f)") &&
+            source.contains("r(1018f, 288f, 100f, 160f)") &&
+            source.contains("r(1018f, 480f, 100f, 160f)")
+        ) { "5.0.1 side-key column bounds were not applied." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
+        // Remove the three obsolete white L-shaped preview corner guides.
         source = source.replace("""            if (!state.hideOsd) {
                 val m = Color(0xCCFFFFFF); val w = 2f * u
-                drawLine(m, Offset(82f * sx, 143f * sy), Offset(104f * sx, 143f * sy), w)
-                drawLine(m, Offset(82f * sx, 143f * sy), Offset(82f * sx, 165f * sy), w)
-                drawLine(m, Offset(1085f * sx, 143f * sy), Offset(1063f * sx, 143f * sy), w)
-                drawLine(m, Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy), w)
-                drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy), w)
-                drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy), w)
+                drawLine(m, Offset(119f * sx, 155f * sy), Offset(145f * sx, 155f * sy), w)
+                drawLine(m, Offset(119f * sx, 155f * sy), Offset(119f * sx, 181f * sy), w)
+                drawLine(m, Offset(1040f * sx, 155f * sy), Offset(1014f * sx, 155f * sy), w)
+                drawLine(m, Offset(1040f * sx, 155f * sy), Offset(1040f * sx, 181f * sy), w)
+                drawLine(m, Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy), w)
+                drawLine(m, Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy), w)
             }""", "")
+        check(
+            !source.contains("Offset(119f * sx, 155f * sy)") &&
+            !source.contains("Offset(1040f * sx, 660f * sy)")
+        ) { "Legacy three white preview corner guides remain in generated CameraUi." }
 
         source = source.replace("r(1180f, 95f, 565f, 297f)", "r(1218f, 94f, 570f, 306f)")
         source = source.replace("r(1188f, 151f, 300f, 54f)", "r(1230f, 145f, 276f, 52f)")

@@ -420,6 +420,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     }
 }
 
+}
+
 @Composable
 private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(

@@ -932,7 +932,7 @@ object NightShotProcessor {
             if (isLunaDreamMerge) {
                 beginStage("Fast Guided local tone mapping", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS * 2L)
                 val toneStartedAt = SystemClock.elapsedRealtime()
-                FastLocalToneMapper.apply(base!!) { stageProgress ->
+                FastLocalToneMapper.apply(base!!, workers = lunaFusionExecutor) { stageProgress ->
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(94 + (stageProgress * 2 / 100)) }
                 }

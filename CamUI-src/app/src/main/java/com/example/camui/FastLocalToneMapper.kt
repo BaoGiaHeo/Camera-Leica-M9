@@ -7,6 +7,9 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Future
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Mobile fast local tone mapping for merged LunaDream frames.
@@ -18,8 +21,39 @@ import kotlin.math.roundToInt
 internal object FastLocalToneMapper {
     private const val MAX_MAP_DIMENSION = 720
     private const val GUIDED_EPSILON = 0.045f
+    private const val STRIPE_ROWS = 16
+    private const val CHROMA_STEPS = 1024
+    private const val CHROMA_MAX = 128f
+    private const val BASE_EXP_STEPS = 4096
+    private const val DETAIL_EXP_STEPS = 2048
+    private const val DETAIL_EXP_MIN = -12f
 
-    fun apply(bitmap: Bitmap, onProgress: ((Int) -> Unit)? = null) {
+    // Lookup tables keep the original transfer curves while replacing repeated per-pixel
+    // pow/ln/exp calls with bounded interpolation. The error is far below one JPEG code value.
+    private val LINEAR_LUT = FloatArray(256) { index ->
+        (index / 255f).pow(2.2f)
+    }
+    private val LOG_LUT = FloatArray(65_536) { index ->
+        ln(max(index / 65_535f, 0.00001f))
+    }
+    private val GAMMA_LUT = IntArray(65_536) { index ->
+        ((index / 65_535f).coerceIn(0f, 1f).pow(1f / 2.2f) * 255f).roundToInt().coerceIn(0, 255)
+    }
+    private val CHROMA_POWER_LUT = FloatArray((CHROMA_MAX * CHROMA_STEPS).toInt() + 1) { index ->
+        (index / CHROMA_STEPS.toFloat()).pow(0.95f)
+    }
+    private val BASE_EXP_LUT = FloatArray(12 * BASE_EXP_STEPS + 1) { index ->
+        exp(-12f + index / BASE_EXP_STEPS.toFloat())
+    }
+    private val DETAIL_EXP_LUT = FloatArray(24 * DETAIL_EXP_STEPS + 1) { index ->
+        exp(DETAIL_EXP_MIN + index / DETAIL_EXP_STEPS.toFloat())
+    }
+
+    fun apply(
+        bitmap: Bitmap,
+        workers: ExecutorService? = null,
+        onProgress: ((Int) -> Unit)? = null
+    ) {
         if (bitmap.isRecycled || !bitmap.isMutable || bitmap.width < 8 || bitmap.height < 8) return
 
         val scale = min(1f, MAX_MAP_DIMENSION.toFloat() / max(bitmap.width, bitmap.height).toFloat())
@@ -71,69 +105,159 @@ internal object FastLocalToneMapper {
             val medianSamples = FloatArray((count + medianSampleStep - 1) / medianSampleStep)
             var medianSampleIndex = 0
             for (index in illumination.indices step medianSampleStep) {
-                medianSamples[medianSampleIndex++] = exp(illumination[index])
+                val expIndex = ((illumination[index] + 12f) * BASE_EXP_STEPS)
+                    .roundToInt().coerceIn(0, BASE_EXP_LUT.lastIndex)
+                medianSamples[medianSampleIndex++] = BASE_EXP_LUT[expIndex]
             }
             medianSamples.sort()
             val medianBase = medianSamples[medianSampleIndex / 2]
             val exposureGain = (0.20f / (medianBase + 0.0001f)).coerceIn(0.6f, 3.5f)
 
-            val sourceWidth = bitmap.width
-            val sourceHeight = bitmap.height
-            val sourceRow = IntArray(sourceWidth)
-            val outputRow = IntArray(sourceWidth)
-            val mapScaleX = mapWidth.toFloat() / sourceWidth
-            val mapScaleY = mapHeight.toFloat() / sourceHeight
-            val progressInterval = (sourceHeight / 48).coerceAtLeast(1)
-            for (y in 0 until sourceHeight) {
-                bitmap.getPixels(sourceRow, 0, sourceWidth, 0, y, sourceWidth, 1)
-                val mapY = ((y + 0.5f) * mapScaleY - 0.5f).coerceIn(0f, (mapHeight - 1).toFloat())
-                for (x in 0 until sourceWidth) {
-                    val color = sourceRow[x]
-                    val red8 = (color ushr 16) and 0xFF
-                    val green8 = (color ushr 8) and 0xFF
-                    val blue8 = color and 0xFF
-                    val red = (red8 / 255f).pow(2.2f)
-                    val green = (green8 / 255f).pow(2.2f)
-                    val blue = (blue8 / 255f).pow(2.2f)
-                    val sourceLuma = max(
-                        0.2126f * red + 0.7152f * green + 0.0722f * blue,
-                        0.00001f
-                    )
-                    val sourceLog = ln(sourceLuma)
-                    val mapX = ((x + 0.5f) * mapScaleX - 0.5f).coerceIn(0f, (mapWidth - 1).toFloat())
-                    val baseLog = sampleBilinear(illumination, mapWidth, mapHeight, mapX, mapY)
-                    val baseLinear = exp(baseLog).coerceAtLeast(0.00001f)
-                    val detail = sourceLog - baseLog
-
-                    // ACES compresses low-frequency illumination, then captured detail
-                    // is reinjected. This avoids treating texture as part of the HDR base.
-                    val acesInput = baseLinear * exposureGain
-                    val acesBase = ((acesInput * (2.51f * acesInput + 0.03f)) /
-                        (acesInput * (2.43f * acesInput + 0.59f) + 0.14f)).coerceIn(0f, 1f)
-                    val noiseGate = (sourceLuma / (sourceLuma + 0.015f)).coerceIn(0.25f, 1f)
-                    val targetLuma = (acesBase * exp(detail * 1.05f * noiseGate))
-                        .coerceIn(0.00001f, 1f)
-
-                    // A subtle chroma compression keeps saturated highlights natural.
-                    val ratioRed = (red / sourceLuma).coerceAtLeast(0f).pow(0.95f)
-                    val ratioGreen = (green / sourceLuma).coerceAtLeast(0f).pow(0.95f)
-                    val ratioBlue = (blue / sourceLuma).coerceAtLeast(0f).pow(0.95f)
-                    val outRed = (ratioRed * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
-                    val outGreen = (ratioGreen * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
-                    val outBlue = (ratioBlue * targetLuma).coerceIn(0f, 1f).pow(1f / 2.2f)
-                    outputRow[x] = (0xFF shl 24) or
-                        ((outRed * 255f).roundToInt().coerceIn(0, 255) shl 16) or
-                        ((outGreen * 255f).roundToInt().coerceIn(0, 255) shl 8) or
-                        (outBlue * 255f).roundToInt().coerceIn(0, 255)
-                }
-                bitmap.setPixels(outputRow, 0, sourceWidth, 0, y, sourceWidth, 1)
-                if (y % progressInterval == 0) {
-                    runCatching { onProgress?.invoke((y * 100 / sourceHeight).coerceIn(0, 100)) }
-                }
-            }
+            applyOutputRows(
+                bitmap = bitmap,
+                illumination = illumination,
+                mapWidth = mapWidth,
+                mapHeight = mapHeight,
+                exposureGain = exposureGain,
+                workers = workers,
+                onProgress = onProgress
+            )
             runCatching { onProgress?.invoke(100) }
         } finally {
             if (thumbnail !== bitmap && !thumbnail.isRecycled) thumbnail.recycle()
+        }
+    }
+
+    /**
+     * The local map is shared and immutable. Workers read and write disjoint 16-row
+     * stripes; bitmap access itself is synchronized, while expensive pixel math runs in
+     * parallel. This avoids a second full-resolution IntArray and retains every pixel.
+     */
+    private fun applyOutputRows(
+        bitmap: Bitmap,
+        illumination: FloatArray,
+        mapWidth: Int,
+        mapHeight: Int,
+        exposureGain: Float,
+        workers: ExecutorService?,
+        onProgress: ((Int) -> Unit)?
+    ) {
+        val width = bitmap.width
+        val height = bitmap.height
+        val mapScaleX = mapWidth.toFloat() / width
+        val mapScaleY = mapHeight.toFloat() / height
+        val mapX0 = IntArray(width)
+        val mapX1 = IntArray(width)
+        val mapXF = FloatArray(width)
+        for (x in 0 until width) {
+            val mx = ((x + 0.5f) * mapScaleX - 0.5f).coerceIn(0f, (mapWidth - 1).toFloat())
+            val x0 = mx.toInt().coerceIn(0, mapWidth - 1)
+            mapX0[x] = x0
+            mapX1[x] = (x0 + 1).coerceAtMost(mapWidth - 1)
+            mapXF[x] = (mx - x0).coerceIn(0f, 1f)
+        }
+        val nextStripe = AtomicInteger(0)
+        val completedRows = AtomicInteger(0)
+        val lastProgress = AtomicInteger(-1)
+        val workerCount = if (workers == null) 1 else minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
+        val progressLock = Any()
+
+        fun processRows() {
+            val input = IntArray(width * STRIPE_ROWS)
+            val output = IntArray(width * STRIPE_ROWS)
+            while (true) {
+                val top = nextStripe.getAndAdd(STRIPE_ROWS)
+                if (top >= height) break
+                val rows = min(STRIPE_ROWS, height - top)
+                synchronized(bitmap) {
+                    bitmap.getPixels(input, 0, width, 0, top, width, rows)
+                }
+                for (row in 0 until rows) {
+                    val y = top + row
+                    val mapY = ((y + 0.5f) * mapScaleY - 0.5f)
+                        .coerceIn(0f, (mapHeight - 1).toFloat())
+                    val y0 = mapY.toInt().coerceIn(0, mapHeight - 1)
+                    val y1 = (y0 + 1).coerceAtMost(mapHeight - 1)
+                    val fy = (mapY - y0).coerceIn(0f, 1f)
+                    val topOffset = y0 * mapWidth
+                    val bottomOffset = y1 * mapWidth
+                    val inputOffset = row * width
+                    val outputOffset = row * width
+                    for (x in 0 until width) {
+                        val color = input[inputOffset + x]
+                        val red8 = (color ushr 16) and 0xFF
+                        val green8 = (color ushr 8) and 0xFF
+                        val blue8 = color and 0xFF
+                        val red = LINEAR_LUT[red8]
+                        val green = LINEAR_LUT[green8]
+                        val blue = LINEAR_LUT[blue8]
+                        val sourceLuma = max(
+                            0.2126f * red + 0.7152f * green + 0.0722f * blue,
+                            0.00001f
+                        )
+                        val logIndex = (sourceLuma * 65_535f).roundToInt().coerceIn(0, LOG_LUT.lastIndex)
+                        val sourceLog = LOG_LUT[logIndex]
+                        val x0 = mapX0[x]
+                        val x1 = mapX1[x]
+                        val fx = mapXF[x]
+                        val topValue = illumination[topOffset + x0] * (1f - fx) +
+                            illumination[topOffset + x1] * fx
+                        val bottomValue = illumination[bottomOffset + x0] * (1f - fx) +
+                            illumination[bottomOffset + x1] * fx
+                        val baseLog = topValue * (1f - fy) + bottomValue * fy
+                        val baseExpIndex = ((baseLog + 12f) * BASE_EXP_STEPS)
+                            .roundToInt().coerceIn(0, BASE_EXP_LUT.lastIndex)
+                        val baseLinear = BASE_EXP_LUT[baseExpIndex].coerceAtLeast(0.00001f)
+                        val detail = sourceLog - baseLog
+                        val acesInput = baseLinear * exposureGain
+                        val acesBase = ((acesInput * (2.51f * acesInput + 0.03f)) /
+                            (acesInput * (2.43f * acesInput + 0.59f) + 0.14f)).coerceIn(0f, 1f)
+                        val noiseGate = (sourceLuma / (sourceLuma + 0.015f)).coerceIn(0.25f, 1f)
+                        val detailExpIndex = ((detail * 1.05f * noiseGate - DETAIL_EXP_MIN) * DETAIL_EXP_STEPS)
+                            .roundToInt().coerceIn(0, DETAIL_EXP_LUT.lastIndex)
+                        val targetLuma = (acesBase * DETAIL_EXP_LUT[detailExpIndex])
+                            .coerceIn(0.00001f, 1f)
+
+                        val ratioRedIndex = ((red / sourceLuma).coerceAtLeast(0f) * CHROMA_STEPS)
+                            .roundToInt().coerceIn(0, CHROMA_POWER_LUT.lastIndex)
+                        val ratioGreenIndex = ((green / sourceLuma).coerceAtLeast(0f) * CHROMA_STEPS)
+                            .roundToInt().coerceIn(0, CHROMA_POWER_LUT.lastIndex)
+                        val ratioBlueIndex = ((blue / sourceLuma).coerceAtLeast(0f) * CHROMA_STEPS)
+                            .roundToInt().coerceIn(0, CHROMA_POWER_LUT.lastIndex)
+                        val outRed = (CHROMA_POWER_LUT[ratioRedIndex] * targetLuma)
+                            .coerceIn(0f, 1f)
+                        val outGreen = (CHROMA_POWER_LUT[ratioGreenIndex] * targetLuma)
+                            .coerceIn(0f, 1f)
+                        val outBlue = (CHROMA_POWER_LUT[ratioBlueIndex] * targetLuma)
+                            .coerceIn(0f, 1f)
+                        output[outputOffset + x] =
+                            (0xFF shl 24) or
+                                (GAMMA_LUT[(outRed * 65_535f).roundToInt().coerceIn(0, 65_535)] shl 16) or
+                                (GAMMA_LUT[(outGreen * 65_535f).roundToInt().coerceIn(0, 65_535)] shl 8) or
+                                GAMMA_LUT[(outBlue * 65_535f).roundToInt().coerceIn(0, 65_535)]
+                    }
+                }
+                synchronized(bitmap) {
+                    bitmap.setPixels(output, 0, width, 0, top, width, rows)
+                }
+                val progress = (completedRows.addAndGet(rows) * 100 / height).coerceIn(0, 100)
+                if (progress > lastProgress.get()) {
+                    synchronized(progressLock) {
+                        if (progress > lastProgress.get()) {
+                            lastProgress.set(progress)
+                            runCatching { onProgress?.invoke(progress) }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (workers == null || workerCount == 1) {
+            processRows()
+        } else {
+            val futures = ArrayList<Future<*>>(workerCount)
+            repeat(workerCount) { futures += workers.submit { processRows() } }
+            futures.forEach { it.get() }
         }
     }
 

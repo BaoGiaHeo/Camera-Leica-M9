@@ -429,7 +429,7 @@ private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolea
             .clip(RoundedCornerShape(7.dp))
             .background(ComposeColor(0xFF11191D))
             .border(1.dp, ComposeColor(0xFF2E3C42), RoundedCornerShape(7.dp))
-            .padding(start = 10.dp, end = 5.dp, vertical = 1.dp),
+            .padding(start = 10.dp, top = 1.dp, end = 5.dp, bottom = 1.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = ComposeColor(0xFFE1E7E5), fontSize = 9.sp, modifier = Modifier.weight(1f))

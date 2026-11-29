@@ -1528,6 +1528,7 @@ fun CameraScreen(
                     )
                 }
                 try {
+                    // JPEG_INTERMEDIATE_ALLOWLIST: merged Camera2 YUV JPEG is a temporary stack source; final image is published by NightShotProcessor/WatermarkFinalizer.
                     java.io.FileOutputStream(outputFile!!).use { output ->
                         // JPEG_INTERMEDIATE_ALLOWLIST: merged Camera2 YUV JPEG is a temporary stack input; the final image is published by NightShotProcessor/WatermarkFinalizer.
                         check(uprightBitmap.compress(Bitmap.CompressFormat.JPEG, 96, output)) {

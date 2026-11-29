@@ -468,19 +468,20 @@ object PhotoOutputResolution {
             watchdog.finish()
             Log.i(
                 TAG,
-                "LUNADREAM_30_TILE_SUCCESS requestedMP=200 minimumMP=180 source=${sourceWidth}x$sourceHeight " +
+                "LUNADREAM_TILE_SUCCESS mode=$modeLabel requestedMP=${targetPixels / 1_000_000L} " +
+                    "minimumMP=${minimumPixels / 1_000_000L} source=${sourceWidth}x$sourceHeight " +
                     "crop=${geometry.sourceWidth}x${geometry.sourceHeight} " +
                     "output=${width}x$height pixels=$outputPixels tileRows=64 " +
                     "bytes=${encodedTemp.length()}"
             )
             CrashContextDiagnostics.recordUiEvent(
-                "LUNADREAM_30_TILE_SUCCESS output=${width}x$height pixels=$outputPixels tileRows=64"
+                "LUNADREAM_TILE_SUCCESS mode=$modeLabel output=${width}x$height pixels=$outputPixels tileRows=64"
             )
             PhotoOutputResult(width, height, targetPixels, outputPixels)
         } catch (failure: Throwable) {
             val stage = watchdog.currentStage
             val reason = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
-            val message = "LunaDream 3.0 dừng ở bước $stage: $reason"
+            val message = "$modeLabel dừng ở bước $stage: $reason"
             if (replacing && sourceBackup.isFile && sourceBackup.length() > 0L) {
                 runCatching {
 // JPEG_INTERMEDIATE_ALLOWLIST: rollback restores the original source JPEG only after ImageSink tile publication or pixel verification fails.
@@ -497,7 +498,7 @@ object PhotoOutputResolution {
                 }
             }
             CaptureDiagnostics.recordWarning(context, message)
-            CrashContextDiagnostics.recordUiEvent("LUNADREAM_30_TILE_FAILED stage=$stage reason=$reason")
+            CrashContextDiagnostics.recordUiEvent("LUNADREAM_TILE_FAILED mode=$modeLabel stage=$stage reason=$reason")
             LunaDreamDiagnostics.record(context, "TILE_UPSCALE_FAILED", "stage=$stage; reason=$reason", failure)
             Log.e(TAG, message, failure)
             throw IllegalStateException(message, failure)

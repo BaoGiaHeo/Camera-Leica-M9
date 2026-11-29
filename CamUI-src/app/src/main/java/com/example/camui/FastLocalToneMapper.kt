@@ -31,7 +31,7 @@ internal object FastLocalToneMapper {
             val pixels = IntArray(count)
             thumbnail.getPixels(pixels, 0, mapWidth, 0, 0, mapWidth, mapHeight)
             val logLuminance = FloatArray(count)
-            var globalLogMean = 0.0
+            var globalLogMean = 0f
             for (i in pixels.indices) {
                 val color = pixels[i]
                 val red = ((color ushr 16) and 0xFF) / 255f
@@ -44,7 +44,7 @@ internal object FastLocalToneMapper {
                 logLuminance[i] = value
                 globalLogMean += value
             }
-            globalLogMean = (globalLogMean / count.coerceAtLeast(1)).toFloat()
+            globalLogMean /= count.coerceAtLeast(1).toFloat()
 
             // Self-guided filter: q = mean(a) * I + mean(b), with a=var/(var+eps).
             // The separable box filter makes the low-resolution illumination pass O(N).

@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -137,6 +138,7 @@ internal fun Camera310FilterDropdown(
             ) {
                 item(key = "None") {
                     Camera310FilterRow(
+                        id = "None",
                         name = "Không (ảnh gốc)",
                         selected = activeFilter == "None",
                         lightMode = lightMode
@@ -144,6 +146,7 @@ internal fun Camera310FilterDropdown(
                 }
                 items(presets, key = { it.first }) { (id, name) ->
                     Camera310FilterRow(
+                        id = id,
                         name = name,
                         selected = activeFilter == id,
                         lightMode = lightMode
@@ -156,12 +159,32 @@ internal fun Camera310FilterDropdown(
 
 @Composable
 private fun Camera310FilterRow(
+    id: String,
     name: String,
     selected: Boolean,
     lightMode: Boolean,
     onClick: () -> Unit
 ) {
     val foreground = if (lightMode) Color(0xFF161616) else Color(0xFFF2F2F2)
+    val key = id.lowercase()
+    val swatch = when {
+        key == "none" -> listOf(Color(0xFFB9C0C2), Color(0xFFE8E8E2), Color(0xFF44484B))
+        listOf("acros", "tri-x", "t-max", "mono", "black", "white", "bw").any(key::contains) ->
+            listOf(Color(0xFF17191C), Color(0xFF8C9094), Color(0xFFE0E1E2))
+        listOf("velvia", "vivid", "ektar", "positive").any(key::contains) ->
+            listOf(Color(0xFF174C9B), Color(0xFF35A65B), Color(0xFFE44E74))
+        listOf("chrome", "classic", "negative", "nostalgic").any(key::contains) ->
+            listOf(Color(0xFF335C63), Color(0xFFC49B4D), Color(0xFF6A3D48))
+        listOf("eterna", "cine", "log", "vision", "tungsten").any(key::contains) ->
+            listOf(Color(0xFF253C5B), Color(0xFF6A8795), Color(0xFFD18A49))
+        listOf("portra", "astia", "400h", "skin", "soft").any(key::contains) ->
+            listOf(Color(0xFFE7A477), Color(0xFFB96D73), Color(0xFF718C75))
+        listOf("cool", "zeiss", "blue").any(key::contains) ->
+            listOf(Color(0xFF294A93), Color(0xFF52A7C3), Color(0xFFB6A5D4))
+        listOf("warm", "gold", "kodak", "agfa", "colorplus").any(key::contains) ->
+            listOf(Color(0xFF9E4E2C), Color(0xFFE5B45D), Color(0xFF77834B))
+        else -> listOf(Color(0xFF41636C), Color(0xFFC08C58), Color(0xFF8A6879))
+    }
     Row(
         Modifier.fillMaxWidth().height(32.dp)
             .background(
@@ -182,12 +205,10 @@ private fun Camera310FilterRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
-            Modifier.size(16.dp)
-                .background(if (selected) Color(0xFFF0A030) else Color(0xFF85888A), RoundedCornerShape(4.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("F", color = Color(0xFF101010), fontFamily = Fuji310Font, fontSize = 9.sp, fontWeight = FontWeight.Black)
-        }
+            Modifier.width(38.dp).height(17.dp)
+                .background(Brush.horizontalGradient(swatch), RoundedCornerShape(4.dp))
+                .border(0.7.dp, if (selected) Color(0xFFF0A030) else Color(0xFF686B6D), RoundedCornerShape(4.dp))
+        )
         Text(
             name,
             color = foreground,

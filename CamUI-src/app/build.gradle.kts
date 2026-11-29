@@ -655,7 +655,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
             if (!source.contains(importLine)) {
                 source = source.replace(
                     "package com.example.camui",
-                    "package com.example.camui\\n" + importLine
+                    "package com.example.camui\n" + importLine
                 )
             }
         }
@@ -696,6 +696,9 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val albumThumbnail: ImageBitmap? = null,
     val isProcessing: Boolean = false,
     val zoomBarVisible: Boolean = false,
+    val fullscreenPreview: Boolean = false,
+    val nightShotEnabled: Boolean = false,
+    val nightShotDurationSeconds: Int = 5,
 )"""
         )
         check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
@@ -706,6 +709,15 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         }
         check(source.contains("val zoomBarVisible: Boolean = false")) {
             "4.0 zoomBarVisible state field was not generated."
+        }
+        check(source.contains("val fullscreenPreview: Boolean = false")) {
+            "4.0 fullscreen preview state field was not generated."
+        }
+        check(source.contains("val nightShotEnabled: Boolean = false")) {
+            "4.0 Night Shot enabled state field was not generated."
+        }
+        check(source.contains("val nightShotDurationSeconds: Int = 5")) {
+            "4.0 Night Shot duration state field was not generated."
         }
         source = source.replace(
             """    val onKelvinFraction: (Float) -> Unit = {},

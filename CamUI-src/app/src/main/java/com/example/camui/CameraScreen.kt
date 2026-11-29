@@ -9073,11 +9073,21 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onHoldStart = { startContinuousBurst() },
                 onHoldEnd = { stopContinuousBurst() }
             )
+            // Load a real leather photo only when the optional bg_leather drawable exists.
+            // Otherwise pass null so CameraUi creates and tiles its procedural fallback.
+            val bgLeatherResourceId = remember(context) {
+                context.resources.getIdentifier("bg_leather", "drawable", context.packageName)
+            }
+            val bgLeatherPainter = if (bgLeatherResourceId != 0) {
+                painterResource(bgLeatherResourceId)
+            } else {
+                null
+            }
             CameraUi(
                 state = cameraUiState,
                 actions = cameraUiActions,
                 modifier = Modifier.fillMaxSize(),
-                leather = painterResource(R.drawable.fuji_leather_texture),
+                leather = bgLeatherPainter,
                 logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
                 preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
             )

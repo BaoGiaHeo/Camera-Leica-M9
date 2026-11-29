@@ -52,7 +52,7 @@ class PreviewFpsPolicyTest {
             supportedPreviewFpsModes(ranges, listOf(16_666_666L))
         )
         assertEquals(
-            listOf("30", "24"),
+            listOf("30", "24", "AUTO"),
             supportedPreviewFpsModes(ranges, listOf(33_333_333L))
         )
         assertEquals(

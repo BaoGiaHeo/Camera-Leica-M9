@@ -904,29 +904,49 @@ class UltraFastBurstEngine(private val context: Context) {
             .orEmpty()
         require(yuvSizes.isNotEmpty()) { "Camera $cameraId không hỗ trợ YUV_420_888" }
 
+        require(requestedFrames >= 2) { "Cần ít nhất 2 khung để ghép YUV burst" }
         val targetFpsNeeded = requestedFrames * 1000f / requestedWindowMs.coerceAtLeast(100L)
-
-        val chosenSize = if (preferHighFpsOverMaxRes) {
-            yuvSizes
-                .filter { sz ->
-                    val d = runCatching { map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, sz) }.getOrDefault(0L)
-                    d in 1L..((1_000_000_000f / targetFpsNeeded).toLong())
-                }
-                .maxByOrNull { it.width.toLong() * it.height.toLong() }
-                ?: yuvSizes.minByOrNull {
-                    runCatching { map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, it) }
-                        .getOrDefault(Long.MAX_VALUE)
-                }!!
-        } else {
-            yuvSizes
-                .filter { it.width.toLong() * it.height.toLong() <= 16_000_000L }
-                .maxByOrNull { it.width.toLong() * it.height.toLong() }
-                ?: yuvSizes.minByOrNull { it.width.toLong() * it.height.toLong() }!!
+        // The accumulator holds fixed-point planes and a full ARGB output in memory.
+        // Budget approximately 26 bytes/output pixel and keep it below 14% of the app heap.
+        val maxSafePixels = (
+            Runtime.getRuntime().maxMemory().toDouble() * 0.14 / 26.0
+        ).toLong().coerceIn(1_000_000L, 6_000_000L)
+        val memoryBoundedSizes = yuvSizes.filter {
+            it.width.toLong() * it.height.toLong() <= maxSafePixels
+        }.ifEmpty {
+            listOf(yuvSizes.minByOrNull { it.width.toLong() * it.height.toLong() }!!)
         }
-
-        val minDurationNs = runCatching {
-            map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, chosenSize)
-        }.getOrDefault(33_333_333L).coerceAtLeast(1_000_000L)
+        val frameDurationBySize = memoryBoundedSizes.associateWith { size ->
+            runCatching { map.getOutputMinFrameDuration(ImageFormat.YUV_420_888, size) }
+                .getOrDefault(0L)
+        }
+        val requiredFrameDurationNs = (
+            1_000_000_000.0 / targetFpsNeeded.coerceAtLeast(0.1f)
+        ).toLong()
+        val chosenSize = if (preferHighFpsOverMaxRes) {
+            val meetingFps = memoryBoundedSizes.filter { size ->
+                val duration = frameDurationBySize[size] ?: 0L
+                duration > 0L && duration <= requiredFrameDurationNs
+            }
+            when {
+                meetingFps.isNotEmpty() ->
+                    meetingFps.maxByOrNull { it.width.toLong() * it.height.toLong() }!!
+                frameDurationBySize.values.any { it > 0L } ->
+                    memoryBoundedSizes.filter { (frameDurationBySize[it] ?: 0L) > 0L }
+                        .minWithOrNull(
+                            compareBy<Size> { frameDurationBySize[it] ?: Long.MAX_VALUE }
+                                .thenBy { it.width.toLong() * it.height.toLong() }
+                        )!!
+                else -> memoryBoundedSizes.minByOrNull { it.width.toLong() * it.height.toLong() }!!
+            }
+        } else {
+            memoryBoundedSizes.maxByOrNull { it.width.toLong() * it.height.toLong() }!!
+        }
+        val reportedDurationNs = frameDurationBySize[chosenSize] ?: 0L
+        val fallbackFps = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            ?.maxOfOrNull { it.upper }?.coerceIn(1, 240) ?: 30
+        val minDurationNs = (reportedDurationNs.takeIf { it > 0L }
+            ?: (1_000_000_000L / fallbackFps)).coerceAtLeast(1_000_000L)
         val sensorMaxFps = (1_000_000_000f / minDurationNs.toFloat()).coerceAtMost(240f)
         val minTotalMs = ((requestedFrames * minDurationNs) / 1_000_000L).coerceAtLeast(1L)
 
@@ -935,7 +955,7 @@ class UltraFastBurstEngine(private val context: Context) {
         am.getMemoryInfo(memInfo)
         val frameBytes = chosenSize.width.toLong() * chosenSize.height.toLong() * 3L / 2L
         val safeReaderSlots = ((memInfo.availMem * 0.08) / frameBytes.coerceAtLeast(1L))
-            .toInt().coerceIn(4, 16)
+            .toInt().coerceIn(4, 8)
         val useStreaming = requestedFrames > 10 || frameBytes * requestedFrames > memInfo.availMem * 0.25
 
         val achievable = minTotalMs <= (requestedWindowMs * 1.1f)
@@ -1084,8 +1104,8 @@ class UltraFastBurstEngine(private val context: Context) {
 
         val capturedMetaByTs = ConcurrentHashMap<Long, Pair<Int, Long>>()
         val timestamps = ArrayList<Long>(targetFrames)
-        val inFlightLimit = max(6, reader.maxImages)
-        val frameQueue = LinkedBlockingQueue<CompactYuvFrame>(inFlightLimit + 4)
+        val inFlightLimit = reader.maxImages.coerceIn(2, 24)
+        val frameQueue = LinkedBlockingQueue<CompactYuvFrame>(inFlightLimit + 2)
         val inFlightSlots = Semaphore(inFlightLimit)
         val doneLatch = CountDownLatch(1)
         val receivedCount = AtomicInteger(0)

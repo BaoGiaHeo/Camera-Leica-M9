@@ -575,7 +575,42 @@ fun CameraScreen(
     cameraScreenVisible: Boolean = true
 ) {
     val context = LocalContext.current
+    val deepBurstEngine = remember(context) { UltraFastBurstEngine(context.applicationContext) }
+    val deepSensorTracker = remember { DeepSensorInspector.LivePhysicalSensorTracker() }
+    val deepBurstIso = remember { java.util.concurrent.atomic.AtomicInteger(200) }
+    val deepBurstExposureNs = remember { java.util.concurrent.atomic.AtomicLong(10_000_000L) }
+    val deepZslLastIngestAtMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val cameraScreenVisibleState = rememberUpdatedState(cameraScreenVisible)
+    LaunchedEffect(deepBurstEngine) {
+        val report = withContext(Dispatchers.IO) {
+            runCatching { DeepSensorInspector.scanAllSensors(context) }
+                .onFailure { android.util.Log.w("FUJI_DEEP_SENSOR", "Camera2 sensor scan failed", it) }
+                .getOrNull()
+        }
+        if (report != null) {
+            android.util.Log.i(
+                "FUJI_DEEP_SENSOR",
+                "device=${report.deviceName} sdk=${report.sdkInt} unique=${report.totalUniqueSensors} " +
+                    "logical=${report.logicalCount} physicalOnly=${report.physicalOnlyCount} " +
+                    "concurrentSets=${report.concurrentCameraPairs.size} unreadable=${report.unreadableIds}"
+            )
+            report.sensors.forEach { sensor ->
+                android.util.Log.i(
+                    "FUJI_DEEP_SENSOR",
+                    "id=${sensor.id} parent=${sensor.parentLogicalIds} facing=${sensor.facing} " +
+                        "role=${sensor.lensRole} array=${sensor.standardPixelArray} " +
+                        "maxArray=${sensor.maxResolutionPixelArray ?: "n/a"} " +
+                        "maxYuv=${sensor.maxYuvBurstSize} yuvFps=${sensor.maxYuvBurstFps} " +
+                        "jpegFps=${sensor.maxJpegBurstFps} raw=${sensor.supportsRaw} " +
+                        "burst=${sensor.supportsBurstCapture} zsl=${sensor.supportsZslReprocessing}"
+                )
+            }
+            report.hardwareNotes.forEach { android.util.Log.i("FUJI_DEEP_SENSOR", it) }
+        }
+    }
+    DisposableEffect(deepBurstEngine) {
+        onDispose { runCatching { deepBurstEngine.shutdown() } }
+    }
     val configuration = LocalConfiguration.current
     val localView = LocalView.current
     val screenProfile = rememberScreenProfile()
@@ -1387,6 +1422,163 @@ fun CameraScreen(
     var imageCapture by remember { mutableStateOf<ImageCapture?>(null) }
     var videoCaptureUseCase by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
     var captureSetupReady by remember { mutableStateOf(false) }
+    var deepCameraRebindToken by remember { mutableIntStateOf(0) }
+
+    suspend fun captureDeepCamera2Burst(
+        cameraId: String,
+        requestedFrames: Int,
+        requestedWindowMs: Long,
+        rotationDegrees: Int
+    ): Pair<Triple<File, BurstCaptureStats, BurstFeasibilityPlan>?, Boolean> {
+        var cameraXReleased = false
+        var cameraXRestored = true
+        var result: Triple<File, BurstCaptureStats, BurstFeasibilityPlan>? = null
+        var outputFile: File? = null
+        try {
+            // Fuse the latest CameraX YUV frames first. They are used only for the small
+            // frozen processing preview; the final still always uses the full-resolution JPEG.
+            val zslFrames = deepBurstEngine.zslBuffer().snapshotLatest(6)
+            val zslPreview = if (zslFrames.size >= 2) {
+                withContext(Dispatchers.IO) {
+                    runCatching { deepBurstEngine.mergeFromZslBuffer(6) }
+                        .onFailure { android.util.Log.w("FUJI_DEEP_ZSL", "Preview ZSL merge skipped", it) }
+                        .getOrNull()
+                }
+            } else null
+            if (zslPreview != null) {
+                withContext(Dispatchers.Main.immediate) {
+                    frozenPreviewBitmap = zslPreview.asImageBitmap()
+                }
+            }
+            android.util.Log.i(
+                "FUJI_DEEP_ZSL",
+                "ringFrames=${zslFrames.size} previewMerged=${zslPreview != null} " +
+                    "previewSize=${zslFrames.firstOrNull()?.width ?: 0}x${zslFrames.firstOrNull()?.height ?: 0}"
+            )
+
+            // Camera2 must exclusively own the camera. Release CameraX before opening the YUV session.
+            val provider = withContext(Dispatchers.IO) {
+                ProcessCameraProvider.getInstance(context).get()
+            }
+            withContext(Dispatchers.Main.immediate) {
+                provider.unbindAll()
+                camera = null
+                imageCapture = null
+                captureSetupReady = false
+            }
+            cameraXReleased = true
+            delay(350L)
+
+            val plan = withContext(Dispatchers.IO) {
+                deepBurstEngine.planBurst(
+                    cameraId = cameraId,
+                    requestedFrames = requestedFrames,
+                    requestedWindowMs = requestedWindowMs,
+                    preferHighFpsOverMaxRes = true
+                )
+            }
+            android.util.Log.i(
+                "FUJI_DEEP_BURST",
+                "PLAN cameraId=$cameraId frames=$requestedFrames windowMs=$requestedWindowMs " +
+                    "yuv=${plan.chosenYuvSize.width}x${plan.chosenYuvSize.height} " +
+                    "sensorMaxFps=${"%.2f".format(Locale.US, plan.sensorMaxYuvFps)} " +
+                    "estimatedMs=${plan.estimatedMinDurationMs} feasible=${plan.achievableInRequestedWindow} " +
+                    "streaming=${plan.useStreamingMerge} readerImages=${plan.recommendedMaxImagesInReader} " +
+                    "reason=${plan.reason}"
+            )
+
+            val opened = CompletableDeferred<Pair<Boolean, String>>()
+            deepBurstEngine.openSession(
+                cameraId = cameraId,
+                previewSurface = null,
+                burstSize = plan.chosenYuvSize,
+                maxReaderImages = plan.recommendedMaxImagesInReader.coerceIn(4, 8)
+            ) { success, message ->
+                if (!opened.isCompleted) opened.complete(success to message)
+            }
+            val openResult = withTimeoutOrNull(8_000L) { opened.await() }
+                ?: (false to "Camera2 open/session timeout")
+            android.util.Log.i("FUJI_DEEP_BURST", "SESSION cameraId=$cameraId success=${openResult.first} message=${openResult.second}")
+            check(openResult.first) { openResult.second }
+
+            val capturePair = withContext(Dispatchers.IO) {
+                deepBurstEngine.captureAndMergeBurst(
+                    targetFrames = requestedFrames,
+                    timeoutMs = (requestedWindowMs + 5_000L).coerceAtLeast(6_000L)
+                )
+            }
+            val mergedBitmap = capturePair.first ?: error("Camera2 YUV burst produced no merged bitmap")
+            val stats = capturePair.second
+            check(stats.capturedCount >= 2 && stats.mergedCount >= 2) {
+                "Camera2 YUV burst only captured ${stats.capturedCount} usable frames"
+            }
+
+            outputFile = File(context.cacheDir, "fuji-deep-yuv-${System.nanoTime()}.jpg")
+            withContext(Dispatchers.IO) {
+                val safeRotation = ((rotationDegrees % 360) + 360) % 360
+                val uprightBitmap = if (safeRotation == 0) {
+                    mergedBitmap
+                } else {
+                    val matrix = android.graphics.Matrix().apply { postRotate(safeRotation.toFloat()) }
+                    Bitmap.createBitmap(
+                        mergedBitmap, 0, 0, mergedBitmap.width, mergedBitmap.height, matrix, true
+                    )
+                }
+                try {
+                    java.io.FileOutputStream(outputFile!!).use { output ->
+                        check(uprightBitmap.compress(Bitmap.CompressFormat.JPEG, 96, output)) {
+                            "Could not encode the merged Camera2 YUV frame"
+                        }
+                        output.flush()
+                        output.fd.sync()
+                    }
+                } finally {
+                    if (uprightBitmap !== mergedBitmap && !uprightBitmap.isRecycled) uprightBitmap.recycle()
+                    if (!mergedBitmap.isRecycled) mergedBitmap.recycle()
+                }
+            }
+            check(outputFile!!.exists() && outputFile!!.length() > 0L) {
+                "Camera2 YUV merged JPEG is empty"
+            }
+            result = Triple(outputFile!!, stats, plan)
+            android.util.Log.i(
+                "FUJI_DEEP_BURST",
+                "CAPTURED cameraId=$cameraId frames=${stats.capturedCount} merged=${stats.mergedCount} " +
+                    "failed=${stats.failedFrameCount} fps=${"%.2f".format(Locale.US, stats.achievedFps)} " +
+                    "captureMs=${stats.captureElapsedMs} mergeMs=${stats.mergeElapsedMs} " +
+                    "ghostRatio=${"%.4f".format(Locale.US, stats.rejectedGhostPixelsRatio)} " +
+                    "physicalId=${stats.activePhysicalId ?: "HAL-unreported"} timestamps=${stats.frameTimestampsNs.size}"
+            )
+        } catch (failure: Throwable) {
+            if (failure is kotlinx.coroutines.CancellationException) throw failure
+            android.util.Log.w(
+                "FUJI_DEEP_BURST",
+                "Camera2 exclusive burst unavailable; CameraX JPEG stack will be used. cameraId=$cameraId",
+                failure
+            )
+            outputFile?.let { runCatching { it.delete() } }
+            result = null
+        } finally {
+            runCatching { deepBurstEngine.closeSession() }
+            if (cameraXReleased) {
+                withContext(Dispatchers.Main.immediate) {
+                    deepCameraRebindToken++
+                }
+                cameraXRestored = withTimeoutOrNull(15_000L) {
+                    while (!captureSetupReady || camera == null || imageCapture == null) delay(100L)
+                    true
+                } ?: false
+                if (!cameraXRestored) {
+                    outputFile?.let { runCatching { it.delete() } }
+                    result = null
+                    android.util.Log.e("FUJI_DEEP_BURST", "CameraX could not rebind after Camera2 session")
+                } else {
+                    android.util.Log.i("FUJI_DEEP_BURST", "CameraX restored after exclusive Camera2 capture")
+                }
+            }
+        }
+        return result to cameraXRestored
+    }
 
     LaunchedEffect(faceTrackingMode, camera, activeCameraDetails) {
         val active = camera
@@ -2069,7 +2261,7 @@ fun CameraScreen(
         hasCam, front, ratioIdx, ultraHdr, renderEngine,
         nativeImageProcessingEnabled, livePhotoEnabled, uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        previewFpsMode
+        previewFpsMode, deepCameraRebindToken
     ) {
         if (!hasCam) return@LaunchedEffect
         if (!isProcessing && previewFreezeEffect == "off" &&
@@ -2519,6 +2711,9 @@ fun CameraScreen(
                             result: TotalCaptureResult
                         ) {
                             val live = Camera2Info.readLive(result, activeCameraCharacteristics)
+                            deepSensorTracker.onCaptureResult(result)
+                            live.iso?.let { deepBurstIso.set(it) }
+                            live.shutterNs?.let { deepBurstExposureNs.set(it) }
                             val sensorTimestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP)
                             if (sensorTimestampNs != null) {
                                 val measuredFps = previewFpsEstimator.add(
@@ -2956,6 +3151,19 @@ fun CameraScreen(
                         // Keep PreviewView/session alive under Settings, but suspend costly
                         // ML face detection, histogram and peaking analysis while covered.
                         if (!cameraScreenVisibleState.value) return@setAnalyzer
+                        val zslNowMs = SystemClock.elapsedRealtime()
+                        val previousZslAt = deepZslLastIngestAtMs.get()
+                        if (zslNowMs - previousZslAt >= 160L &&
+                            deepZslLastIngestAtMs.compareAndSet(previousZslAt, zslNowMs)
+                        ) {
+                            runCatching {
+                                deepBurstEngine.zslBuffer().ingestImageProxy(
+                                    image, deepBurstIso.get(), deepBurstExposureNs.get()
+                                )
+                            }.onFailure {
+                                android.util.Log.d("FUJI_DEEP_ZSL", "Skipped invalid CameraX YUV analysis frame", it)
+                            }
+                        }
                         val faceDetectionNowMs = SystemClock.elapsedRealtime()
                         if (useMlFaceDetectionState.value &&
                             shouldRunFaceDetectionFrame(
@@ -4597,7 +4805,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             // Resolve the active camera/use case after the timer, because the user may rotate
             // or switch lenses while the countdown is running.
-            val capture = imageCapture ?: return@launch
+            var capture = imageCapture ?: return@launch
             val activeCamera = camera ?: return@launch
             val captureZoomState = activeCamera.cameraInfo.zoomState.value
             val captureZoomAssessment = Camera2Info.opticalZoomAssessment(
@@ -5007,6 +5215,83 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var nextFrameNumber = acceptedFrameCount + 1
                                             val pendingCaptures = ArrayDeque<Deferred<Triple<Int, File, NightShotFrameCaptureResult>>>()
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)
+                                            var deepBurstUsed = false
+                                            var deepBurstCapturedFrames = 0
+                                            val deepBurstEligible = !captureUseRawDream20 &&
+                                                !captureUseMilkyWayStack &&
+                                                (captureUseNightShot || captureUseLunaDream15 ||
+                                                    captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30)
+                                            if (deepBurstEligible) {
+                                                val logicalCameraId = runCatching {
+                                                    Camera2CameraInfo.from(activeCamera.cameraInfo).cameraId
+                                                }.getOrNull()
+                                                if (logicalCameraId != null) {
+                                                    withContext(Dispatchers.Main.immediate) {
+                                                        processingLabel = "Deep Camera2 · kiểm tra cảm biến và luồng YUV"
+                                                    }
+                                                    val deepRequestedFrames = when {
+                                                        captureUseNightShot -> captureNightTargetFrames.coerceIn(2, 80)
+                                                        captureUseLunaDream15 -> 5
+                                                        else -> 8
+                                                    }
+                                                    val deepWindowMs = if (captureUseNightShot) {
+                                                        captureNightDurationSeconds.coerceIn(3, 10) * 1_000L
+                                                    } else 1_600L
+                                                    val deepResult = captureDeepCamera2Burst(
+                                                        logicalCameraId,
+                                                        deepRequestedFrames,
+                                                        deepWindowMs,
+                                                        captureRotationDegrees
+                                                    )
+                                                    val engineCapture = deepResult.first
+                                                    val cameraXRestored = deepResult.second
+                                                    if (cameraXRestored && imageCapture != null) {
+                                                        capture = imageCapture ?: capture
+                                                    }
+                                                    if (engineCapture != null) {
+                                                        val (deepFrameFile, stats, plan) = engineCapture
+                                                        acceptedFrameFiles.add(2 to deepFrameFile)
+                                                        acceptedFrameCount = 2
+                                                        nextFrameNumber = 3
+                                                        deepBurstUsed = true
+                                                        deepBurstCapturedFrames = stats.capturedCount
+                                                        frameSensorTimestamps.addAll(stats.frameTimestampsNs)
+                                                        stopSubmitting = true
+                                                        withContext(Dispatchers.Main.immediate) {
+                                                            multiFrameCapturedFrames = stats.capturedCount
+                                                            multiFrameTargetFrames = deepRequestedFrames
+                                                            if (captureUseNightShot) {
+                                                                nightShotCapturedFrameCount = stats.capturedCount
+                                                                nightShotTargetFrameCount = deepRequestedFrames
+                                                            }
+                                                            processingLabel = "Deep Camera2 · đã thu ${stats.capturedCount} khung YUV"
+                                                            processingProgress = maxOf(processingProgress, 20)
+                                                        }
+                                                        android.util.Log.i(
+                                                            "FUJI_DEEP_BURST",
+                                                            "FUSED_INPUTS cameraId=$logicalCameraId yuv=" +
+                                                                "${plan.chosenYuvSize.width}x${plan.chosenYuvSize.height} " +
+                                                                "sensorFrames=${stats.capturedCount} mergeFiles=2"
+                                                        )
+                                                    } else if (!cameraXRestored) {
+                                                        stopSubmitting = true
+                                                        android.util.Log.e(
+                                                            "FUJI_DEEP_BURST",
+                                                            "CameraX fallback disabled because CameraX could not rebind; first JPEG retained"
+                                                        )
+                                                    } else {
+                                                        android.util.Log.w(
+                                                            "FUJI_DEEP_BURST",
+                                                            "Camera2 path unavailable; continuing with CameraX multi-frame fallback"
+                                                        )
+                                                    }
+                                                } else {
+                                                    android.util.Log.w(
+                                                        "FUJI_DEEP_BURST",
+                                                        "Active logical Camera2 ID unavailable; using CameraX stack"
+                                                    )
+                                                }
+                                            }
                                             // Keep a three-deep bounded still queue. ImageProxy buffers are copied
                                             // and closed immediately, while compressed JPEG data stays under the
                                             // existing 64 MiB cap; CameraX/HAL still controls sensor exposure cadence.
@@ -5275,7 +5560,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     "Stopped frame submission at critical battery; retainedFrames=" + stackedFrames.size
                                                 )
                                             }
-                                            if (captureUseNightShot && stackedFrames.size < maxFrames &&
+                                            if (captureUseNightShot && !deepBurstUsed && stackedFrames.size < maxFrames &&
                                                 !stoppedForBattery && !stoppedForStorage && !stoppedForDuration
                                             ) {
                                                 android.util.Log.w(
@@ -5289,12 +5574,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // Night Shot is duration-based and merges every valid frame
                                             // captured inside its 3/5/10-second window; at least two frames are required.
                                             val minimumFramesRequired = when {
+                                                deepBurstUsed -> 2
                                                 captureUseNightShot -> 2
                                                 captureUseLunaDream15 -> 5
                                                 captureUseLunaDream20Stack -> 8
                                                 else -> maxFrames
                                             }
-                                            lunaDreamCapturedFrameCount = stackedFrames.size
+                                            lunaDreamCapturedFrameCount = if (deepBurstUsed) {
+                                                deepBurstCapturedFrames
+                                            } else {
+                                                stackedFrames.size
+                                            }
                                             if (captureUseLunaDream) {
                                                 LunaDreamDiagnostics.record(
                                                     context,

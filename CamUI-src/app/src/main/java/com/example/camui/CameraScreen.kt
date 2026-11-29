@@ -5145,10 +5145,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 // before multi-frame stacking, AI render, HDR or watermark work.
                                 withContext(Dispatchers.Main.immediate) {
                                     lastUri = saved
+                                    captureTimestampForThumbnail = captureTimestampMillis
+                                    captureStartedRealtimeForThumbnail = SystemClock.elapsedRealtime()
+                                    thumbnailRequestKey++
                                 }
                                 android.util.Log.d(
                                     "FUJI_THUMBNAIL",
-                                    "Capture URI recorded; latest-photo thumbnail refreshes after final processing uri=$saved"
+                                    "Capture JPEG and album thumbnail published immediately before post-processing uri=$saved"
                                 )
                                 var nightShotMerged = false
                                 var mergeDurationMs = -1L
@@ -5206,10 +5209,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)
                                             var deepBurstUsed = false
                                             var deepBurstCapturedFrames = 0
-                                            val deepBurstEligible = !captureUseRawDream20 &&
-                                                !captureUseMilkyWayStack &&
-                                                (captureUseNightShot || captureUseLunaDream15 ||
-                                                    captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30)
+                                            // Never unbind CameraX or close its preview session during a user burst.
+                                            // The exclusive Camera2 session destroyed/recreated the preview surface,
+                                            // which caused gray blocks and intermittent camera loss.
+                                            val deepBurstEligible = false
+                                            if (captureUseNightShot || captureUseLunaDream15 ||
+                                                captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30
+                                            ) {
+                                                android.util.Log.i(
+                                                    "FUJI_DEEP_BURST",
+                                                    "Exclusive Camera2 session switching disabled; keep active CameraX session bound."
+                                                )
+                                            }
                                             if (deepBurstEligible) {
                                                 val logicalCameraId = runCatching {
                                                     Camera2CameraInfo.from(activeCamera.cameraInfo).cameraId
@@ -5915,11 +5926,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
                                     !selectedLookForCapture.equals("None", ignoreCase = true)
                                 val exportStageDurations = linkedMapOf<String, Long>()
-                                // For LunaDream 3.0, stamp LUT/watermark on the merged source before
-                                // the native tile resampler. The verified pixel region and EXIF sample
-                                // map are carried through the same resampling transform.
+                                // Stamp the selected look and watermark on the merged working-resolution
+                                // JPEG before 108/150/200MP resampling. The tile encoder remaps its verified
+                                // pixel region and preserves the complete stamped canvas.
                                 val lunaDream30TilePreflightReady = if (
-                                    captureUseLunaDream30 && lunaDreamApplied && !captureIsUltraHdr
+                                    (captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30) &&
+                                    lunaDreamApplied && !captureIsUltraHdr
                                 ) {
                                     val preStampStartedAtMs = SystemClock.elapsedRealtime()
                                     val preStamped = withContext(Dispatchers.IO) {
@@ -5932,12 +5944,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 shutter = shutterLabel,
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
                                                 preservePhotoAspectRatio = true,
-                                                applyFilter = !WatermarkPreferences.isEnabled(context),
+                                                applyFilter = true,
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
                                                 },
-                                                forceSkipWatermark = true
+                                                forceSkipWatermark = false
                                             )
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
@@ -5986,10 +5998,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                     withContext(Dispatchers.IO) {
                                         runCatching {
-                                            if (captureUseLunaDream30 && !lunaDream30TilePreflightReady) {
+                                            val highResolutionLunaDream = captureUseLunaDream20 ||
+                                                captureUseLunaDream25 || captureUseLunaDream30
+                                            if (highResolutionLunaDream && !lunaDream30TilePreflightReady) {
                                                 error(
-                                                    "LunaDream 3.0 dừng ở bước đóng LUT/watermark trước tile: " +
-                                                        (lunaDreamFailureReason ?: "không xác minh được ảnh ghép.")
+                                                    "LunaDream high-resolution output stopped because the merged JPEG " +
+                                                        "could not be verified with its selected look/watermark: " +
+                                                        (lunaDreamFailureReason ?: "preflight verification failed")
                                                 )
                                             }
                                             if (requestedMp != null) {
@@ -5997,12 +6012,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     context,
                                                     saved,
                                                     requestedMp,
-                                                    targetHeightOverWidth = outputHeightOverWidth,
+                                                    targetHeightOverWidth = if (highResolutionLunaDream &&
+                                                        lunaDream30TilePreflightReady
+                                                    ) null else outputHeightOverWidth,
                                                     adaptiveMinimumPixels = if (captureUseLunaDream30) {
                                                         Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
-                                                    } else {
-                                                        null
-                                                    }
+                                                    } else null,
+                                                    useNativeTileEncoder = captureUseLunaDream20 || captureUseLunaDream25
                                                 )
                                             } else {
                                                 PhotoOutputResolution.applyAspectRatio(
@@ -6014,11 +6030,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            if (captureUseLunaDream30) {
+                                            if (captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30) {
                                                 lunaDreamFailureReason = reason
                                                 CaptureDiagnostics.recordWarning(
                                                     context,
-                                                    "LunaDream 3.0 dừng ở bước nâng JPEG theo tile: $reason"
+                                                    "LunaDream high-resolution tile export failed: $reason"
                                                 )
                                             }
                                             android.util.Log.e(

@@ -114,6 +114,9 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import java.util.zip.ZipInputStream
 import java.net.URL
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
 
 @Composable
 private fun FujiSliderCompat(
@@ -2002,6 +2005,46 @@ private const val CANON_LUT_SIZE = 33
 private const val CANON_LUT_BYTE_COUNT = CANON_LUT_SIZE * CANON_LUT_SIZE * CANON_LUT_SIZE * 3
 
 /**
+ * Original camera-look archive format: CLU1 magic, big-endian grid size,
+ * three DOMAIN_MIN and three DOMAIN_MAX float32 values, then big-endian RGB float32 voxels.
+ * The supplied lattice is R-fastest, matching the existing CubeLut sampler mode for Canon.
+ */
+internal fun parseClu1BinaryLut(bytes: ByteArray): CubeLut? {
+    if (bytes.size < 32 || bytes[0] != 0x43.toByte() ||
+        bytes[1] != 0x4C.toByte() || bytes[2] != 0x55.toByte() || bytes[3] != 0x31.toByte()
+    ) return null
+    return runCatching {
+        val buffer = java.nio.ByteBuffer.wrap(bytes).order(java.nio.ByteOrder.BIG_ENDIAN)
+        buffer.position(4)
+        val size = buffer.int
+        require(size in 2..65) { "Unsupported CLU1 grid size: $size" }
+        val domainMin = FloatArray(3) { buffer.float }
+        val domainMax = FloatArray(3) { buffer.float }
+        require(domainMin.all { it.isFinite() } && domainMax.all { it.isFinite() }) {
+            "CLU1 domain contains non-finite values."
+        }
+        require((0..2).all { domainMax[it] > domainMin[it] }) {
+            "CLU1 domain range is invalid."
+        }
+        val expectedBytes = 32L + size.toLong() * size * size * 3L * 4L
+        require(expectedBytes == bytes.size.toLong()) {
+            "CLU1 payload length mismatch: expected=$expectedBytes actual=${bytes.size}"
+        }
+        val values = FloatArray(size * size * size * 3) { buffer.float }
+        require(values.all { it.isFinite() && it in -0.05f..1.05f }) {
+            "CLU1 LUT contains invalid or out-of-range RGB values."
+        }
+        CubeLut(
+            size = size,
+            domainMin = domainMin,
+            domainMax = domainMax,
+            values = values,
+            redFastest = true
+        )
+    }.getOrNull()
+}
+
+/**
  * The supplied film pack stores 33^3 and 65^3 RGB float32 LUTs in little-endian
  * binary. Its companion shader describes the lattice as LUT[R][G][B], with B
  * varying fastest in the flattened RGB triplets, matching standard .cube order.
@@ -2030,7 +2073,7 @@ internal fun parseFloatBinaryLut(bytes: ByteArray): CubeLut? {
 }
 
 private fun parseAnyBinaryLut(bytes: ByteArray): CubeLut? =
-    parseFloatBinaryLut(bytes) ?: parseCanonBinaryLut(bytes)
+    parseClu1BinaryLut(bytes) ?: parseFloatBinaryLut(bytes) ?: parseCanonBinaryLut(bytes)
 
 private fun parseCanonBinaryLut(bytes: ByteArray): CubeLut? {
     if (bytes.size != CANON_LUT_BYTE_COUNT) return null
@@ -2072,6 +2115,96 @@ private const val BUILT_IN_CAMERA_LUT_PACK_ASSET = "camera_lut_pack.zip"
 private const val BUILT_IN_CAMERA_LUT_CACHE_DIRECTORY = "camera_luts_builtin_v1"
 private const val BUILT_IN_CAMERA_LUT_MAX_ENTRY_BYTES = 8 * 1024 * 1024
 private val builtInCameraLutExtractionLock = Any()
+private const val SUPPLIED_CAMERA_LOOK_LUT_PACK_ASSET = "camera_look_lut_pack.aes"
+private const val SUPPLIED_CAMERA_LOOK_LUT_AAD = "FujiFilmMode|CameraLookLutPack|4.5.0|v1"
+private val SUPPLIED_CAMERA_LOOK_LUT_KEY = byteArrayOf(
+    0x1f, 0x56, 0x34, 0x43, 0x82.toByte(), 0xd8.toByte(), 0x49, 0x79,
+    0x91.toByte(), 0x32, 0x23, 0xbd.toByte(), 0xc7.toByte(), 0x8e.toByte(), 0xa5.toByte(), 0x9e.toByte(),
+    0x3e, 0xaf.toByte(), 0x71, 0x36, 0x1e, 0x6e, 0x9c.toByte(), 0xb2.toByte(),
+    0x70, 0x26, 0x92.toByte(), 0x43, 0x68, 0xda.toByte(), 0xe8.toByte(), 0xe8.toByte()
+)
+
+private object SuppliedCameraLookLutPack {
+    private const val MAGIC = "FJLT1"
+    private const val NONCE_BYTES = 12
+    private const val MAX_PACK_BYTES = 24 * 1024 * 1024
+    @Volatile private var decryptedZip: ByteArray? = null
+    private val lock = Any()
+
+    private fun openDecryptedPack(context: Context): ByteArray? {
+        decryptedZip?.let { return it }
+        synchronized(lock) {
+            decryptedZip?.let { return it }
+            val encrypted = runCatching {
+                context.assets.open(SUPPLIED_CAMERA_LOOK_LUT_PACK_ASSET).use { input ->
+                    val output = ByteArrayOutputStream()
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        if (count == 0) continue
+                        total += count
+                        require(total <= MAX_PACK_BYTES) { "Encrypted camera-look pack exceeds size limit." }
+                        output.write(buffer, 0, count)
+                    }
+                    output.toByteArray()
+                }
+            }.onFailure {
+                android.util.Log.e("FUJI_FILTER", "Missing or unreadable supplied camera-look LUT asset", it)
+            }.getOrNull() ?: return null
+
+            if (encrypted.size <= MAGIC.length + NONCE_BYTES + 16 ||
+                String(encrypted, 0, MAGIC.length, StandardCharsets.US_ASCII) != MAGIC
+            ) {
+                android.util.Log.e("FUJI_FILTER", "Supplied camera-look LUT asset has an invalid header.")
+                return null
+            }
+            return runCatching {
+                val nonce = encrypted.copyOfRange(MAGIC.length, MAGIC.length + NONCE_BYTES)
+                val cipherText = encrypted.copyOfRange(MAGIC.length + NONCE_BYTES, encrypted.size)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(
+                    Cipher.DECRYPT_MODE,
+                    SecretKeySpec(SUPPLIED_CAMERA_LOOK_LUT_KEY, "AES"),
+                    GCMParameterSpec(128, nonce)
+                )
+                cipher.updateAAD(SUPPLIED_CAMERA_LOOK_LUT_AAD.toByteArray(StandardCharsets.UTF_8))
+                cipher.doFinal(cipherText).also { decryptedZip = it }
+            }.onFailure {
+                android.util.Log.e("FUJI_FILTER", "Supplied camera-look LUT authentication/decryption failed.", it)
+            }.getOrNull()
+        }
+    }
+
+    fun read(context: Context, lutIndex: Int): CubeLut? {
+        if (lutIndex !in 0..22) return null
+        val pack = openDecryptedPack(context) ?: return null
+        val wantedEntry = "tone-$lutIndex.lut"
+        var parsed: CubeLut? = null
+        return runCatching {
+            ZipInputStream(ByteArrayInputStream(pack)).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    if (entry.isDirectory || entry.name != wantedEntry) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    val bytes = readBoundedLutBytes(zip, 512 * 1024)
+                    parsed = parseClu1BinaryLut(bytes)
+                        ?: error("Supplied LUT $wantedEntry is not a valid CLU1 table.")
+                    zip.closeEntry()
+                    break
+                }
+            }
+            requireNotNull(parsed) { "Supplied LUT entry not found: $wantedEntry" }
+        }.onFailure {
+            android.util.Log.e("FUJI_FILTER", "Could not load supplied camera LUT index=$lutIndex", it)
+        }.getOrNull()
+    }
+}
+
+
 private val builtInCameraLutsByPath = builtInCameraLutDefinitions.associateBy { it.archivePath }
 
 /** True only when the bundled 41-look ZIP payload is actually present in the APK assets. */
@@ -2348,6 +2481,9 @@ private fun customCameraLutId(preset: String): String? {
 }
 
 fun cameraLookDisplayName(context: Context, preset: String): String {
+    suppliedCameraLookLutId(preset)?.let { id ->
+        return builtInCameraLookDefinition(id)?.name ?: "Camera look"
+    }
     builtInCameraLookId(preset)?.let { id ->
         return builtInCameraLookDefinition(id)?.name ?: "Film look"
     }
@@ -2615,10 +2751,12 @@ private fun createLegacyCameraLookLut(definition: BuiltInCameraLookPresetDefinit
 
 // Built-in looks and imported custom looks share the same CubeLut sampler and pixel pipeline.
 internal fun readCameraLookLut(context: Context, preset: String): CubeLut? {
+    val suppliedId = suppliedCameraLookLutId(preset)
     val legacyId = builtInCameraLookId(preset)
     val builtInId = builtInCameraLutId(preset)
     val customId = customCameraLutId(preset)
     val cacheKey = when {
+        suppliedId != null -> "supplied:$suppliedId"
         legacyId != null -> "legacy:$legacyId"
         builtInId != null -> "builtin:$builtInId"
         customId != null -> customId
@@ -2628,7 +2766,10 @@ internal fun readCameraLookLut(context: Context, preset: String): CubeLut? {
         customCameraLutCache[cacheKey]?.let { return it }
     }
 
-    val parsed = if (legacyId != null) {
+    val parsed = if (suppliedId != null) {
+        val lutIndex = suppliedCameraLookLutIndex(suppliedId) ?: return null
+        SuppliedCameraLookLutPack.read(context, lutIndex) ?: return null
+    } else if (legacyId != null) {
         val definition = builtInCameraLookDefinition(legacyId) ?: return null
         createLegacyCameraLookLut(definition)
     } else {
@@ -2780,7 +2921,8 @@ private fun applyCameraLookPixels(
     if (
         (customCameraLutId(preset) != null ||
             builtInCameraLutId(preset) != null ||
-            builtInCameraLookId(preset) != null) && cube == null
+            builtInCameraLookId(preset) != null ||
+            suppliedCameraLookLutId(preset) != null) && cube == null
     ) return false
 
     val params = ColorPipelineParams.from(context, preset)

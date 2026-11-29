@@ -179,8 +179,52 @@ internal val builtInCameraLookPresetDefinitions: List<BuiltInCameraLookPresetDef
 
 internal const val BUILT_IN_CAMERA_LOOK_PREFIX = "builtin_camera_look:"
 
+internal const val SUPPLIED_CAMERA_LOOK_LUT_PREFIX = "supplied_camera_look_lut:"
+
+private val suppliedCameraLookLutIndices = mapOf(
+    "camera_looks_fujifilm_cc_ii" to 0,
+    "camera_looks_pearl_glow" to 1,
+    "camera_looks_pocket" to 2,
+    "camera_looks_fujifilm_nn" to 3,
+    "camera_looks_fujifilm_nc" to 4,
+    "camera_looks_ricoh_positive_film" to 5,
+    "camera_looks_ricoh_negative_film" to 6,
+    "camera_looks_all_round_400" to 7,
+    "camera_looks_hasselblad_blue" to 8,
+    "camera_looks_kodak_5207" to 9,
+    "camera_looks_fujifilm_cc" to 10,
+    "camera_looks_800t_cool_tone" to 11,
+    "camera_looks_fujifilm_c200" to 12,
+    "camera_looks_g7x_ii" to 13,
+    "camera_looks_kodak_5219" to 14,
+    "camera_looks_classic_u" to 15,
+    "camera_looks_g12" to 16,
+    "camera_looks_kodak_positive_64" to 17,
+    "color_film_portra_160" to 18,
+    "camera_looks_hasselblad_blue_ii" to 19,
+    "camera_looks_panasonic_s9_warm_tone" to 20,
+    "camera_looks_ricoh_gr_iii" to 21,
+    "camera_looks_sigma_bf" to 22
+)
+
+internal fun suppliedCameraLookLutIndex(lookId: String): Int? =
+    suppliedCameraLookLutIndices[lookId]
+
+internal fun suppliedCameraLookLutId(preset: String): String? =
+    preset.removePrefix(SUPPLIED_CAMERA_LOOK_LUT_PREFIX)
+        .takeIf { preset.startsWith(SUPPLIED_CAMERA_LOOK_LUT_PREFIX) }
+
+internal fun suppliedCameraLookLutCatalogIsValid(): Boolean =
+    suppliedCameraLookLutIndices.size == 23 &&
+        suppliedCameraLookLutIndices.values.toSet() == (0..22).toSet() &&
+        suppliedCameraLookLutIndices.keys.all { builtInCameraLookDefinition(it) != null }
+
 internal fun builtInCameraLookPreset(id: String): String =
-    BUILT_IN_CAMERA_LOOK_PREFIX + id
+    if (suppliedCameraLookLutIndex(id) != null) {
+        SUPPLIED_CAMERA_LOOK_LUT_PREFIX + id
+    } else {
+        BUILT_IN_CAMERA_LOOK_PREFIX + id
+    }
 
 internal fun builtInCameraLookId(preset: String): String? =
     preset.removePrefix(BUILT_IN_CAMERA_LOOK_PREFIX)

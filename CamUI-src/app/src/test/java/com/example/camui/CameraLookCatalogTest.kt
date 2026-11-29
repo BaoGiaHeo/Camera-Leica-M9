@@ -6,6 +6,30 @@ import org.junit.Test
 
 class CameraLookCatalogTest {
     @Test
+    fun routesAllTwentyTwoNewLooksAndExistingPortra160ToOriginalClu1Tables() {
+        val ids = listOf(
+            "camera_looks_fujifilm_cc_ii", "camera_looks_pearl_glow", "camera_looks_pocket",
+            "camera_looks_fujifilm_nn", "camera_looks_fujifilm_nc", "camera_looks_ricoh_positive_film",
+            "camera_looks_ricoh_negative_film", "camera_looks_all_round_400", "camera_looks_hasselblad_blue",
+            "camera_looks_kodak_5207", "camera_looks_fujifilm_cc", "camera_looks_800t_cool_tone",
+            "camera_looks_fujifilm_c200", "camera_looks_g7x_ii", "camera_looks_kodak_5219",
+            "camera_looks_classic_u", "camera_looks_g12", "camera_looks_kodak_positive_64",
+            "color_film_portra_160", "camera_looks_hasselblad_blue_ii",
+            "camera_looks_panasonic_s9_warm_tone", "camera_looks_ricoh_gr_iii", "camera_looks_sigma_bf"
+        )
+        assertTrue(suppliedCameraLookLutCatalogIsValid())
+        assertEquals((0..22).toList(), ids.map { requireNotNull(suppliedCameraLookLutIndex(it)) })
+        assertEquals(
+            SUPPLIED_CAMERA_LOOK_LUT_PREFIX + "color_film_portra_160",
+            builtInCameraLookPreset("color_film_portra_160")
+        )
+        assertEquals(
+            SUPPLIED_CAMERA_LOOK_LUT_PREFIX + "camera_looks_fujifilm_cc_ii",
+            builtInCameraLookPreset("camera_looks_fujifilm_cc_ii")
+        )
+    }
+
+    @Test
     fun keepsAllSixtyEightBuiltInLookNamesAndTheirCategories() {
         val catalog = builtInCameraLookCatalog()
         assertEquals(68, catalog.size)

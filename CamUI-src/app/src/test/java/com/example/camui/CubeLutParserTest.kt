@@ -94,6 +94,36 @@ class CubeLutParserTest {
     }
 
     @Test
+    fun parsesClu1BigEndianBinaryLutWithRedFastestAxis() {
+        val size = 2
+        val buffer = ByteBuffer.allocate(32 + size * size * size * 3 * 4)
+            .order(ByteOrder.BIG_ENDIAN)
+        buffer.put(byteArrayOf(0x43, 0x4C, 0x55, 0x31))
+        buffer.putInt(size)
+        repeat(3) { buffer.putFloat(0f) }
+        repeat(3) { buffer.putFloat(1f) }
+        for (blue in 0 until size) {
+            for (green in 0 until size) {
+                for (red in 0 until size) {
+                    buffer.putFloat(red.toFloat())
+                    buffer.putFloat(green.toFloat())
+                    buffer.putFloat(blue.toFloat())
+                }
+            }
+        }
+
+        val lut = requireNotNull(parseClu1BinaryLut(buffer.array()))
+        val sampled = lut.sample(0.25f, 0.50f, 0.75f)
+        assertEquals(2, lut.size)
+        assertEquals(0.25f, sampled.first, 0.001f)
+        assertEquals(0.50f, sampled.second, 0.001f)
+        assertEquals(0.75f, sampled.third, 0.001f)
+        assertNull(parseClu1BinaryLut(buffer.array().copyOf(buffer.array().size - 1)))
+        val wrongMagic = buffer.array().clone().also { it[0] = 0 }
+        assertNull(parseClu1BinaryLut(wrongMagic))
+    }
+
+    @Test
     fun parsesLittleEndianFloat32BinaryLutWithBlueFastestAxis() {
         val size = 33
         val bytes = ByteBuffer.allocate(size * size * size * 3 * 4)

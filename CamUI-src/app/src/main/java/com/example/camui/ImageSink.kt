@@ -78,11 +78,22 @@ internal object WatermarkStage {
         unwatermarkedBitmap: Bitmap
     ): WatermarkedFrame {
         require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0)
-        require(!unwatermarkedBitmap.isRecycled &&
-            unwatermarkedBitmap.width == bitmap.width &&
-            unwatermarkedBitmap.height == bitmap.height
-        ) { "Watermark baseline must match the rendered output dimensions" }
-        val baseline = verificationRegion?.let { encodeWatermarkBaseline(unwatermarkedBitmap, bitmap, it) }
+        require(!unwatermarkedBitmap.isRecycled && unwatermarkedBitmap.width > 0 && unwatermarkedBitmap.height > 0)
+        // The renderer adds an outer frame/footer to many templates. Verification covers
+        // that footer, not the original photo rectangle, so the coordinate baseline is
+        // the known flat template background rather than a differently-sized photo bitmap.
+        val baseline = verificationRegion?.let {
+            encodeWatermarkBaseline(
+                renderedBitmap = bitmap,
+                region = it,
+                backgroundColor = verificationBackgroundColor
+            )
+        }
+        Log.i(
+            "FUJI_WATERMARK",
+            "BASELINE_READY source=${unwatermarkedBitmap.width}x${unwatermarkedBitmap.height} " +
+                "rendered=${bitmap.width}x${bitmap.height} region=$verificationRegion"
+        )
         return WatermarkedFrame.fromWatermarkStage(
             uri = uri,
             bitmap = bitmap,
@@ -190,21 +201,21 @@ internal object WatermarkStage {
     }
 
     private fun encodeWatermarkBaseline(
-        unwatermarkedBitmap: Bitmap,
         renderedBitmap: Bitmap,
-        region: Rect
+        region: Rect,
+        backgroundColor: Int
     ): String {
+        // Every current template exposes its footer as the verification region. The footer
+        // is outside photoRect and begins on the same flat background used by the renderer.
+        // Sampling that background fixes the source-vs-rendered canvas size mismatch without
+        // allocating another full-resolution bitmap.
         val safe = Rect(
-            region.left.coerceIn(0, unwatermarkedBitmap.width - 1),
-            region.top.coerceIn(0, unwatermarkedBitmap.height - 1),
-            region.right.coerceIn(1, unwatermarkedBitmap.width),
-            region.bottom.coerceIn(1, unwatermarkedBitmap.height)
+            region.left.coerceIn(0, renderedBitmap.width - 1),
+            region.top.coerceIn(0, renderedBitmap.height - 1),
+            region.right.coerceIn(1, renderedBitmap.width),
+            region.bottom.coerceIn(1, renderedBitmap.height)
         )
         require(safe.width() > 1 && safe.height() > 1) { "Watermark verification region is empty" }
-        require(
-            renderedBitmap.width == unwatermarkedBitmap.width &&
-                renderedBitmap.height == unwatermarkedBitmap.height
-        ) { "Rendered watermark dimensions do not match source bitmap" }
         val samples = ByteArrayOutputStream()
         var changedSamples = 0
         DataOutputStream(samples).use { output ->
@@ -215,7 +226,7 @@ internal object WatermarkStage {
                 for (column in 0 until WATERMARK_SAMPLE_COLUMNS) {
                     val x = safe.left + ((column + 0.5f) * safe.width() / WATERMARK_SAMPLE_COLUMNS)
                         .toInt().coerceAtMost(safe.width() - 1)
-                    val before = unwatermarkedBitmap.getPixel(x, y)
+                    val before = backgroundColor
                     val after = renderedBitmap.getPixel(x, y)
                     val delta = kotlin.math.abs(android.graphics.Color.red(before) - android.graphics.Color.red(after)) +
                         kotlin.math.abs(android.graphics.Color.green(before) - android.graphics.Color.green(after)) +

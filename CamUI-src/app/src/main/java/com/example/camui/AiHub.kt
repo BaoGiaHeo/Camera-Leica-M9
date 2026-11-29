@@ -194,6 +194,14 @@ fun LunaDreamBottomSheet(
                                     recommended = true,
                                     icon = "camera"
                                 ) { onSelectedModeChange(if (selectedMode == "luna30") "off" else "luna30") }
+                                LunaDreamModeCard(
+                                    modifier = Modifier.fillMaxWidth().height(leftCardHeight),
+                                    title = "Original",
+                                    description = "Không dùng LunaDream · giữ ảnh gốc từ camera",
+                                    selected = selectedMode == "off",
+                                    enabled = !nightShotEnabled,
+                                    icon = "camera"
+                                ) { onSelectedModeChange("off") }
 
                                 Column(
                                     Modifier.fillMaxWidth().weight(1f)

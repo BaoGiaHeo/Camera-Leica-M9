@@ -1333,6 +1333,7 @@ fun CameraScreen(
     var lastUri by remember { mutableStateOf<Uri?>(null) }
     var captureTimestampForThumbnail by remember { mutableLongStateOf(0L) }
     var captureStartedRealtimeForThumbnail by remember { mutableLongStateOf(0L) }
+    var thumbnailLatencyRecordedForCapture by remember { mutableLongStateOf(0L) }
     var aeLockedAtCapture by remember { mutableStateOf(false) }
     var afLockedAtCapture by remember { mutableStateOf(false) }
     var hudRecompositionsAtCapture by remember { mutableLongStateOf(0L) }
@@ -3727,17 +3728,27 @@ fun CameraScreen(
             thumb = null
             return@LaunchedEffect
         }
+        val thumbnailStartedAt = SystemClock.elapsedRealtime()
         thumb = withContext(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.loadThumbnail(uri, android.util.Size(320, 320), null)
-                    .asImageBitmap()
+                FastCameraThumbnail.decode(context, uri, maxSide = 320)?.asImageBitmap()
+                    ?: error("Sampled JPEG thumbnail decode returned no bitmap")
             }.onFailure {
                 android.util.Log.e("FUJI_GALLERY", "ALBUM_THUMB_LOAD id=${uri.lastPathSegment} result=fail", it)
                 CrashContextDiagnostics.recordUiEvent("ALBUM_THUMB_LOAD id=${uri.lastPathSegment} fail")
             }.getOrNull()?.also {
-                android.util.Log.i("FUJI_GALLERY", "ALBUM_THUMB_LOAD id=${uri.lastPathSegment} result=ok")
-                CrashContextDiagnostics.recordUiEvent("ALBUM_THUMB_LOAD id=${uri.lastPathSegment} ok")
-                if (shutterTimestamp > 0L && shutterStartedRealtime > 0L) {
+                val decodeDurationMs = (SystemClock.elapsedRealtime() - thumbnailStartedAt).coerceAtLeast(0L)
+                android.util.Log.i(
+                    "FUJI_GALLERY",
+                    "ALBUM_THUMB_LOAD id=${uri.lastPathSegment} result=ok decodeMs=$decodeDurationMs"
+                )
+                CrashContextDiagnostics.recordUiEvent("ALBUM_THUMB_LOAD id=${uri.lastPathSegment} ok decodeMs=$decodeDurationMs")
+                // lastUri is refreshed immediately after capture and after rendering.
+                // Only the first successful preview represents shutter-to-thumbnail latency.
+                if (shutterTimestamp > 0L && shutterStartedRealtime > 0L &&
+                    thumbnailLatencyRecordedForCapture != shutterTimestamp
+                ) {
+                    thumbnailLatencyRecordedForCapture = shutterTimestamp
                     val latencyMs = (SystemClock.elapsedRealtime() - shutterStartedRealtime).coerceAtLeast(0L)
                     CaptureDiagnostics.updateCaptureMetrics(
                         context = context,
@@ -3748,7 +3759,7 @@ fun CameraScreen(
                     )
                     val withinThumbnailBudget = latencyMs <= Tuning.CAMERA_THUMBNAIL_TARGET_MS
                     val latencyEvent = "CAPTURE_TO_THUMBNAIL timestamp=$shutterTimestamp durationMs=$latencyMs " +
-                        "targetMs=${Tuning.CAMERA_THUMBNAIL_TARGET_MS} result=${if (withinThumbnailBudget) "PASS" else "OVER_BUDGET"}"
+                        "decodeMs=$decodeDurationMs targetMs=${Tuning.CAMERA_THUMBNAIL_TARGET_MS} result=${if (withinThumbnailBudget) "PASS" else "OVER_BUDGET"}"
                     if (withinThumbnailBudget) {
                         android.util.Log.i("FUJI_CAPTURE_LATENCY", latencyEvent)
                     } else {
@@ -4036,15 +4047,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun startContinuousBurst() {
         if (burstMode || burstSessionJob?.isActive == true) return
         if (lunaDreamMode != "off" || rawCaptureMode == "raw_dream") {
-            localizedToast(
-                context,
-                "LunaDream chạy loạt bằng một lần bấm; không hỗ trợ nhấn giữ Burst.",
-                Toast.LENGTH_LONG
-            ).show()
+            android.util.Log.d("FUJI_BURST", "Long-press burst ignored while LunaDream is selected")
             return
         }
         if (nightShotMode == "star_trails" || starTrailCaptureInProgress) {
-            localizedToast(context, "Star Trails có nút dừng riêng; không dùng Burst nhấn giữ.", Toast.LENGTH_SHORT).show()
+            android.util.Log.d("FUJI_BURST", "Long-press burst ignored while Star Trails is active")
             return
         }
         val activeCapture = imageCapture
@@ -4061,7 +4068,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             else -> null
         }
         if (unsupported != null) {
-            localizedToast(context, unsupported, Toast.LENGTH_LONG).show()
+            android.util.Log.i("FUJI_BURST", "Long-press burst ignored: $unsupported")
             return
         }
         // The nullable camera state was validated above; capture stable non-null references
@@ -6294,15 +6301,22 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     var zoomHoldLastFrameNanos by remember { mutableLongStateOf(0L) }
+    var zoomHoldStartedNanos by remember { mutableLongStateOf(0L) }
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
         val now = SystemClock.elapsedRealtimeNanos()
         val previous = zoomHoldLastFrameNanos
+        // Pointer callbacks can arrive at display refresh rate. Cap CameraControl updates
+        // to 30Hz; elapsed time accumulates between requests to keep zoom continuous.
+        if (previous != 0L && now - previous < 33_333_333L) return
         val elapsedSeconds = if (previous == 0L) 1f / 60f
-            else ((now - previous).coerceAtLeast(0L) / 1_000_000_000f).coerceIn(0f, 0.05f)
+            else ((now - previous).coerceAtLeast(0L) / 1_000_000_000f).coerceIn(0f, 0.08f)
+        if (zoomHoldStartedNanos == 0L) zoomHoldStartedNanos = now
         zoomHoldLastFrameNanos = now
         zoomHoldDirection = direction
+        val heldSeconds = ((now - zoomHoldStartedNanos).coerceAtLeast(0L) / 1_000_000_000f)
+        val speed = 0.42f + 0.68f * (heldSeconds / 0.75f).coerceIn(0f, 1f)
         val current = zoomBarDrawRatio.floatValue
-        val next = (current * exp(direction * 0.85f * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
+        val next = (current * exp(direction * speed * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
         if (abs(next - current) >= 0.0005f) {
             zoomBarDrawRatio.floatValue = next
             zoomBarRequests.trySend(next to false)
@@ -6312,6 +6326,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun finishZoomHold() {
         zoomHoldDirection = 0
         zoomHoldLastFrameNanos = 0L
+        zoomHoldStartedNanos = 0L
         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
     }
 
@@ -9021,9 +9036,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onZoomFraction = { fraction ->
                     queueUiZoomTarget(uiMinZoom + fraction * (uiMaxZoom - uiMinZoom))
                 },
-                onPinch = { scale ->
-                    queueUiZoomTarget(zoomBarDrawRatio.floatValue * scale)
-                },
+                onPinch = { /* Pinch-to-zoom is disabled; use W/T or the zoom bar. */ },
                 onTapFocus = { x, y ->
                     uiAfX = x.coerceIn(0f, 1f)
                     uiAfY = y.coerceIn(0f, 1f)

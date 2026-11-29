@@ -113,9 +113,9 @@ fun CamTheme(content: @Composable () -> Unit) {
         CamColors.Sub = Color(0xFF9E9E9E)
         CamColors.Shutter = parseAppColor(shutterHex, Color.White)
     }
-    // The 3.1.0 interface uses the same Saira family as the Fujifilm watermark artwork.
-    // Camera HUD renders separately and keeps its Arial/system-sans font path.
-    val appFontFamily = FontFamily.SansSerif
+    // Shared app screens use Arial when its font assets are packaged, with Android sans-serif fallback.
+    // Camera preview/HUD keeps its dedicated display font path.
+    val appFontFamily = FujiTypography.uiFontFamily(context)
 
     val baseTypography = Typography()
     val appTypography = baseTypography.copy(

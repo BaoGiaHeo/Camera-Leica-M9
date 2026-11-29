@@ -8715,6 +8715,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
+                zoomInteractionGeneration++
                 val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
                 // Drag and pinch share one conflated command stream; commit crop/prefs once
                 // after the gesture settles instead of restarting a long animation per sample.
@@ -8811,6 +8812,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 fullscreenPreview = fullscreenPreview,
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
+                zoomBarVisible = zoomOverlayVisible,
                 filterOn = filterDialogVisible || activeFilter != "None",
                 lunaLabel = uiLunaLabel,
                 busy = isProcessing,

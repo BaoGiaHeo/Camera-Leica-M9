@@ -722,6 +722,10 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         check(source.contains("val zoomBarVisible: Boolean = false")) {
             "4.0 zoomBarVisible state field was not generated."
         }
+        check(source.windowed("val zoomBarVisible: Boolean = false".length)
+            .count { it == "val zoomBarVisible: Boolean = false" } == 1) {
+            "CameraUi must contain exactly one zoomBarVisible state field."
+        }
         check(source.contains("val fullscreenPreview: Boolean = false")) {
             "4.0 fullscreen preview state field was not generated."
         }
@@ -957,13 +961,6 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             "3.5.0 flash mode icon states were not generated."
         }
 
-        source = source.replace(
-            """    val nightShotDurationSeconds: Int = 5,
-)""",
-            """    val nightShotDurationSeconds: Int = 5,
-    val zoomBarVisible: Boolean = false,
-)"""
-        )
         source = source.replace(
             """    val fullscreenPreview: Boolean = false,\n)""",
             """    val fullscreenPreview: Boolean = false,\n    val nightShotEnabled: Boolean = false,\n    val nightShotDurationSeconds: Int = 5,\n    val zoomBarVisible: Boolean = false,\n)"""

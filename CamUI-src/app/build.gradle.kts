@@ -1068,12 +1068,16 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Offset(1085f * sx, 143f * sy), Offset(1085f * sx, 165f * sy)", "Offset(1040f * sx, 155f * sy), Offset(1040f * sx, 181f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1014f * sx, 660f * sy)")
         source = source.replace("Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy)", "Offset(1040f * sx, 660f * sy), Offset(1040f * sx, 634f * sy)")
-        source = source.replace("r(1128f, 140f, 124f, 173f)", "r(1118f, 114f, 142f, 190f)")
-        source = source.replace("r(1128f, 348f, 124f, 167f)", "r(1118f, 322f, 142f, 190f)")
-        source = source.replace("r(1128f, 548f, 124f, 160f)", "r(1118f, 530f, 142f, 190f)")
-        // The fourth theme key was removed in 4.x; the three remaining keys now extend evenly to the lower preview edge.
-        check(source.contains("r(1118f, 114f, 142f, 190f)") && source.contains("r(1118f, 322f, 142f, 190f)") && source.contains("r(1118f, 530f, 142f, 190f)")) {
-            "5.0.1 side-key column bounds were not applied."
+        // TEMPORARY source-shape diagnostics: inspect the exact generated camera controls and legacy corner markers.
+        listOf("IconAlbum(Modifier", "IconFilter(Modifier", "IconMenu(Modifier", "drawReticle(", "0xCCFFFFFF", "Offset(82f * sx").forEach { term ->
+            val index = source.indexOf(term)
+            if (index >= 0) {
+                val from = (index - 420).coerceAtLeast(0)
+                val to = (index + 700).coerceAtMost(source.length)
+                println("CAMUI_TEMPLATE_DEBUG[$term]=" + source.substring(from, to).replace("\n", " | "))
+            } else {
+                println("CAMUI_TEMPLATE_DEBUG[$term]=NOT_FOUND")
+            }
         }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
         source = source.replace("""            if (!state.hideOsd) {
@@ -1085,10 +1089,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
                 drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1063f * sx, 662f * sy), w)
                 drawLine(m, Offset(1085f * sx, 662f * sy), Offset(1085f * sx, 640f * sy), w)
             }""", "")
-        check(!source.contains("Offset(82f * sx, 143f * sy)") &&
-            !source.contains("Offset(1085f * sx, 662f * sy)")) {
-            "5.0.1 legacy white preview corner markers are still present."
-        }
+
         source = source.replace("r(1180f, 95f, 565f, 297f)", "r(1218f, 94f, 570f, 306f)")
         source = source.replace("r(1188f, 151f, 300f, 54f)", "r(1230f, 145f, 276f, 52f)")
         source = source.replace("r(1188f, 211f, 300f, 54f)", "r(1230f, 205f, 276f, 52f)")

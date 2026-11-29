@@ -1058,25 +1058,11 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("Color(0x55FFFFFF), Offset(px(10f), py(75f)), Size(px(1275f), py(715f)),\n            CornerRadius(px(60f)), style = Stroke(px(2f))", "Color(0x99C1C7CA), Offset(px(92f), py(24f)), Size(px(1072f), py(785f)),\n            CornerRadius(px(72f)), style = Stroke(px(3.5f))")
         source = source.replace("r(112f, 48f, 913f, 682f).clip(RoundedCornerShape(d(40f)))", "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(97f))).graphicsLayer { scaleX = 1.04f; scaleY = 1.04f }")
 
-        // Add only the matching right-hand control shell. Reuse the exact same
-        // body() painter as the left shell: matching radius, gradient, bevel and
-        // low-cost shadow. sx/sy/u keep the frame correct in both landscape directions.
-        val rightControlFrameCall =
-            "            body(Offset(1196f * sx, 24f * sy), androidx.compose.ui.geometry.Size(614f * sx, 785f * sy), bodyRadius)"
-        if (!source.contains(rightControlFrameCall)) {
-            val leftControlFrameCall = "            body(bodyRect, bodySize, bodyRadius)"
-            check(source.contains(leftControlFrameCall)) {
-                "Chrome() left camera-body draw call missing; cannot add the matching right control frame safely."
-            }
-            source = source.replace(
-                leftControlFrameCall,
-                leftControlFrameCall + "\n" +
-                    "            // Right control shell: x=1196..1810, y=24..809.\n" +
-                    rightControlFrameCall
-            )
-        }
-        check(source.contains(rightControlFrameCall)) {
-            "The right-side control frame was not generated in Chrome()."
+        // 5.3.0 draws the right chassis in the same cached Chrome background Canvas
+        // as the left body, at the "đường kẻ + chân trang" anchor below. Do not
+        // require a separate body(bodyRect...) composable call in this generated UI.
+        check(source.contains("        // đường kẻ + chân trang")) {
+            "Chrome() background Canvas anchor missing; cannot add the right control frame safely."
         }
         source = source.replace("(112f + state.afX * 913f)", "(129f + state.afX * 900f)")
         source = source.replace("(48f + state.afY * 682f)", "(60f + state.afY * 680f)")

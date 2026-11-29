@@ -24,6 +24,18 @@ internal object CameraSoundEngine {
     private const val MAX_ACTIVE_TRACKS = 6
     private val lock = Any()
     private val activeTracks = ArrayDeque<AudioTrack>()
+    // One reusable static AudioTrack for shutter bursts; initialized only on the first
+    // computational capture, then restarted from frame 0 for subsequent frames.
+    private var burstTrack: AudioTrack? = null
+    private val burstSamples: ShortArray by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        pcm(
+            durationMs = 34,
+            baseFrequency = 2_350.0,
+            overtone = 3_550.0,
+            attackMs = 1,
+            releaseMs = 10
+        )
+    }
     private var masterVolume = 0.85f
 
     enum class Sound { UI_CLICK, CONFIRM }
@@ -132,31 +144,50 @@ internal object CameraSoundEngine {
     }
 
     /**
-     * Short, pre-synthesized click used for each frame of a fast computational burst.
-     * It avoids repeatedly constructing MediaPlayers inside the acquisition loop.
+     * Reuses one static PCM track for every frame in a computational burst.
+     * AudioTrack construction and PCM synthesis happen once; normal 8 FPS shots
+     * simply rewind and replay the already initialized buffer.
      */
     fun playBurstShutter(context: Context) {
         val prefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
         configure(context, prefs.getInt("sound_master_volume", 85))
         if (!prefs.getBoolean("shutter_sound_enabled", true) || !allowed(context)) return
-        runCatching {
-            val track = createTrack(
-                context,
-                pcm(
-                    durationMs = 34,
-                    baseFrequency = 2_350.0,
-                    overtone = 3_550.0,
-                    attackMs = 1,
-                    releaseMs = 10
-                )
-            )
-            registerTrack(track)
-            track.play()
-        }.onFailure { Log.w(TAG, "Could not play rapid burst shutter", it) }
+
+        synchronized(lock) {
+            val track = burstTrack ?: runCatching {
+                createTrack(context, burstSamples).also { burstTrack = it }
+            }.onFailure {
+                Log.w(TAG, "Could not initialize reusable burst shutter track", it)
+            }.getOrNull() ?: return
+
+            if (track.state != AudioTrack.STATE_INITIALIZED || track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                return
+            }
+            val restarted = runCatching {
+                track.setVolume(systemScaledVolume(context))
+                track.setPlaybackHeadPosition(0)
+                track.play()
+                true
+            }.onFailure {
+                Log.w(TAG, "Could not restart reusable burst shutter track", it)
+            }.getOrDefault(false)
+            if (!restarted) {
+                runCatching { track.stop(); track.release() }
+                if (burstTrack === track) burstTrack = null
+            }
+        }
     }
 
     fun stopAll() {
-        val tracks = synchronized(lock) { activeTracks.toList().also { activeTracks.clear() } }
+        val (tracks, shutterTrack) = synchronized(lock) {
+            activeTracks.toList().also { activeTracks.clear() } to burstTrack.also { burstTrack = null }
+        }
         tracks.forEach { track -> runCatching { track.stop(); track.release() } }
+        shutterTrack?.let { track ->
+            runCatching {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop()
+                track.release()
+            }
+        }
     }
 }

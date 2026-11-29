@@ -54,6 +54,9 @@ jobs:
       - name: Kiểm tra điểm ghi JPEG cuối
         run: |
           python3 .github/scripts/check-jpeg-writes.py
+      - name: Verify licensed encrypted camera-look LUT pack
+        run: |
+          python3 .github/scripts/check-camera-look-lut-pack.py
 
       - name: Build Debug APK
         working-directory: CamUI-src

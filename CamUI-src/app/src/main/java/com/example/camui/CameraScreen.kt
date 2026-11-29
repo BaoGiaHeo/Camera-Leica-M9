@@ -1469,6 +1469,7 @@ fun CameraScreen(
             cameraXReleased = true
             delay(350L)
 
+            deepBurstEngine.updateExposureMetadata(deepBurstIso.get(), deepBurstExposureNs.get())
             val plan = withContext(Dispatchers.IO) {
                 deepBurstEngine.planBurst(
                     cameraId = cameraId,
@@ -1502,9 +1503,11 @@ fun CameraScreen(
             check(openResult.first) { openResult.second }
 
             val capturePair = withContext(Dispatchers.IO) {
+                val requestedFps = requestedFrames * 1_000f / requestedWindowMs.coerceAtLeast(100L)
                 deepBurstEngine.captureAndMergeBurst(
                     targetFrames = requestedFrames,
-                    timeoutMs = (requestedWindowMs + 5_000L).coerceAtLeast(6_000L)
+                    timeoutMs = (requestedWindowMs + 5_000L).coerceAtLeast(6_000L),
+                    preferredFps = minOf(plan.sensorMaxYuvFps, requestedFps).coerceAtLeast(1f)
                 )
             }
             val mergedBitmap = capturePair.first ?: error("Camera2 YUV burst produced no merged bitmap")

@@ -888,6 +888,11 @@ class UltraFastBurstEngine(private val context: Context) {
     @Volatile
     private var lastKnownExposureNs: Long = 10_000_000L
 
+    fun updateExposureMetadata(iso: Int, exposureNs: Long) {
+        if (iso > 0) lastKnownIso = iso
+        if (exposureNs > 0L) lastKnownExposureNs = exposureNs
+    }
+
     fun planBurst(
         cameraId: String,
         requestedFrames: Int,
@@ -1091,7 +1096,8 @@ class UltraFastBurstEngine(private val context: Context) {
      */
     fun captureAndMergeBurst(
         targetFrames: Int,
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 10_000L,
+        preferredFps: Float? = null
     ): Pair<Bitmap?, BurstCaptureStats> {
         val device = cameraDevice ?: error("CameraDevice chưa mở")
         val session = captureSession ?: error("CameraCaptureSession chưa sẵn sàng")
@@ -1155,14 +1161,20 @@ class UltraFastBurstEngine(private val context: Context) {
                     val iso = meta?.first ?: lastKnownIso
                     val exp = meta?.second ?: lastKnownExposureNs
                     val frame = CompactYuvFrame.fromImage(img, iso, exp)
-                    synchronized(timestamps) { timestamps.add(frame.timestampNs) }
-                    handedToConsumer = frameQueue.offer(frame)
-                    val got = receivedCount.incrementAndGet()
-                    if (got + failedCount.get() >= targetFrames) {
-                        doneLatch.countDown()
+                    val queued = frameQueue.offer(frame)
+                    if (queued) {
+                        synchronized(timestamps) { timestamps.add(frame.timestampNs) }
+                        handedToConsumer = true
+                        val got = receivedCount.incrementAndGet()
+                        if (got + failedCount.get() >= targetFrames) doneLatch.countDown()
+                    } else {
+                        val failed = failedCount.incrementAndGet()
+                        if (receivedCount.get() + failed >= targetFrames) doneLatch.countDown()
                     }
                 }
             } catch (t: Throwable) {
+                val failed = failedCount.incrementAndGet()
+                if (receivedCount.get() + failed >= targetFrames) doneLatch.countDown()
                 Log.e(TAG, "Lỗi khi đọc khung YUV burst", t)
             } finally {
                 img.close()
@@ -1184,7 +1196,32 @@ class UltraFastBurstEngine(private val context: Context) {
                 CameraDevice.TEMPLATE_STILL_CAPTURE
             }
 
-            val bestFps = chooseBestHighFpsRange(currentCharacteristics)
+            val bestFps = chooseBestHighFpsRange(currentCharacteristics, preferredFps)
+            val capabilities = currentCharacteristics
+                ?.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES).orEmpty()
+            val manualSensorAvailable =
+                CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in capabilities
+            val sensorIsoRange = currentCharacteristics
+                ?.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            val sensorExposureRange = currentCharacteristics
+                ?.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val safeIso = sensorIsoRange?.let {
+                lastKnownIso.coerceIn(it.lower, it.upper)
+            } ?: lastKnownIso.coerceIn(50, 12_800)
+            val safeExposureNs = sensorExposureRange?.let {
+                lastKnownExposureNs.coerceIn(it.lower, it.upper)
+            } ?: lastKnownExposureNs.coerceAtLeast(1_000_000L)
+            val desiredFrameDurationNs = preferredFps
+                ?.takeIf { it.isFinite() && it > 0f }
+                ?.let { (1_000_000_000.0 / it.toDouble()).toLong() }
+                ?: safeExposureNs
+            val maxSensorFrameDurationNs = currentCharacteristics
+                ?.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION)
+                ?.takeIf { it > 0L } ?: Long.MAX_VALUE
+            val safeFrameDurationNs = max(
+                safeExposureNs,
+                desiredFrameDurationNs.coerceAtMost(maxSensorFrameDurationNs)
+            )
             val batchSize = min(inFlightLimit / 2, 4).coerceAtLeast(1)
             val deadlineNs = startNs + timeoutMs.coerceAtLeast(500L) * 1_000_000L
             var submitted = 0
@@ -1232,7 +1269,18 @@ class UltraFastBurstEngine(private val context: Context) {
                     val b = device.createCaptureRequest(template).apply {
                         addTarget(reader.surface)
                         set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
-                        set(CaptureRequest.CONTROL_AE_LOCK, true)
+                        if (manualSensorAvailable) {
+                            // Carry forward the last live Camera2 exposure. Frame duration is never
+                            // shorter than the exposure itself, so a slow night exposure is not faked.
+                            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                            set(CaptureRequest.SENSOR_SENSITIVITY, safeIso)
+                            set(CaptureRequest.SENSOR_EXPOSURE_TIME, safeExposureNs)
+                            set(CaptureRequest.SENSOR_FRAME_DURATION, safeFrameDurationNs)
+                        } else {
+                            // Let AE converge where manual sensor requests are unavailable.
+                            set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                            set(CaptureRequest.CONTROL_AE_LOCK, false)
+                        }
                         set(CaptureRequest.CONTROL_AWB_LOCK, true)
                         set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
                         set(CaptureRequest.NOISE_REDUCTION_MODE, CaptureRequest.NOISE_REDUCTION_MODE_FAST)
@@ -1244,7 +1292,7 @@ class UltraFastBurstEngine(private val context: Context) {
                                 CaptureRequest.CONTROL_CAPTURE_INTENT_ZERO_SHUTTER_LAG
                             )
                         }
-                        if (bestFps != null) {
+                        if (!manualSensorAvailable && bestFps != null) {
                             set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, bestFps)
                         }
                     }
@@ -1414,7 +1462,7 @@ class UltraFastBurstEngine(private val context: Context) {
             return bitmap to BurstCaptureStats(
                 capturedCount = framesCopy.size,
                 mergedCount = acc?.mergedFrameCount ?: 0,
-                failedFrameCount = 0,
+                failedFrameCount = (failedCount.get() + (targetFrames - framesCopy.size - failedCount.get()).coerceAtLeast(0)),
                 rejectedGhostPixelsRatio = acc?.ghostRejectionRatio() ?: 0f,
                 captureElapsedMs = captureMs,
                 mergeElapsedMs = mergeMs,
@@ -1440,11 +1488,25 @@ class UltraFastBurstEngine(private val context: Context) {
 
     fun zslBuffer(): ZslYuvRingBuffer = zslBuffer
 
-    private fun chooseBestHighFpsRange(c: CameraCharacteristics?): Range<Int>? {
+    private fun chooseBestHighFpsRange(
+        c: CameraCharacteristics?,
+        preferredFps: Float? = null
+    ): Range<Int>? {
         val ranges = c?.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
             ?.toList().orEmpty()
-        return ranges.maxWithOrNull(
+        if (ranges.isEmpty()) return null
+        val requestedUpper = preferredFps
+            ?.takeIf { it.isFinite() && it > 0f }
+            ?.roundToInt()
+            ?: return ranges.maxWithOrNull(
+                compareBy<Range<Int>> { it.upper }.thenBy { it.lower }
+            )
+        val bounded = ranges.filter { it.upper <= requestedUpper }
+        return bounded.maxWithOrNull(
             compareBy<Range<Int>> { it.upper }.thenBy { it.lower }
+        ) ?: ranges.minWithOrNull(
+            compareBy<Range<Int>> { kotlin.math.abs(it.upper - requestedUpper) }
+                .thenBy { it.upper }
         )
     }
 

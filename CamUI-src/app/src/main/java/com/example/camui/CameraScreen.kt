@@ -1173,13 +1173,7 @@ fun CameraScreen(
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
     var nightShotTonePadVisible by remember { mutableStateOf(false) }
-    var nightShotTonePadPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(nightShotTonePadVisible) {
-        if (!nightShotTonePadVisible) {
-            delay(260L)
-            nightShotTonePadPreviewBitmap = null
-        }
-    }
+    var nightShotTonePadArmed by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
@@ -1796,7 +1790,10 @@ fun CameraScreen(
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
     LaunchedEffect(nightShotMode, mode) {
-        if (nightShotMode != "night" || mode != "Pro") nightShotTonePadVisible = false
+        if (nightShotMode != "night" || mode != "Pro") {
+            nightShotTonePadVisible = false
+            nightShotTonePadArmed = false
+        }
     }
 
     fun restorePersistedEvToCamera(active: Camera) {
@@ -9902,29 +9899,44 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onPinch = { /* Pinch-to-zoom is disabled; use W/T or the zoom bar. */ },
                 onTapFocus = { x, y ->
-                    uiAfX = x.coerceIn(0f, 1f)
-                    uiAfY = y.coerceIn(0f, 1f)
-                    showFocusReticle(uiAfX, uiAfY)
-                    camera?.let { active ->
-                        val px = (previewView.width * x).coerceIn(0f, previewView.width.toFloat())
-                        val py = (previewView.height * y).coerceIn(0f, previewView.height.toFloat())
-                        val point = previewView.meteringPointFactory.createPoint(px, py)
-                        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
-                            .disableAutoCancel().build()
-                        runCatching { active.cameraControl.startFocusAndMetering(action) }
-                        centerAfStatus = 0
+                    if (nightShotMode == "night" && mode == "Pro" && nightShotTonePadArmed) {
+                        // The first preview tap is reserved for opening the Tone Pad; it must
+                        // not also issue an AF request at the same coordinates.
+                        nightShotTonePadArmed = false
+                        nightShotTonePadVisible = true
+                        CrashContextDiagnostics.recordUiEvent("NIGHTSHOT_TONE_PAD_OPEN source=preview_tap")
+                    } else {
+                        uiAfX = x.coerceIn(0f, 1f)
+                        uiAfY = y.coerceIn(0f, 1f)
+                        showFocusReticle(uiAfX, uiAfY)
+                        camera?.let { active ->
+                            val px = (previewView.width * x).coerceIn(0f, previewView.width.toFloat())
+                            val py = (previewView.height * y).coerceIn(0f, previewView.height.toFloat())
+                            val point = previewView.meteringPointFactory.createPoint(px, py)
+                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                                .disableAutoCancel().build()
+                            runCatching { active.cameraControl.startFocusAndMetering(action) }
+                            centerAfStatus = 0
+                        }
                     }
                 },
                 onAlbum = { openLatestPhotoInNativeGallery() },
                 onFilter = {
                     if (nightShotMode == "night" && mode == "Pro") {
-                        if (!nightShotTonePadVisible) {
-                            nightShotTonePadPreviewBitmap = runCatching { previewView.bitmap }
-                                .getOrNull() ?: filterPreviewSourceBitmap ?: fallbackFilterPreviewBitmap
-                        }
+                        // COLOR only arms the interaction. The compact pad appears after
+                        // the user taps the live preview, matching the requested workflow.
                         filterDialogVisible = false
-                        nightShotTonePadVisible = !nightShotTonePadVisible
+                        if (nightShotTonePadArmed || nightShotTonePadVisible) {
+                            nightShotTonePadArmed = false
+                            nightShotTonePadVisible = false
+                        } else {
+                            nightShotTonePadArmed = true
+                            nightShotTonePadVisible = false
+                            localizedToast(context, "Chạm vào preview để mở Tone Pad.", Toast.LENGTH_SHORT).show()
+                            CrashContextDiagnostics.recordUiEvent("NIGHTSHOT_TONE_PAD_ARMED")
+                        }
                     } else {
+                        nightShotTonePadArmed = false
                         nightShotTonePadVisible = false
                         filterDialogVisible = !filterDialogVisible
                     }
@@ -9964,8 +9976,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             )
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
-                previewSource = nightShotTonePadPreviewBitmap ?: filterPreviewSourceBitmap ?: fallbackFilterPreviewBitmap,
                 activeFilter = activeFilter,
+                onDismiss = {
+                    nightShotTonePadVisible = false
+                    nightShotTonePadArmed = false
+                },
                 modifier = Modifier.fillMaxSize().padding(start = 56.dp)
             )
                 AnimatedVisibility(
@@ -11021,8 +11036,8 @@ private fun FilterLookDialog(
 @Composable
 private fun NightShotTonePadReview(
     visible: Boolean,
-    previewSource: Bitmap,
     activeFilter: String,
+    onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -11040,7 +11055,6 @@ private fun NightShotTonePadReview(
     var intensity by remember(settings) {
         mutableFloatStateOf(settings.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f))
     }
-    var previewRevision by remember { mutableIntStateOf(0) }
 
     fun persistTonePoint(next: Offset) {
         val clamped = Offset(next.x.coerceIn(0f, 1f), next.y.coerceIn(0f, 1f))
@@ -11051,7 +11065,6 @@ private fun NightShotTonePadReview(
             .putFloat("film_custom_temperature", toneX)
             .putFloat("film_custom_tone", toneY)
             .apply()
-        previewRevision++
         CrashContextDiagnostics.recordUiEvent(
             "NIGHTSHOT_TONE_PAD x=${"%.2f".format(Locale.US, toneX)} y=${"%.2f".format(Locale.US, toneY)}"
         )
@@ -11060,109 +11073,69 @@ private fun NightShotTonePadReview(
     fun persistIntensity(next: Float) {
         intensity = next.coerceIn(0f, 1f)
         settings.edit().putFloat("film_filter_intensity", intensity).apply()
-        previewRevision++
     }
 
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
-            scaleIn(initialScale = 0.965f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
-        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
-            scaleOut(targetScale = 0.985f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
-        modifier = modifier
-    ) {
-        Box(
-            Modifier.fillMaxSize()
-                .background(Color(0x99030709))
-                .padding(12.dp)
+    BoxWithConstraints(modifier) {
+        AnimatedVisibility(
+            visible = visible,
+            enter = fadeIn(tween(200, easing = FastOutSlowInEasing)) +
+                scaleIn(initialScale = 0.94f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
+            exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
+                scaleOut(targetScale = 0.97f, animationSpec = tween(150, easing = FastOutSlowInEasing)),
+            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 188.dp)
         ) {
-            Row(
-                Modifier.fillMaxSize()
-                    .shadow(22.dp, RoundedCornerShape(22.dp), clip = false)
-                    .clip(RoundedCornerShape(22.dp))
+            Column(
+                Modifier.width(174.dp)
+                    .shadow(18.dp, RoundedCornerShape(15.dp))
+                    .clip(RoundedCornerShape(15.dp))
                     .background(Color(0xF20D1214))
-                    .border(1.5.dp, Color(0xFF68777C), RoundedCornerShape(22.dp))
-                    .padding(10.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    .border(1.dp, Color(0xFF68777C), RoundedCornerShape(15.dp))
+                    .padding(7.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Column(
-                    Modifier.weight(1.12f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                Row(
+                    Modifier.fillMaxWidth().height(23.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().height(30.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "NIGHT SHOT · COLOR REVIEW",
-                            color = Color(0xFFE4ECEE),
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            activeFilter,
-                            color = FujiSkin.orange,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                    }
-                    Box(
-                        Modifier.weight(1f).fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF090D0F))
-                            .border(1.dp, Color(0xFF536167), RoundedCornerShape(14.dp))
-                    ) {
-                        FilterLookPreviewImage(
-                            source = previewSource,
-                            preset = activeFilter,
-                            modifier = Modifier.fillMaxSize(),
-                            maxDimension = 640,
-                            previewRevision = previewRevision
-                        )
-                    }
                     Text(
-                        "Bản xem trước màu · kéo điểm để thay đổi tông ảnh",
-                        color = Color(0xFF9EADB2),
+                        "NIGHT SHOT · COLOR",
+                        color = Color(0xFFE4ECEE),
                         fontSize = 9.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f),
                         maxLines = 1
                     )
-                }
-                Column(
-                    Modifier.weight(0.88f).fillMaxHeight(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
                     Text(
-                        "TONE PAD",
-                        color = Color(0xFFB8E9ED),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        "SÁNG ↕  NHẠT ↔ ĐẬM",
-                        color = Color(0xFF88979C),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    FilmTonePad(
-                        activeFilter = activeFilter,
-                        point = point,
-                        intensity = intensity,
-                        valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f))}",
-                        modifier = Modifier.fillMaxWidth(),
-                        onPointChange = ::persistTonePoint,
-                        onIntensityChange = ::persistIntensity
-                    )
-                    Text(
-                        "Nhấn COLOR lần nữa để đóng",
-                        color = Color(0xFF89999E),
-                        fontSize = 8.sp,
-                        textAlign = TextAlign.Center
+                        "×",
+                        color = Color(0xFFE4ECEE),
+                        fontSize = 18.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.size(24.dp).clickable(onClick = onDismiss)
                     )
                 }
+                Text(
+                    activeFilter,
+                    color = FujiSkin.orange,
+                    fontSize = 8.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                FilmTonePad(
+                    activeFilter = activeFilter,
+                    point = point,
+                    intensity = intensity,
+                    valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f))}",
+                    modifier = Modifier.fillMaxWidth(),
+                    onPointChange = ::persistTonePoint,
+                    onIntensityChange = ::persistIntensity
+                )
+                Text(
+                    "COLOR để đóng",
+                    color = Color(0xFF89999E),
+                    fontSize = 7.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

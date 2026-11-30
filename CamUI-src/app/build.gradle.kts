@@ -1085,8 +1085,9 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         source = source.replace("HudText(s.ss,", "HudText(s.ss.value,")
         source = source.replace("HudText(s.iso,", "HudText(s.iso.value,")
         source = source.replace(
-            """"K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction""",
-            """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction"""
+            """"K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished""",
+            """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished,
+            onAuto = actions.onKelvinAuto"""
         )
         source = source.replace(
             """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * fraction.coerceIn(0f, 1f), cy))""",

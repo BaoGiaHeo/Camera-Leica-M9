@@ -1761,6 +1761,7 @@ fun CameraScreen(
 
     var previewUseCase by remember { mutableStateOf<Preview?>(null) }
     var analysisUseCase by remember { mutableStateOf<ImageAnalysis?>(null) }
+    var analysisFrameAnalyzer by remember { mutableStateOf<ImageAnalysis.Analyzer?>(null)}
     val imageQuality = appPrefs.getString("image_quality", "Best") ?: "Best"
     val rawCaptureMode = when (appPrefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
         "raw_plus", "raw_dream" -> "raw_dream"
@@ -2116,6 +2117,30 @@ fun CameraScreen(
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
+    LaunchedEffect(cameraScreenVisible, previewUseCase, analysisUseCase, analysisFrameAnalyzer, previewView) {
+        val activePreview = previewUseCase
+        if (cameraScreenVisible) {
+            runCatching { activePreview?.setSurfaceProvider(previewView.surfaceProvider) }
+                .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not resume preview surface", it) }
+            val analyzer = analysisFrameAnalyzer
+            if (analyzer != null) {
+                runCatching { analysisUseCase?.setAnalyzer(analysisExecutor, analyzer) }
+                    .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not resume image analysis", it) }
+            }
+        } else {
+            // Camera stays bound for a quick return, but its hidden preview surface and
+            // per-frame analyzer stop consuming camera/GPU/CPU resources while covered.
+            runCatching { activePreview?.setSurfaceProvider(null) }
+                .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause preview surface", it) }
+            runCatching { analysisUseCase?.clearAnalyzer() }
+                .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause image analysis", it) }
+        }
+        CrashContextDiagnostics.recordUiEvent(
+            "CAMERA_VISIBILITY visible=" + cameraScreenVisible +
+                " previewSurface=" + (cameraScreenVisible && activePreview != null) +
+                " analysisAttached=" + (cameraScreenVisible && analysisFrameAnalyzer != null && analysisUseCase != null)
+        )
+    }
     val digitalZoomPreviewEffect = remember(previewView) { DigitalZoomPreviewEffect() }
     DisposableEffect(previewView, digitalZoomPreviewEffect) {
         onDispose {
@@ -2313,6 +2338,7 @@ fun CameraScreen(
         preserveUltraHdrOutput = false
         previewUseCase = null
         analysisUseCase = null
+        analysisFrameAnalyzer = null
         val future = ProcessCameraProvider.getInstance(context)
         future.addListener(providerListener@{
             try {
@@ -3219,7 +3245,7 @@ fun CameraScreen(
                 var lastLensCheckAt = 0L
                 var consecutiveLensWarnings = 0
                 var lastLensWarningAt = 0L
-                analysis.setAnalyzer(analysisExecutor) { image ->
+                val analysisFrameHandler = ImageAnalysis.Analyzer { image ->
                     var imageReleasedByFaceDetector = false
                     try {
                         // Keep PreviewView/session alive under Settings, but suspend costly
@@ -3511,6 +3537,12 @@ fun CameraScreen(
                     } finally {
                         if (!imageReleasedByFaceDetector) image.close()
                     }
+                }
+                analysisFrameAnalyzer = analysisFrameHandler
+                if (cameraScreenVisibleState.value) {
+                    analysis.setAnalyzer(analysisExecutor, analysisFrameHandler)
+                } else {
+                    analysis.clearAnalyzer()
                 }
 
                 // Use the exact ratio used by the Compose preview container. Reading
@@ -8326,7 +8358,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     idleLunaEffect = idleLunaEffect,
                                     progressPercent = processingProgress,
                                     reducedMotion = dispReducedMotion,
-                                    simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false),
+                                    simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false) || performanceModeState.value,
                                     holdSteady = multiFrameHoldActive || nightShotCaptureInProgress,
                                     activationProgress = lunaActivationProgress.asState(),
                                     freezeAlpha = previewFreezeAlpha.asState(),
@@ -9491,28 +9523,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val alpha = (1f - exp(-frameSeconds / 0.035f)).coerceIn(0f, 1f)
                 continuousZoomFilteredLog += (continuousZoomTargetLog - continuousZoomFilteredLog) * alpha
                 val requestedRatio = exp(continuousZoomFilteredLog).coerceIn(minimum, maximum)
-                val plan = resolveZoomExecutionPlan(
-                    requestedZoomRatio = requestedRatio,
-                    minimumCameraRatio = cameraZoomState.minZoomRatio,
-                    cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(
-                        activeCameraDetails, cameraZoomState.maxZoomRatio
-                    ),
-                    assessment = Camera2Info.opticalZoomAssessment(
-                        activeCameraDetails, activePhysicalCameraDetails, camera2Inventory
-                    )
-                )
-                // This is one CameraX request per VSync callback, not the 30 Hz slider queue.
-                runCatching {
-                    activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
-                }.onFailure {
-                    android.util.Log.w(
-                        "FUJI_ZOOM_HOLD",
-                        "Per-frame zoom request failed ratio=" + plan.cameraControlZoomRatio, it
-                    )
-                }
-                digitalZoomCropScale = plan.digitalCropRatio
-                actualZoomRatio = plan.effectiveZoomRatio
-                zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
+                // Pointer motion can arrive at the display refresh rate (60–144Hz).
+                // Coalesce it into the existing Channel.CONFLATED queue; its worker sends
+                // CameraX commands and publishes Compose state at a maximum of 30Hz.
+                zoomBarRequests.trySend(requestedRatio to false)
             }
 
             val uiEvMin = ((evRange?.lower ?: -9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtMost(-1f)
@@ -9717,13 +9731,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onZoomFinished = {
                     zoomSliderCommitJob?.cancel()
                     if (continuousZoomActive) {
-                        val committedRatio = zoomBarDrawRatio.floatValue.coerceIn(uiMinZoom, uiMaxZoom)
+                        val committedRatio = exp(continuousZoomFilteredLog).coerceIn(uiMinZoom, uiMaxZoom)
                         continuousZoomActive = false
                         continuousZoomTargetLog = ln(committedRatio)
                         continuousZoomFilteredLog = ln(committedRatio)
-                        zoomSel = committedRatio
-                        zoomInteractionGeneration++
-                        appPrefs.edit().putFloat("camera_zoom_ratio", committedRatio).apply()
+                        zoomBarRequests.trySend(committedRatio to true)
                     } else {
                         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
                     }

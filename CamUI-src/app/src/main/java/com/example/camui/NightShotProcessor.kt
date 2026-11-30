@@ -677,7 +677,9 @@ object NightShotProcessor {
                 null,
                 null,
                 stackPixelLimit,
-                mutable = isLunaDreamMerge
+                // Night Shot writes the running average back into the base bitmap.
+                // LunaDream's existing mutable decode path remains exactly as before.
+                mutable = isLunaDreamMerge || mode == MergeMode.NIGHT_AVERAGE
             ) ?: error("Could not decode first frame")
             decodeMs += SystemClock.elapsedRealtime() - firstDecodeStartedAt
             checkStageWatchdog()
@@ -764,6 +766,20 @@ object NightShotProcessor {
                             lunaFusionExecutor ?: error("LunaDream fusion workers unavailable")
                         ) { frameProgress ->
                             checkStageWatchdog()
+                            runCatching { onProgress?.invoke(frameProgress) }
+                        }
+                    } else if (mode == MergeMode.NIGHT_AVERAGE && lunaFusionExecutor != null) {
+                        fuseNightAverageFrameParallel(
+                            base = base!!,
+                            current = current,
+                            width = width,
+                            height = height,
+                            shiftX = shiftX,
+                            shiftY = shiftY,
+                            frameIndex = frameIndex,
+                            totalMergedFrames = totalMergedFrames,
+                            workers = lunaFusionExecutor
+                        ) { frameProgress ->
                             runCatching { onProgress?.invoke(frameProgress) }
                         }
                     } else {
@@ -1085,6 +1101,74 @@ object NightShotProcessor {
             alignmentReference?.recycle()
             base?.recycle()
             runCatching { tempOutput.delete() }
+        }
+    }
+
+    /**
+     * Night Shot-only parallel implementation of the existing NIGHT_AVERAGE pixel equation.
+     * Each worker owns a disjoint range of one 64-row stripe. The base image is read once and
+     * written once per stripe, keeping the original frame order and per-pixel blend unchanged.
+     */
+    private fun fuseNightAverageFrameParallel(
+        base: Bitmap,
+        current: Bitmap,
+        width: Int,
+        height: Int,
+        shiftX: Int,
+        shiftY: Int,
+        frameIndex: Int,
+        totalMergedFrames: Int,
+        workers: ExecutorService,
+        onProgress: ((Int) -> Unit)? = null
+    ) {
+        check(!base.isRecycled && base.isMutable) {
+            "Night Shot running-average base bitmap must be mutable"
+        }
+        check(!current.isRecycled && current.width == width && current.height == height) {
+            "Night Shot source frame dimensions do not match the reference"
+        }
+        val workerCount = activeWorkerCount(workers)
+        val rowsPerStripe = 64
+        for (top in 0 until height step rowsPerStripe) {
+            val rowCount = min(rowsPerStripe, height - top)
+            val pixelCount = rowCount * width
+            val oldPixels = IntArray(pixelCount)
+            base.getPixels(oldPixels, 0, width, 0, top, width, rowCount)
+
+            val mappedTop = (top + shiftY).coerceIn(0, height - 1)
+            val mappedBottom = (top + rowCount - 1 + shiftY).coerceIn(0, height - 1)
+            val sourceTop = min(mappedTop, mappedBottom)
+            val sourceBottom = max(mappedTop, mappedBottom)
+            val sourceRows = sourceBottom - sourceTop + 1
+            val sourcePixels = IntArray(sourceRows * width)
+            for (row in 0 until sourceRows) {
+                current.getPixels(sourcePixels, row * width, width, 0, sourceTop + row, width, 1)
+            }
+
+            val jobs = (0 until workerCount).map { worker ->
+                Callable {
+                    val from = pixelCount * worker / workerCount
+                    val until = pixelCount * (worker + 1) / workerCount
+                    for (index in from until until) {
+                        val localY = index / width
+                        val x = index % width
+                        val y = top + localY
+                        val sourceX = (x + shiftX).coerceIn(0, width - 1)
+                        val sourceY = (y + shiftY).coerceIn(sourceTop, sourceBottom)
+                        val next = sourcePixels[(sourceY - sourceTop) * width + sourceX]
+                        oldPixels[index] = NightShotFusion.blendPixel(
+                            referenceColor = oldPixels[index],
+                            nextColor = next,
+                            frameIndex = frameIndex
+                        )
+                    }
+                }
+            }
+            workers.invokeAll(jobs).forEach { it.get() }
+            base.setPixels(oldPixels, 0, width, 0, top, width, rowCount)
+            val frameFraction = (frameIndex - 1 + (top + rowCount).toFloat() / height) /
+                totalMergedFrames.toFloat()
+            runCatching { onProgress?.invoke((5 + frameFraction * 90f).toInt()) }
         }
     }
 

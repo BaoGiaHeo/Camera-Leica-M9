@@ -419,10 +419,10 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
 private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(7.dp))
-            .background(ComposeColor(0xFF11191D))
-            .border(1.dp, ComposeColor(0xFF2E3C42), RoundedCornerShape(7.dp))
-            .padding(start = 10.dp, top = 1.dp, end = 5.dp, bottom = 1.dp),
+            .clip(RoundedCornerShape(8.dp))
+            .background(FujiDepthTokens.inset)
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+            .padding(start = 10.dp, top = 2.dp, end = 5.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(label, color = ComposeColor(0xFFE1E7E5), fontSize = 9.sp, modifier = Modifier.weight(1f))
@@ -432,17 +432,17 @@ private fun WatermarkFieldRow(label: String, checked: Boolean, onChange: (Boolea
 
 @Composable
 private fun WatermarkChoice(selected: Boolean, label: String, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(7.dp)
+    val shape = RoundedCornerShape(8.dp)
     Box(
         Modifier.shadow(if (selected) 5.dp else 1.dp, shape)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    if (selected) listOf(ComposeColor(0xFF76502B), ComposeColor(0xFF3E2B1B))
-                    else listOf(ComposeColor(0xFF293237), ComposeColor(0xFF151D21))
+                    if (selected) listOf(ComposeColor(0xFF69431F), ComposeColor(0xFF241A10))
+                    else listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)
                 )
             )
-            .border(1.dp, if (selected) ComposeColor(0xFFFFB24A) else ComposeColor(0xFF465159), shape)
+            .border(1.dp, if (selected) FujiSkin.orange else FujiDepthTokens.highlight, shape)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
@@ -450,9 +450,10 @@ private fun WatermarkChoice(selected: Boolean, label: String, onClick: () -> Uni
         Text(
             label,
             color = if (selected) ComposeColor(0xFFFFE0B4) else ComposeColor(0xFFD0D8D8),
-            fontSize = 8.sp,
+            fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
-            maxLines = 1
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
         )
     }
 }

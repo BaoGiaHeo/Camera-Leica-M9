@@ -35,6 +35,36 @@ internal object CameraPreviewProcessingEffect {
     private val screenXfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
     private val lastSlowFrameLogAtMs = java.util.concurrent.atomic.AtomicLong(0L)
     private val auroraShaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val simpleIdleBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = 0x995DE6D9.toInt()
+    }
+    private val prismPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+        xfermode = screenXfermode
+    }
+    private val meteorTrailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val meteorHeadPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = 0xFFFFFFFF.toInt()
+    }
+    private val RAINBOW_BORDER_COLORS = intArrayOf(
+        0xFFFF6F91.toInt(), 0xFFFFC16F.toInt(), 0xFFD9E66F.toInt(),
+        0xFF65DDB1.toInt(), 0xFF64C8FF.toInt(), 0xFF9C91FF.toInt(),
+        0xFFE18BFA.toInt(), 0xFFFF6F91.toInt()
+    )
+    private val PRISM_COLORS = intArrayOf(
+        0x00FFFFFF, 0x1CFF9FC4, 0x1C9FEAFF, 0x1CFFFFFF, 0x00FFFFFF
+    )
+    private val NIGHT_VIGNETTE_COLORS = intArrayOf(0x00000000, 0x1700010A, 0x2D00010A)
+    private val NIGHT_VIGNETTE_STOPS = floatArrayOf(0.45f, 0.78f, 1f)
+    private val MILKY_WAY_COLORS = intArrayOf(0x000C1E4A, 0x16172F6B, 0x194D3578, 0x001A2B66)
+    private val MILKY_WAY_STOPS = floatArrayOf(0f, 0.35f, 0.68f, 1f)
+    private val BLOOM_COLORS = intArrayOf(0x35FFFFFF, 0x0AFFFFFF, 0x00FFFFFF)
+    private val BLOOM_STOPS = floatArrayOf(0f, 0.56f, 1f)
+    private val METEOR_COLORS = intArrayOf(0x00FFFFFF, 0x66BFD6FF, 0xF2FFFFFF.toInt())
+    private val METEOR_STOPS = floatArrayOf(0f, 0.68f, 1f)
     private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val prismShiftColors = intArrayOf(0x18FF667E, 0x184BDAFF, 0x18A2FFB9)
     private val prismShiftOffsets = floatArrayOf(-1f, 0f, 1f)
@@ -186,9 +216,17 @@ internal object CameraPreviewProcessingEffect {
         when (mode) {
             "luna" -> {
                 if (idleLunaBorder && progressPercent <= 0) {
-                    val borderTime = if (activationProgress < 1f) activationProgress * 6.6667f else time
-                    drawIdleBorder(canvas, width, height, borderTime, activationProgress, density)
-                } else if (Build.VERSION.SDK_INT >= 33 && !simpleMode) {
+                    if (simpleMode) {
+                        drawSimpleIdleBorder(canvas, width, height, density, activationProgress)
+                    } else {
+                        val borderTime = if (activationProgress < 1f) activationProgress * 6.6667f else time
+                        drawIdleBorder(canvas, width, height, borderTime, activationProgress, density)
+                    }
+                } else if (simpleMode) {
+                    // Thermal/performance mode keeps progress/status visible but skips
+                    // the full-screen aurora animation; captured pixels are unaffected.
+                    drawSimpleIdleBorder(canvas, width, height, density, progressPercent / 100f)
+                } else if (Build.VERSION.SDK_INT >= 33) {
                     drawAuroraShader(canvas, width, height, time, holdSteady, completionBloom, density)
                 } else {
                     drawAuroraFallback(canvas, width, height, time, holdSteady, simpleMode, completionBloom, density)
@@ -291,6 +329,19 @@ internal object CameraPreviewProcessingEffect {
     ) {
         val alpha = if (activation < 1f) activation.coerceIn(0f, 1f) else 0.35f
         drawRainbowBorder(canvas, width, height, time, alpha * (0.9f + 0.1f * sin(time * 3.77f)), density)
+    }
+
+    private fun drawSimpleIdleBorder(
+        canvas: Canvas, width: Float, height: Float, density: Float, progress: Float
+    ) {
+        val inset = 12f * density.coerceAtLeast(0.5f)
+        if (width <= inset * 2f || height <= inset * 2f) return
+        simpleIdleBorderPaint.strokeWidth = 1.6f * density
+        simpleIdleBorderPaint.alpha = (80f + progress.coerceIn(0f, 1f) * 70f).toInt()
+        canvas.drawRoundRect(
+            inset, inset, width - inset, height - inset,
+            10f * density, 10f * density, simpleIdleBorderPaint
+        )
     }
 
     private fun drawRainbowBorder(
@@ -414,14 +465,16 @@ internal object CameraPreviewProcessingEffect {
         progress: Int, reducedMotion: Boolean, simple: Boolean, bloom: Boolean,
         density: Float
     ) {
-        val maxStars = if (simple) 60 else 140
+        val maxStars = if (simple) 32 else 140
         val visibleCount = ceil(maxStars * progress.coerceIn(0, 100) / 100f).toInt()
         val paints = nightSkyPaints(width, height)
         canvas.drawRect(0f, 0f, width, height, paints.vignette)
-        canvas.save()
-        canvas.rotate(-20f, width * 0.5f, height * 0.5f)
-        canvas.drawRect(-width * 0.25f, height * 0.30f, width * 1.25f, height * 0.58f, paints.milkyWay)
-        canvas.restore()
+        if (!simple) {
+            canvas.save()
+            canvas.rotate(-20f, width * 0.5f, height * 0.5f)
+            canvas.drawRect(-width * 0.25f, height * 0.30f, width * 1.25f, height * 0.58f, paints.milkyWay)
+            canvas.restore()
+        }
         val glowPaint = paints.glow
         val corePaint = paints.core
         val flarePaint = paints.flare
@@ -460,7 +513,7 @@ internal object CameraPreviewProcessingEffect {
             }
         }
         if (!reducedMotion && !simple) drawMeteor(canvas, width, height, time, progress, density)
-        if (bloom) {
+        if (bloom && !simple) {
             canvas.drawRect(0f, 0f, width, height, paints.bloom)
         }
     }

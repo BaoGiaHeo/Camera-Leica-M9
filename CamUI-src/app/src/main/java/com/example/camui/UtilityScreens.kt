@@ -3478,9 +3478,9 @@ fun applyCameraWatermark(
         lunaDreamMode = preferences.getString("lunadream_mode", "off")
     )
     val toneOnlyRequested = nightShotTonePadActive && run {
-        val recipeIntensity = preferences.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
-        val toneX = preferences.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) * recipeIntensity
-        val toneY = preferences.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) * recipeIntensity
+        val padIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
+        val toneX = preferences.getFloat("nightshot_tone_pad_x", 0f).coerceIn(-1f, 1f) * padIntensity
+        val toneY = preferences.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) * padIntensity
         kotlin.math.abs(toneX) > 0.001f || kotlin.math.abs(toneY) > 0.001f
     }
     val filterRequested = applyFilter &&

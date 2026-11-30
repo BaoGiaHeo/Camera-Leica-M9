@@ -465,13 +465,14 @@ private fun HudText(
         offset = Offset(0f, with(density) { 1.5.dp.toPx() }),
         blurRadius = with(density) { 4.dp.toPx() }
     )
+    val numericReadout = text.any { it.isDigit() }
     val fillStyle = TextStyle(
         color = color,
         fontSize = size,
         fontWeight = FontWeight.Bold,
         fontFamily = family,
         textAlign = align,
-        shadow = textShadow
+        shadow = textShadow.takeIf { numericReadout }
     )
     val outlineStyle = fillStyle.copy(
         color = Color.Black.copy(alpha = 0.5f),
@@ -479,7 +480,9 @@ private fun HudText(
         drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = outlineWidth)
     )
     Box(modifier) {
-        BasicText(text, Modifier.matchParentSize(), style = outlineStyle)
+        if (numericReadout) {
+            BasicText(text, Modifier.matchParentSize(), style = outlineStyle)
+        }
         BasicText(text, style = fillStyle)
     }
 }

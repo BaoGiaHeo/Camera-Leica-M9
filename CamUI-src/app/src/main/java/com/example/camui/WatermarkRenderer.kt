@@ -180,7 +180,7 @@ internal object WatermarkRenderer {
             settings.layout == WatermarkLayoutType.DOT_DARK
         val primary = if (isDark) WHITE else BLACK
         val secondary = if (isDark) 0xFF9A9A9A.toInt() else GREY
-        canvas.drawColor(if (isDark) 0xFF0F0F12.toInt() else Color.WHITE)
+        canvas.drawColor(watermarkVerificationBackgroundColor(settings.layout, settings.invert))
 
         drawSourceAtNativeSize(canvas, source, geometry.photoRect)
         when (geometry.layout) {
@@ -309,7 +309,9 @@ internal object WatermarkRenderer {
         val footer = geometry.footerRect ?: return
         canvas.drawRect(
             RectF(footer.left, footer.top, footer.right, footer.bottom),
-            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (settings.invert) Color.BLACK else Color.WHITE }
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = watermarkVerificationBackgroundColor(WatermarkLayoutType.BAR, settings.invert)
+            }
         )
         drawLogo(context, canvas, geometry.logoRect ?: return, settings.invert)
         val s = geometry.shortSide

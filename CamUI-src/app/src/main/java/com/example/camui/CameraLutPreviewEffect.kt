@@ -64,34 +64,47 @@ internal object CameraLutPreviewEffect {
             float g1 = min(g0 + 1.0, uLutSize - 1.0);
             float b1 = min(b0 + 1.0, uLutSize - 1.0);
             float3 c000 = lutAt(r0, g0, b0);
-            float3 c100 = lutAt(r1, g0, b0);
-            float3 c010 = lutAt(r0, g1, b0);
-            float3 c001 = lutAt(r0, g0, b1);
-            float3 c110 = lutAt(r1, g1, b0);
-            float3 c101 = lutAt(r1, g0, b1);
-            float3 c011 = lutAt(r0, g1, b1);
-            float3 c111 = lutAt(r1, g1, b1);
-
+            // Tetrahedral interpolation needs only four atlas samples per pixel.
+            // Fetch the three vertices used by the active tetrahedron lazily instead
+            // of evaluating all eight cube corners for every preview pixel.
             if (f.r >= f.g && f.g >= f.b) {
+                float3 c100 = lutAt(r1, g0, b0);
+                float3 c110 = lutAt(r1, g1, b0);
+                float3 c111 = lutAt(r1, g1, b1);
                 return c000 + f.r * (c100 - c000) +
                     f.g * (c110 - c100) + f.b * (c111 - c110);
             }
             if (f.r >= f.b && f.b > f.g) {
+                float3 c100 = lutAt(r1, g0, b0);
+                float3 c101 = lutAt(r1, g0, b1);
+                float3 c111 = lutAt(r1, g1, b1);
                 return c000 + f.r * (c100 - c000) +
                     f.b * (c101 - c100) + f.g * (c111 - c101);
             }
             if (f.b > f.r && f.r >= f.g) {
+                float3 c001 = lutAt(r0, g0, b1);
+                float3 c101 = lutAt(r1, g0, b1);
+                float3 c111 = lutAt(r1, g1, b1);
                 return c000 + f.b * (c001 - c000) +
                     f.r * (c101 - c001) + f.g * (c111 - c101);
             }
             if (f.g > f.r && f.r >= f.b) {
+                float3 c010 = lutAt(r0, g1, b0);
+                float3 c110 = lutAt(r1, g1, b0);
+                float3 c111 = lutAt(r1, g1, b1);
                 return c000 + f.g * (c010 - c000) +
                     f.r * (c110 - c010) + f.b * (c111 - c110);
             }
             if (f.g >= f.b && f.b > f.r) {
+                float3 c010 = lutAt(r0, g1, b0);
+                float3 c011 = lutAt(r0, g1, b1);
+                float3 c111 = lutAt(r1, g1, b1);
                 return c000 + f.g * (c010 - c000) +
                     f.b * (c011 - c010) + f.r * (c111 - c011);
             }
+            float3 c001 = lutAt(r0, g0, b1);
+            float3 c011 = lutAt(r0, g1, b1);
+            float3 c111 = lutAt(r1, g1, b1);
             return c000 + f.b * (c001 - c000) +
                 f.g * (c011 - c001) + f.r * (c111 - c011);
         }
@@ -166,6 +179,12 @@ internal object CameraLutPreviewEffect {
         half4 main(float2 fragCoord) {
             float radius = max(uSpatialRadius, 1.0);
             float3 center = applyColorPipeline(float3(source.eval(fragCoord).rgb));
+            // Opening or switching a film look normally needs only one LUT sample path.
+            // Skip the four-neighbour pass entirely when sharpening and NR are disabled.
+            if (uNoiseReduction <= 0.0001 && uSharpness <= 0.0001) {
+                float3 outputRgb = mix(center, float3(1.0, 0.0, 0.0), uTestRed);
+                return half4(half3(clamp(outputRgb, 0.0, 1.0)), half(1.0));
+            }
             float3 north = applyColorPipeline(float3(source.eval(fragCoord + float2(0.0, -radius)).rgb));
             float3 south = applyColorPipeline(float3(source.eval(fragCoord + float2(0.0, radius)).rgb));
             float3 west = applyColorPipeline(float3(source.eval(fragCoord + float2(-radius, 0.0)).rgb));

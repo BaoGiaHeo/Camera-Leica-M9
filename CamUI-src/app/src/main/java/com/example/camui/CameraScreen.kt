@@ -7235,15 +7235,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         ?: activePhysicalCameraDetails.mapNotNull { it.eq35Mm }.filter { it.isFinite() && it > 0f }.minOrNull()
     val focalLengthText = mainEquivalentFocal?.let { "${(it * zoomSel).roundToInt()}mm" } ?: "--mm"
     val toneText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO"
-    var cameraHudClock by remember {
-        mutableStateOf(SimpleDateFormat("dd/MM/yyyy | HH:mm:ss", Locale.US).format(Date()))
-    }
-    LaunchedEffect(Unit) {
-        while (true) {
-            cameraHudClock = SimpleDateFormat("dd/MM/yyyy | HH:mm:ss", Locale.US).format(Date())
-            delay(1_000L)
-        }
-    }
+    // Removed an unused 1Hz clock state; it triggered a full CameraScreen recomposition
+    // every second but was not consumed by the generated camera HUD.
 
     // Milky Way setup advice is derived from the active camera's public Camera2 metadata
     // and the live preview's measured luminance. It is advisory; it cannot detect clouds,

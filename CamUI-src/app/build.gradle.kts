@@ -186,41 +186,6 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         GZIPInputStream(ByteArrayInputStream(packed)).use { it.copyTo(output) }
         var source = output.toString(Charsets.UTF_8.name())
 
-        // Work line-by-line so harmless spacing/line-wrap changes in the compressed source
-        // cannot break generation. The active UI contains one state property and one Canvas.
-        val horizonLines = source.lines().toMutableList()
-        val horizonPropertyIndex = horizonLines.indexOfFirst { it.contains("val horizonRollDegrees") }
-        check(horizonPropertyIndex >= 0) { "Horizon State property anchor missing." }
-        val propertyIndent = horizonLines[horizonPropertyIndex].takeWhile { it.isWhitespace() }
-        horizonLines[horizonPropertyIndex] =
-            propertyIndent + "val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"
-
-        val horizonRotateIndex = horizonLines.indexOfFirst {
-            it.contains("rotate(state.horizonRollDegrees")
-        }
-        check(horizonRotateIndex >= 0) { "Horizon Canvas rotate anchor missing." }
-        val rotateIndent = horizonLines[horizonRotateIndex].takeWhile { it.isWhitespace() }
-        horizonLines[horizonRotateIndex] =
-            rotateIndent + "val horizonRoll = state.horizonRollDegrees.value"
-        horizonLines.add(
-            horizonRotateIndex + 1,
-            rotateIndent + "rotate(horizonRoll, Offset(centerX, centerY)) {"
-        )
-        val horizonColorIndex = horizonLines.indexOfFirst {
-            it.contains("val levelColor = if") && it.contains("state.horizonRollDegrees")
-        }
-        check(horizonColorIndex >= 0) { "Horizon Canvas color anchor missing." }
-        val colorIndent = horizonLines[horizonColorIndex].takeWhile { it.isWhitespace() }
-        horizonLines[horizonColorIndex] =
-            colorIndent + "val levelColor = if (kotlin.math.abs(horizonRoll) <= 0.5f) C.Green else C.Yellow"
-        source = horizonLines.joinToString("\n")
-
-        check(source.contains("val horizonRollDegrees: androidx.compose.runtime.State<Float>")) {
-            "Horizon state was not isolated from CameraScreen composition."
-        }
-        check(source.contains("val horizonRoll = state.horizonRollDegrees.value")) {
-            "Horizon value is not read inside the Canvas draw phase."
-        }
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(
                 "package com.example.camui",
@@ -955,6 +920,41 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val nightShotDurationSeconds: Int = 5,
 )"""
         )
+        // Work line-by-line so harmless spacing/line-wrap changes in the compressed source
+        // cannot break generation. The active UI contains one state property and one Canvas.
+        val horizonLines = source.lines().toMutableList()
+        val horizonPropertyIndex = horizonLines.indexOfFirst { it.contains("val horizonRollDegrees") }
+        check(horizonPropertyIndex >= 0) { "Horizon State property anchor missing." }
+        val propertyIndent = horizonLines[horizonPropertyIndex].takeWhile { it.isWhitespace() }
+        horizonLines[horizonPropertyIndex] =
+            propertyIndent + "val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"
+
+        val horizonRotateIndex = horizonLines.indexOfFirst {
+            it.contains("rotate(state.horizonRollDegrees")
+        }
+        check(horizonRotateIndex >= 0) { "Horizon Canvas rotate anchor missing." }
+        val rotateIndent = horizonLines[horizonRotateIndex].takeWhile { it.isWhitespace() }
+        horizonLines[horizonRotateIndex] =
+            rotateIndent + "val horizonRoll = state.horizonRollDegrees.value"
+        horizonLines.add(
+            horizonRotateIndex + 1,
+            rotateIndent + "rotate(horizonRoll, Offset(centerX, centerY)) {"
+        )
+        val horizonColorIndex = horizonLines.indexOfFirst {
+            it.contains("val levelColor = if") && it.contains("state.horizonRollDegrees")
+        }
+        check(horizonColorIndex >= 0) { "Horizon Canvas color anchor missing." }
+        val colorIndent = horizonLines[horizonColorIndex].takeWhile { it.isWhitespace() }
+        horizonLines[horizonColorIndex] =
+            colorIndent + "val levelColor = if (kotlin.math.abs(horizonRoll) <= 0.5f) C.Green else C.Yellow"
+        source = horizonLines.joinToString("\n")
+
+        check(source.contains("val horizonRollDegrees: androidx.compose.runtime.State<Float>")) {
+            "Horizon state was not isolated from CameraScreen composition."
+        }
+        check(source.contains("val horizonRoll = state.horizonRollDegrees.value")) {
+            "Horizon value is not read inside the Canvas draw phase."
+        }
         check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
             "4.1 recent-photo thumbnail state was not added to camera UI state."
         }

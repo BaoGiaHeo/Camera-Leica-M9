@@ -752,8 +752,8 @@ fun CameraScreen(
     }
     val horizonRollDegreesState = remember { mutableFloatStateOf(0f) }
     val levelFilter = remember(levelSensor) { OneEuroFilter() }
-    DisposableEffect(sensorManager, levelSensor, levelEnabled) {
-        if (sensorManager == null || levelSensor == null || !levelEnabled) {
+    DisposableEffect(sensorManager, levelSensor, levelEnabled, cameraScreenVisible, performanceModeState.value) {
+        if (sensorManager == null || levelSensor == null || !levelEnabled || !cameraScreenVisible) {
             if (kotlin.math.abs(horizonRollDegreesState.floatValue) >= 0.02f) horizonRollDegreesState.floatValue = 0f
             onDispose { }
         } else {
@@ -818,7 +818,12 @@ fun CameraScreen(
                     }
                 }
             }
-            sensorManager.registerListener(listener, levelSensor, SensorManager.SENSOR_DELAY_GAME)
+            val sensorDelay = if (performanceModeState.value) {
+                SensorManager.SENSOR_DELAY_UI
+            } else {
+                SensorManager.SENSOR_DELAY_GAME
+            }
+            sensorManager.registerListener(listener, levelSensor, sensorDelay)
             onDispose { sensorManager.unregisterListener(listener) }
         }
     }
@@ -8350,8 +8355,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         .animaTClickable { permissionLauncher.launch(Manifest.permission.CAMERA) }
                                 )
                             }
-                            val idleLunaEffect = lunaDreamMode != "off" && !isProcessing
-                            if ((previewFreezeVisible && previewFreezeEffect != "off") || idleLunaEffect) {
+                            val idleLunaEffect = cameraScreenVisible && lunaDreamMode != "off" && !isProcessing
+                            if (cameraScreenVisible &&
+                                ((previewFreezeVisible && previewFreezeEffect != "off") || idleLunaEffect)
+                            ) {
                                 CameraPreviewProcessingOverlay(
                                     modifier = Modifier.fillMaxSize(),
                                     mode = if (previewFreezeVisible) previewFreezeEffect else "luna",
@@ -8369,7 +8376,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     interactionSource = previewFreezeBlockInteraction
                                 )
                             }
-                            if (isProcessing && previewFreezeEffect != "off") {
+                            if (cameraScreenVisible && isProcessing && previewFreezeEffect != "off") {
                                 val nightMode = previewFreezeEffect == "night"
                                 val modeLabel = when {
                                     nightMode -> stringResource(R.string.mf_mode_night)

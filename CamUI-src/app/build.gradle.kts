@@ -1305,9 +1305,9 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(!source.contains("HudText(\"AF-L\"") && !source.contains("1080P/30FPS")) {
             "Removed AF-L / 1080P/30FPS labels remain in the generated HUD."
         }
-        check(source.contains("shadowElevation = 6.dp.toPx()") &&
-            source.contains("spotShadowColor = Color.Black.copy(alpha = 0.95f)")) {
-            "Battery icon shadow was not generated."
+        check(source.contains("shadowElevation = 8.dp.toPx()") &&
+            source.contains("spotShadowColor = Color(0xFFD9E8ED).copy(alpha = 0.52f)")) {
+            "Battery icon contrast shadow was not generated."
         }
 
         // Remove the three obsolete white L-shaped preview corner guides.

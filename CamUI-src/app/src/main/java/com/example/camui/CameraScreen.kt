@@ -7269,10 +7269,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         }
     }
     val previewContent: @Composable (Modifier) -> Unit = { previewModifier ->
-                    Box(
+                    BoxWithConstraints(
                         previewModifier.background(Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
+                        // The outer slot is already ratio-fitted by lcdPreviewLayer.
+                        // Retain the actual measured dimensions for diagnostics/progress overlays.
+                        val frameWidth = maxWidth
+                        val frameHeight = maxHeight
                         Box(
                             Modifier
                                 .fillMaxSize()

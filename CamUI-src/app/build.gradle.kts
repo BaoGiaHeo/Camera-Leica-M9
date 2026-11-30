@@ -823,6 +823,35 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
                 else -> ""
             }, fs(21f), C.White, align = TextAlign.Start, family = FontFamily.SansSerif)"""
         )
+        // Avoid two permanent animation clocks in the idle camera preview. The shutter
+        // spinner is only needed while a capture is processing; the battery pulse is only
+        // needed for critical/empty battery states.
+        val alwaysRunningBatteryBlink = """    val blink by rememberInfiniteTransition(label = "bat").animateFloat(
+        1f, 0.15f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "batA",
+    )"""
+        val conditionalBatteryBlink = """    val blink = if (look == BatteryLook.CRITICAL || look == BatteryLook.EMPTY) {
+        rememberInfiniteTransition(label = "bat").animateFloat(
+            1f, 0.15f, infiniteRepeatable(tween(500), RepeatMode.Reverse), label = "batA",
+        ).value
+    } else 1f"""
+        check(source.contains(alwaysRunningBatteryBlink)) {
+            "Battery blink animation source anchor missing."
+        }
+        source = source.replace(alwaysRunningBatteryBlink, conditionalBatteryBlink)
+
+        val alwaysRunningShutterSpinner = """    val rot by rememberInfiniteTransition(label = "rot").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "rotA",
+    )"""
+        val conditionalShutterSpinner = """    val rot = if (busy) {
+        rememberInfiniteTransition(label = "rot").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "rotA",
+        ).value
+    } else 0f"""
+        check(source.contains(alwaysRunningShutterSpinner)) {
+            "Shutter spinner animation source anchor missing."
+        }
+        source = source.replace(alwaysRunningShutterSpinner, conditionalShutterSpinner)
+
         // Preserve the fully transformed source even when a generator invariant fails;
         // this is uploaded by the debug workflow so exact string anchors can be repaired.
         val diagnosticGeneratedUi = fuji320UiGeneratedSource.asFile

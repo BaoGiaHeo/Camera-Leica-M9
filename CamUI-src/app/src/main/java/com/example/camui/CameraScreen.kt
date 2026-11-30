@@ -5827,6 +5827,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         }.getOrDefault(false)
                                         listOf(preserved, orientationNormalized, aspectRatioApplied, watermarkVerified && metadataPublished)
                                     }
+                                    if (fallbackFinalization.any { !it }) {
+                                        rejectSavedCaptureForFailure = true
+                                        rejectedOutputDimensions = withContext(Dispatchers.IO) {
+                                            CaptureDiagnostics.readImageDimensions(context, saved)
+                                        }
+                                        val details = "preserved=${fallbackFinalization[0]}; orientation=${fallbackFinalization[1]}; " +
+                                            "aspectRatio=${fallbackFinalization[2]}; watermarkMetadata=${fallbackFinalization[3]}"
+                                        CaptureDiagnostics.recordWarning(
+                                            context,
+                                            "NightShot gốc bị hủy vì không xác minh được hướng/tỉ lệ/watermark: $details"
+                                        )
+                                        LunaDreamDiagnostics.record(context, "NIGHTSHOT_FALLBACK_REJECTED", details)
+                                        error("NIGHTSHOT_FALLBACK_REJECTED: $details")
+                                    }
                                     withContext(Dispatchers.Main) {
                                         if (fallbackFinalization[0]) { lastUri = saved; thumbnailRequestKey++ }
                                         nightShotCaptureInProgress = false
@@ -5879,7 +5893,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
                                     lunaDreamFailureReason =
-                                        "Model đã chọn ($captureLunaDreamModeLabel) không hoàn tất hoặc đã fallback; không xuất ảnh bằng LunaDream 1.5."
+                                        "Model đã chọn ($captureLunaDreamModeLabel) không hoàn tất hoặc đã fallback; không thay bằng model khác."
                                     LunaDreamDiagnostics.record(
                                         context,
                                         "SELECTED_MODEL_REJECTED",
@@ -6025,7 +6039,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 // Stamp/filter the merged working-resolution JPEG before large resampling.
                                 // The resize path remaps the verification rectangle so the finalizer can
                                 // verify the stored watermark without decoding another huge output bitmap.
-                                val highResolutionLunaDream = captureUseLunaDream20 ||
+                                val highResolutionLunaDream = captureUseRawDream20 || captureUseLunaDream20 ||
                                     captureUseLunaDream25 || captureUseLunaDream30
                                 val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
                                     lunaDreamApplied && !captureIsUltraHdr

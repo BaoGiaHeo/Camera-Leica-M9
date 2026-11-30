@@ -7006,6 +7006,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 targetValue = safeTarget,
                 animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
             ) {
+                zoomBarInteractionGeneration++
                 val plan = resolveZoomExecutionPlan(
                     requestedZoomRatio = value,
                     minimumCameraRatio = state.minZoomRatio,
@@ -9519,6 +9520,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val maximum = uiMaxZoom.coerceAtLeast(minimum)
                 val minimumLog = ln(minimum)
                 val maximumLog = ln(maximum)
+                zoomHoldDirection = if (delta > 0f) 1 else -1
                 if (!continuousZoomActive) {
                     zoomBarInteractionGeneration++
                     val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
@@ -9751,6 +9753,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onSensorFinished = { commitManualSensorCommand() },
                 onZoomFinished = {
+                    zoomHoldDirection = 0
+                    zoomHoldLastFrameNanos = 0L
+                    zoomHoldStartedNanos = 0L
                     zoomSliderCommitJob?.cancel()
                     if (continuousZoomActive) {
                         val committedRatio = exp(continuousZoomFilteredLog).coerceIn(uiMinZoom, uiMaxZoom)

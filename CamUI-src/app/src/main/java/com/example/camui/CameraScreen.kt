@@ -5841,6 +5841,14 @@ withContext(Dispatchers.Main.immediate) {
                                                         "captureElapsed=${burstElapsedMs}ms; stoppedForStorage=$stoppedForStorage"
                                                 )
                                             }
+                                            if (captureUseNightShot && stackedFrames.size < minimumFramesRequired) {
+                                                val reason =
+                                                    "Night Shot needs at least $minimumFramesRequired valid frames; only ${stackedFrames.size} remained after capture/cache verification."
+                                                rejectSavedCaptureForFailure = true
+                                                android.util.Log.e("FUJI_NIGHTSHOT", reason)
+                                                CaptureDiagnostics.recordWarning(context, reason)
+                                                error("NIGHTSHOT_FRAME_COUNT_REJECTED: $reason")
+                                            }
                                             if (stackedFrames.size < minimumFramesRequired && captureUseLunaDream) {
                                                 lunaDreamFailureReason =
                                                     "Chỉ thu được ${stackedFrames.size}/$minimumFramesRequired khung hình hợp lệ"
@@ -5908,8 +5916,12 @@ withContext(Dispatchers.Main.immediate) {
                                                                 )
                                                             }
                                                             android.util.Log.e(
-                                                                "FUJI_LUNADREAM",
-                                                                "Merge failed; preserving original JPEG as fallback: $reason",
+                                                                if (captureUseNightShot) "FUJI_NIGHTSHOT" else "FUJI_LUNADREAM",
+                                                                if (captureUseNightShot) {
+                                                                    "NIGHT_AVERAGE merge failed; selected Night Shot output will be rejected: $reason"
+                                                                } else {
+                                                                    "Merge failed; preserving original JPEG as fallback: $reason"
+                                                                },
                                                                 failure
                                                             )
                                                         },
@@ -5967,7 +5979,14 @@ withContext(Dispatchers.Main.immediate) {
                                                         }
                                                     )
                                                 }
-                                                if (mergeFailureReason != null) {
+                                                if (captureUseNightShot && (!nightShotMerged || mergeFailureReason != null)) {
+                                                    val reason = mergeFailureReason
+                                                        ?: "NIGHT_AVERAGE returned false without a failure detail."
+                                                    rejectSavedCaptureForFailure = true
+                                                    CaptureDiagnostics.recordWarning(context, "Night Shot merge failed: $reason")
+                                                    error("NIGHTSHOT_MERGE_FAILED: $reason")
+                                                }
+                                                if (captureUseLunaDream && mergeFailureReason != null) {
                                                     lunaDreamFailureReason = mergeFailureReason
                                                 }
                                                 mergeDurationMs = SystemClock.elapsedRealtime() - mergeStartedAtMs

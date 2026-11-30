@@ -298,7 +298,7 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
             "val right = if (selected) C.Yellow else Color(0xFF38C8FF)" to "val right = if (selected) C.Yellow else C.White",
             "TopBar(state, actions)" to "",
             "ExposureScale(state.ev)" to "",
-            "Leather(leather, state.lightUi)" to ""
+            "Leather(leather, state.lightUi)" to "Leather(leather, state.lightUi)"
         )
         for ((before, after) in geometryReplacements) {
             if (before.isNotEmpty() && !source.contains(before)) {
@@ -483,7 +483,7 @@ private fun HudText(
         if (numericReadout) {
             BasicText(text, Modifier.matchParentSize(), style = outlineStyle)
         }
-        BasicText(text, style = fillStyle)
+        BasicText(text, Modifier.matchParentSize(), style = fillStyle)
     }
 }
 
@@ -1445,12 +1445,12 @@ private fun buildLeatherTile(n: Int = 256): ImageBitmap {
 
 @Composable
 private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean) {
-    val shape = RoundedCornerShape(d(60f))
+    val shape = RoundedCornerShape(d(82f))
     val fallbackTile by produceState<ImageBitmap?>(null) {
         value = withContext(Dispatchers.Default) { buildLeatherTile() }
     }
     Box(
-        r(1218f, 94f, 570f, 306f)
+        r(1170f, 28f, 657f, 781f)
             .clip(shape)
             .drawWithCache {
                 val vignette = Brush.radialGradient(
@@ -1510,9 +1510,69 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
                     }
             )
         }
+        // SS / ISO / K plate stays flat grey, isolated from the cached leather layer.
+        val controlPlateShape = RoundedCornerShape(d(24f))
+        Box(
+            Modifier.offset(x = d(40f), y = d(69f))
+                .size(d(578f), d(305f))
+                .shadow(3.dp, controlPlateShape)
+                .clip(controlPlateShape)
+                .background(Color(0xFF393D3F))
+                .border(1.dp, Color(0xFF687074), controlPlateShape)
+                .drawWithCache {
+                    onDrawWithContent {
+                        drawContent()
+                        drawLine(
+                            Color.White.copy(alpha = 0.16f),
+                            Offset(12f, 1f),
+                            Offset(size.width - 12f, 1f),
+                            1.1f
+                        )
+                        drawLine(
+                            Color.Black.copy(alpha = 0.28f),
+                            Offset(12f, size.height - 1f),
+                            Offset(size.width - 12f, size.height - 1f),
+                            1.2f
+                        )
+                    }
+                }
+        )
     }
 }"""
         source = source.replace(oldLeather, proceduralLeather)
+        source = source.replace(
+            """                    if (pressed) listOf(Color(0xFF1F2022), Color(0xFF101112))
+                    else listOf(Color(0xFF343639), Color(0xFF18191B))""",
+            """                    if (pressed) listOf(Color(0xFF1B1E20), Color(0xFF0B0D0F))
+                    else listOf(Color(0xFF596166), Color(0xFF343A3E), Color(0xFF1C2023))"""
+        )
+        source = source.replace(
+            """            .drawBehind {
+                drawLine(
+                    Color(0x24FFFFFF),
+                    Offset(size.width * 0.12f, 1.5f),
+                    Offset(size.width * 0.88f, 1.5f),
+                    2.5f,
+                )
+            }
+            .border(1.dp, accent ?: C.Line, shape)""",
+            """            .drawBehind {
+                drawLine(
+                    Color(0x48FFFFFF),
+                    Offset(size.width * 0.12f, 1.5f),
+                    Offset(size.width * 0.88f, 1.5f),
+                    2.5f,
+                )
+                drawLine(
+                    Color(0x99000000),
+                    Offset(size.width * 0.12f, size.height - 1.2f),
+                    Offset(size.width * 0.88f, size.height - 1.2f),
+                    1.4f,
+                )
+            }
+            .border(1.dp, accent ?: Color(0xFF7A8387), shape)"""
+        )
+
         check(source.contains("private fun buildLeatherTile(n: Int = 256)")) {
             "Procedural leather fallback helper was not generated."
         }
@@ -1521,6 +1581,17 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         check(source.contains("produceState<ImageBitmap?>(null)")) {
             "Procedural leather tile must be created asynchronously and cached."
+        }
+        check(source.contains("r(1170f, 28f, 657f, 781f)") &&
+            source.contains("Color(0xFF393D3F)") &&
+            source.contains("Leather(leather, state.lightUi)")
+        ) {
+            "5.6.0 Package 2 leather chassis / flat SS-ISO-K plate was not generated."
+        }
+        check(source.contains("Color(0xFF596166)") &&
+            source.contains("Color(0x99000000)")
+        ) {
+            "5.6.0 Package 2 3D metallic button bevel was not generated."
         }
         // 5.6.0 GÓI 1: one coordinate system for chassis, viewfinder, AF and right controls.
 

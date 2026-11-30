@@ -5137,7 +5137,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         "AE=$temporaryAeLockApplied AWB=$temporaryAwbLockApplied AF=$temporaryAfLockApplied"
                 )
                 if (temporaryAeLockApplied || temporaryAwbLockApplied || temporaryAfLockApplied) {
-                    delay(50L)
+                    // XPAN applies a short sensor-settle interval before a still.
+                    // Keep the validated LunaDream capture timing unchanged.
+                    delay(if (captureUseNightShot) 250L else 50L)
                 }
             }
             // Haptic feedback is synchronous and does not wait for camera capture.
@@ -5409,6 +5411,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var nextFrameNumber = acceptedFrameCount + 1
                                             val pendingCaptures = ArrayDeque<Deferred<Triple<Int, File, NightShotFrameCaptureResult>>>()
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)
+                                            var lastNightShotUiProgressAtMs = 0L
                                             var deepBurstUsed = false
                                             var deepBurstCapturedFrames = 0
                                             // Never unbind CameraX or close its preview session during a user burst.
@@ -5559,7 +5562,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         )
                                                         Triple(frameNumber, nextFrame, captureResult)
                                                     })
-                                                    withContext(Dispatchers.Main) {
+                                                    val progressUiNow = SystemClock.elapsedRealtime()
+                                                    val publishNightShotProgress = !captureUseNightShot ||
+                                                        frameNumber == 2 || frameNumber >= maxFrames ||
+                                                        progressUiNow - lastNightShotUiProgressAtMs >= 250L
+                                                    if (publishNightShotProgress) {
+                                                        if (captureUseNightShot) lastNightShotUiProgressAtMs = progressUiNow
+withContext(Dispatchers.Main) {
                                                         val expectedFrame = acceptedFrameCount + pendingCaptures.size
                                                         processingLabel = when {
                                                             captureUseLunaDream15 ->
@@ -5585,6 +5594,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         ) {
                                                             (8 + acceptedFrameCount * 16 / maxFrames).coerceAtMost(24)
                                                         } else (8 + acceptedFrameCount * 3).coerceAtMost(24)
+                                                    }
                                                     }
                                                 }
 
@@ -5662,13 +5672,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         "SENSOR_TIMESTAMP mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} frame=$frameNumber ns=$sensorTimestamp"
                                                     )
                                                 }
-                                                withContext(Dispatchers.Main.immediate) {
+                                                val captureProgressUiNow = SystemClock.elapsedRealtime()
+                                                val publishAcceptedFrameProgress = !captureUseNightShot ||
+                                                    acceptedFrameCount == 2 || acceptedFrameCount >= maxFrames ||
+                                                    captureProgressUiNow - lastNightShotUiProgressAtMs >= 250L
+                                                if (publishAcceptedFrameProgress) {
+                                                    if (captureUseNightShot) lastNightShotUiProgressAtMs = captureProgressUiNow
+withContext(Dispatchers.Main.immediate) {
                                                     multiFrameCapturedFrames = acceptedFrameCount
                                                 }
                                                 if (captureUseNightShot) {
                                                     withContext(Dispatchers.Main) {
                                                         nightShotCapturedFrameCount = acceptedFrameCount
                                                     }
+                                                }
                                                 }
                                             }
 
@@ -5696,6 +5713,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             stackedFrames.clear()
                                             acceptedFrameFiles.sortedBy { it.first }.forEach { (_, frameFile) ->
                                                 if (frameFile.exists() && frameFile.length() > 0L) stackedFrames.add(frameFile)
+                                            }
+                                            if (captureUseNightShot) {
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    nightShotCapturedFrameCount = stackedFrames.size
+                                                    multiFrameCapturedFrames = stackedFrames.size
+                                                }
                                             }
                                             val cacheStageElapsedMs = SystemClock.elapsedRealtime() - cacheStageStartedAtMs
                                             android.util.Log.i(
@@ -11109,7 +11132,7 @@ private fun NightShotTonePadReview(
                         activeFilter = activeFilter,
                         point = point,
                         intensity = intensity,
-                        valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f)}",
+                        valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f))}",
                         modifier = Modifier.fillMaxWidth(),
                         onPointChange = ::persistTonePoint,
                         onIntensityChange = ::persistIntensity

@@ -2214,6 +2214,8 @@ private object SuppliedCameraLookLutPack {
         }
     }
 
+    fun isAvailable(context: Context): Boolean = openDecryptedPack(context) != null
+
     fun read(context: Context, lutIndex: Int): CubeLut? {
         if (lutIndex !in 0..22) return null
         val pack = openDecryptedPack(context) ?: return null
@@ -2241,6 +2243,9 @@ private object SuppliedCameraLookLutPack {
     }
 }
 
+
+internal fun hasSuppliedCameraLookLutPack(context: Context): Boolean =
+    SuppliedCameraLookLutPack.isAvailable(context)
 
 private val builtInCameraLutsByPath = builtInCameraLutDefinitions.associateBy { it.archivePath }
 

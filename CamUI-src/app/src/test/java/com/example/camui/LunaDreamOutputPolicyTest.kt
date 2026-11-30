@@ -53,4 +53,13 @@ class LunaDreamOutputPolicyTest {
         assertTrue(!isWithinRequestedPixelTolerance(176_000_000L, 180_000_000L))
         assertTrue(!isWithinRequestedPixelTolerance(182_100_000L, 180_000_000L))
     }
+
+    @Test
+    fun lunaDream30UsesTheSameFixed180MegapixelMinimumAndMaximum() {
+        val target = lunaDreamOutputTarget("luna30")!!
+        assertEquals(180_000_000L, target.targetPixels)
+        assertEquals(Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS, target.targetPixels)
+        assertEquals(Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS, target.targetPixels)
+    }
+
 }

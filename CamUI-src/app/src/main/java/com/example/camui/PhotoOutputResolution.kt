@@ -115,7 +115,7 @@ object PhotoOutputResolution {
         if (adaptiveMinimumPixels != null || useNativeTileEncoder) {
             if (adaptiveMinimumPixels != null) {
                 require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) {
-                    "LunaDream 3.0 targets exactly 180MP and must not silently downscale below that target"
+                    "LunaDream 3.0 keeps a 180MP target; the minimum floor allows only 1% for 16px dimension alignment"
                 }
             }
             val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 990L / 1000L)

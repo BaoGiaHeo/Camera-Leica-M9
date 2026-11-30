@@ -216,12 +216,8 @@ internal object CameraPreviewProcessingEffect {
         when (mode) {
             "luna" -> {
                 if (idleLunaBorder && progressPercent <= 0) {
-                    if (simpleMode) {
-                        drawSimpleIdleBorder(canvas, width, height, density, activationProgress)
-                    } else {
-                        val borderTime = if (activationProgress < 1f) activationProgress * 6.6667f else time
-                        drawIdleBorder(canvas, width, height, borderTime, activationProgress, density)
-                    }
+                    // Do not draw a static frame around the live preview merely because a
+                    // LunaDream mode is selected. Processing overlays remain unchanged.
                 } else if (simpleMode) {
                     // Thermal/performance mode keeps progress/status visible but skips
                     // the full-screen aurora animation; captured pixels are unaffected.

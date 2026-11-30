@@ -1500,9 +1500,10 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(
             source.contains("if (state.zoomBarVisible)") &&
                 source.contains("ZoomBar(") &&
+                source.contains("private fun ZoomBar(") &&
                 source.contains("actions.onZoomFraction")
         ) {
-            "5.9.0 transient zoom bar overlay was not generated."
+            "5.9.0 transient zoom bar overlay or its composable implementation was not generated."
         }
         check(source.contains("state.fullscreenPreview")) { "Fullscreen preview state was not generated." }
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }

@@ -81,12 +81,13 @@ class WatermarkLayoutMigrationTest {
     }
 
     @Test
-    fun watermarkStudioWhiteAndBlackAppearancesDriveTheRenderPolarity() {
-        assertFalse(watermarkAppearanceInvert("White", legacyInvert = true))
-        assertTrue(watermarkAppearanceInvert("Black", legacyInvert = false))
-        assertTrue(watermarkAppearanceInvert("Auto", legacyInvert = true))
-        assertFalse(watermarkAppearanceInvert("Auto", legacyInvert = false))
-        assertTrue(watermarkAppearanceInvert("LiquidGlass", legacyInvert = true))
+    fun watermarkStyleMigrationPreservesLegacyPolarityUntilTheNewUiIsSaved() {
+        assertTrue(resolveWatermarkAppearanceInvert("White", legacyInvert = true, appearanceMappingEnabled = false))
+        assertFalse(resolveWatermarkAppearanceInvert("Black", legacyInvert = false, appearanceMappingEnabled = false))
+        assertFalse(resolveWatermarkAppearanceInvert("White", legacyInvert = true, appearanceMappingEnabled = true))
+        assertTrue(resolveWatermarkAppearanceInvert("Black", legacyInvert = false, appearanceMappingEnabled = true))
+        assertTrue(resolveWatermarkAppearanceInvert("Auto", legacyInvert = true, appearanceMappingEnabled = true))
+        assertTrue(resolveWatermarkAppearanceInvert("LiquidGlass", legacyInvert = true, appearanceMappingEnabled = true))
     }
 
     @Test

@@ -1,8 +1,10 @@
 package com.example.camui
 
 import android.content.Context
+import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.util.Log
 import java.util.Locale
@@ -39,7 +41,15 @@ data class CamDetails(
     val supportsRaw: Boolean,
     val hasOis: Boolean,
     val sensorOrientation: Int?,
-    val eq35MmMaximum: Float? = null
+    val eq35MmMaximum: Float? = null,
+    // XPAN-style Camera2 output inventory. These are reported capabilities only;
+    // capture continues through the app's existing CameraX session.
+    val maxJpegSize: String? = null,
+    val maxRawSize: String? = null,
+    val maximumResolutionJpegSize: String? = null,
+    val maximumResolutionRawSize: String? = null,
+    val supportsHighQualityNoiseReduction: Boolean = false,
+    val supportsHighQualityEdge: Boolean = false
 )
 
 data class LiveReading(
@@ -134,6 +144,14 @@ object Camera2Info {
             }
             appendLine("== Camera id=${camera.id} | ${camera.facing} | $role")
             appendLine("   hardware=${camera.hardwareLevel}")
+            appendLine(
+                "   JPEG max=${camera.maxJpegSize ?: "?"} | RAW max=${camera.maxRawSize ?: "?"} | " +
+                    "maximum-resolution JPEG=${camera.maximumResolutionJpegSize ?: "n/a"} | " +
+                    "maximum-resolution RAW=${camera.maximumResolutionRawSize ?: "n/a"}"
+            )
+            appendLine(
+                "   HAL HQ NR=${camera.supportsHighQualityNoiseReduction} | HQ edge=${camera.supportsHighQualityEdge}"
+            )
             appendLine(
                 "   focal(mm)=${camera.focalLengthsMm} | eq35=${camera.eq35Mm?.let { String.format(Locale.US, "%.1fmm", it) } ?: "?"}" +
                     "..${camera.eq35MmMaximum?.let { String.format(Locale.US, "%.1fmm", it) } ?: "?"}"
@@ -297,6 +315,27 @@ object Camera2Info {
         )
 
         val pixels = characteristics.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+        val standardStreamMap = runCatching {
+            characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+        }.getOrNull()
+        val maximumResolutionStreamMap = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            runCatching {
+                characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION)
+            }.getOrNull()
+        } else null
+        fun largestOutputSizeLabel(map: android.hardware.camera2.params.StreamConfigurationMap?, format: Int): String? =
+            runCatching {
+                map?.getOutputSizes(format)
+                    ?.filter { it.width > 0 && it.height > 0 }
+                    ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
+                    ?.let { "${it.width} × ${it.height}" }
+            }.getOrNull()
+        val noiseReductionModes = characteristics
+            .get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
+            ?.toSet().orEmpty()
+        val edgeModes = characteristics
+            .get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
+            ?.toSet().orEmpty()
         val iso = characteristics.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
         val exposure = characteristics.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
         val ev = characteristics.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
@@ -355,7 +394,15 @@ object Camera2Info {
             hasOis = oisModes?.any {
                 it == CameraCharacteristics.LENS_OPTICAL_STABILIZATION_MODE_ON
             } == true,
-            sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION)
+            sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION),
+            maxJpegSize = largestOutputSizeLabel(standardStreamMap, ImageFormat.JPEG),
+            maxRawSize = largestOutputSizeLabel(standardStreamMap, ImageFormat.RAW_SENSOR),
+            maximumResolutionJpegSize = largestOutputSizeLabel(maximumResolutionStreamMap, ImageFormat.JPEG),
+            maximumResolutionRawSize = largestOutputSizeLabel(maximumResolutionStreamMap, ImageFormat.RAW_SENSOR),
+            supportsHighQualityNoiseReduction =
+                CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY in noiseReductionModes,
+            supportsHighQualityEdge =
+                CaptureRequest.EDGE_MODE_HIGH_QUALITY in edgeModes
         )
     }
 }

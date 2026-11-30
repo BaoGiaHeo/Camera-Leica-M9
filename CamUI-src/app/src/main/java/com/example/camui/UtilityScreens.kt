@@ -3439,6 +3439,21 @@ private fun duplicateOriginalWatermarkSource(context: Context, uri: Uri): Uri? {
     }
 }
 
+/**
+ * Check room for large Bitmap pixel buffers against system memory, not Runtime.maxMemory().
+ * Since Android 8.0 the pixel buffers are native allocations and are not represented by
+ * the Java heap limit.
+ */
+internal fun hasWatermarkSystemMemoryHeadroom(
+    requiredBytes: Long,
+    availableBytes: Long,
+    lowMemoryThresholdBytes: Long,
+    lowMemory: Boolean
+): Boolean {
+    if (requiredBytes <= 0L || lowMemory || availableBytes <= lowMemoryThresholdBytes) return false
+    return availableBytes - lowMemoryThresholdBytes >= requiredBytes
+}
+
 fun applyCameraWatermark(
     context: Context,
     uri: Uri,
@@ -3611,26 +3626,50 @@ fun applyCameraWatermark(
     return runCatching {
         val sourcePixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
         // Both decoded source and rendered output use RGB_565 on the high-resolution path.
-        // Estimate the real footer/card canvas rather than assuming a same-size copy and
-        // adding a fixed 96MB reserve on top of those two bitmap allocations.
+        // On Android 8+ bitmap pixel buffers live in native memory, not the Java heap.
+        // Runtime.maxMemory() is therefore not a valid rejection gate for these allocations.
         val watermarkGeometry = WatermarkGeometry.build(bounds.outWidth, bounds.outHeight, settings, metadata)
         val sourceBitmapBytes = sourcePixels * 2L
         val outputBitmapBytes = watermarkGeometry.canvasWidth.toLong() *
             watermarkGeometry.canvasHeight.toLong() * 2L
         val rendererReserveBytes = 32L * 1024L * 1024L
-        val requiredWatermarkHeap = sourceBitmapBytes + outputBitmapBytes + rendererReserveBytes
+        val requiredWatermarkBytes = sourceBitmapBytes + outputBitmapBytes + rendererReserveBytes
         val runtime = Runtime.getRuntime()
-        val usedHeap = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
-        val availableHeap = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)
+        val usedJavaHeapBytes = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
+        val javaHeapLimitBytes = runtime.maxMemory().coerceAtLeast(0L)
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+        val systemMemoryInfo = android.app.ActivityManager.MemoryInfo()
+        val hasSystemMemorySnapshot = activityManager?.let { manager ->
+            runCatching {
+                manager.getMemoryInfo(systemMemoryInfo)
+                true
+            }.getOrDefault(false)
+        } ?: false
+        val systemAvailableBytes = if (hasSystemMemorySnapshot) systemMemoryInfo.availMem else -1L
+        val systemThresholdBytes = if (hasSystemMemorySnapshot) systemMemoryInfo.threshold else 0L
+        val nativeHeapAllocatedBytes = android.os.Debug.getNativeHeapAllocatedSize()
+        val nativeHeapFreeBytes = android.os.Debug.getNativeHeapFreeSize()
+        val enoughSystemMemory = !hasSystemMemorySnapshot || hasWatermarkSystemMemoryHeadroom(
+            requiredBytes = requiredWatermarkBytes,
+            availableBytes = systemAvailableBytes,
+            lowMemoryThresholdBytes = systemThresholdBytes,
+            lowMemory = systemMemoryInfo.lowMemory
+        )
         android.util.Log.i(
             "FUJI_WATERMARK",
             "MEMORY_PREFLIGHT source=${bounds.outWidth}x${bounds.outHeight} " +
                 "canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight} " +
                 "sourceBytes=$sourceBitmapBytes outputBytes=$outputBitmapBytes " +
-                "reserveBytes=$rendererReserveBytes requiredBytes=$requiredWatermarkHeap availableBytes=$availableHeap"
+                "reserveBytes=$rendererReserveBytes requiredBytes=$requiredWatermarkBytes " +
+                "javaHeapUsed=$usedJavaHeapBytes javaHeapLimit=$javaHeapLimitBytes " +
+                "systemAvail=$systemAvailableBytes systemThreshold=$systemThresholdBytes " +
+                "systemLowMemory=${systemMemoryInfo.lowMemory} nativeHeapAllocated=$nativeHeapAllocatedBytes " +
+                "nativeHeapFree=$nativeHeapFreeBytes"
         )
-        require(requiredWatermarkHeap <= availableHeap) {
-            "Not enough memory to render watermark: required=$requiredWatermarkHeap available=$availableHeap " +
+        require(enoughSystemMemory) {
+            "Not enough free system memory to render watermark safely: required=$requiredWatermarkBytes " +
+                "systemAvailable=$systemAvailableBytes threshold=$systemThresholdBytes " +
+                "lowMemory=${systemMemoryInfo.lowMemory} nativeHeapAllocated=$nativeHeapAllocatedBytes " +
                 "source=${bounds.outWidth}x${bounds.outHeight} canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight}"
         }
 

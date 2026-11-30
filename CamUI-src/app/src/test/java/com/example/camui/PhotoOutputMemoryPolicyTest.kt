@@ -51,4 +51,28 @@ class PhotoOutputMemoryPolicyTest {
             )
         )
     }
+
+    @Test
+    fun lunaDream30RejectsHeapThatCanOnlyFitBelow180Megapixels() {
+        assertNull(
+            adaptivePhotoOutputTargetPixels(
+                requestedPixels = 180_000_000L,
+                usableHeapBytes = 300_000_000L,
+                minimumPixels = 180_000_000L
+            )
+        )
+    }
+
+    @Test
+    fun lunaDream30KeepsExact180MegapixelTargetWhenHeapCanFitIt() {
+        assertEquals(
+            180_000_000L,
+            adaptivePhotoOutputTargetPixels(
+                requestedPixels = 180_000_000L,
+                usableHeapBytes = 420_000_000L,
+                minimumPixels = 180_000_000L
+            )
+        )
+    }
+
 }

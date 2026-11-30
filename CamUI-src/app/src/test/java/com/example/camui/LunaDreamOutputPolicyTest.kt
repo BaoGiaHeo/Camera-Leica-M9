@@ -11,7 +11,7 @@ class LunaDreamOutputPolicyTest {
         assertEquals(LunaDreamOutputTarget(50_000_000L), lunaDreamOutputTarget("luna15"))
         assertEquals(LunaDreamOutputTarget(108_000_000L), lunaDreamOutputTarget("luna20"))
         assertEquals(LunaDreamOutputTarget(180_000_000L), lunaDreamOutputTarget("luna25"))
-        assertEquals(LunaDreamOutputTarget(200_000_000L), lunaDreamOutputTarget("luna30"))
+        assertEquals(LunaDreamOutputTarget(180_000_000L), lunaDreamOutputTarget("luna30"))
         assertNull(lunaDreamOutputTarget("off"))
     }
 
@@ -21,7 +21,7 @@ class LunaDreamOutputPolicyTest {
             "luna15" to 50_000_000L,
             "luna20" to 108_000_000L,
             "luna25" to 180_000_000L,
-            "luna30" to 200_000_000L
+            "luna30" to 180_000_000L
         )
         modes.forEach { (mode, targetPixels) ->
             val alignment = if (targetPixels >= 180_000_000L) 16 else 1
@@ -44,13 +44,13 @@ class LunaDreamOutputPolicyTest {
     }
 
     @Test
-    fun lunaDream30Requests200MegapixelsWith180MegapixelAdaptiveFloor() {
-        assertEquals(200_000_000L, Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
+    fun lunaDream30RequestsAnExact180MegapixelOutputTarget() {
+        assertEquals(180_000_000L, Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
         assertEquals(180_000_000L, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
-        assertTrue(Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS < Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
-        assertTrue(isWithinRequestedPixelTolerance(198_000_000L, 200_000_000L))
-        assertTrue(isWithinRequestedPixelTolerance(200_000_000L, 200_000_000L))
-        assertTrue(!isWithinRequestedPixelTolerance(196_000_000L, 200_000_000L))
-        assertTrue(!isWithinRequestedPixelTolerance(202_100_000L, 200_000_000L))
+        assertEquals(Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
+        assertTrue(isWithinRequestedPixelTolerance(178_200_000L, 180_000_000L))
+        assertTrue(isWithinRequestedPixelTolerance(180_000_000L, 180_000_000L))
+        assertTrue(!isWithinRequestedPixelTolerance(176_000_000L, 180_000_000L))
+        assertTrue(!isWithinRequestedPixelTolerance(182_100_000L, 180_000_000L))
     }
 }

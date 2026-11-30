@@ -626,7 +626,7 @@ object NightShotProcessor {
                     // Split disjoint row bands across at most two existing workers. Pixel math
                     // and thresholds are unchanged; workers only write their own bitmap rows.
                     val executor = lunaFusionExecutor
-                    val workerCount = activeWorkerCount(executor).coerceAtMost(2).coerceAtLeast(1)
+                    val workerCount = minOf(2, Runtime.getRuntime().availableProcessors().coerceAtLeast(1), height.coerceAtLeast(1))
                     val futures = (0 until workerCount).map { worker ->
                         executor.submit {
                             val oldRowWorker = IntArray(width)

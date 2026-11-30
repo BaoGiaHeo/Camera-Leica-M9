@@ -255,10 +255,12 @@ class MainActivity : AppCompatActivity() {
             start()
         }
         val builtInFilterCount = builtInCameraLookPresetDefinitions.size
-        val builtInFilterCatalogValid = builtInCameraLookCatalogIsValid()
+        val expectedBuiltInFilterCount = 95
+        val builtInFilterCatalogValid = builtInCameraLookCatalogIsValid() &&
+            builtInFilterCount == expectedBuiltInFilterCount
         android.util.Log.i(
             "FUJI_FILTER",
-            "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=46 valid=$builtInFilterCatalogValid"
+            "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=$expectedBuiltInFilterCount valid=$builtInFilterCatalogValid"
         )
         CrashContextDiagnostics.recordUiEvent(
             "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=46 valid=$builtInFilterCatalogValid"

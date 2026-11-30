@@ -185,6 +185,27 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val output = ByteArrayOutputStream()
         GZIPInputStream(ByteArrayInputStream(packed)).use { it.copyTo(output) }
         var source = output.toString(Charsets.UTF_8.name())
+
+        // Keep the horizon sensor state out of CameraScreen composition. Canvas reads the
+        // State<Float> during the draw phase, so a 20Hz sensor update invalidates only this
+        // overlay instead of recomposing the full camera controls/HUD tree.
+        val horizonStatePropertyOld = """    val horizonRollDegrees: Float = 0f,"""
+        val horizonStatePropertyNew = """    val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"""
+        check(source.contains(horizonStatePropertyOld)) { "Horizon State property anchor missing." }
+        source = source.replace(horizonStatePropertyOld, horizonStatePropertyNew)
+        val horizonCanvasOld = """                rotate(state.horizonRollDegrees, Offset(centerX, centerY)) {
+                    val levelColor = if (kotlin.math.abs(state.horizonRollDegrees) <= 0.5f) C.Green else C.Yellow"""
+        val horizonCanvasNew = """                val horizonRoll = state.horizonRollDegrees.value
+                rotate(horizonRoll, Offset(centerX, centerY)) {
+                    val levelColor = if (kotlin.math.abs(horizonRoll) <= 0.5f) C.Green else C.Yellow"""
+        check(source.contains(horizonCanvasOld)) { "Horizon Canvas draw anchor missing." }
+        source = source.replace(horizonCanvasOld, horizonCanvasNew)
+        check(source.contains("val horizonRollDegrees: androidx.compose.runtime.State<Float>")) {
+            "Horizon state was not isolated from CameraScreen composition."
+        }
+        check(source.contains("val horizonRoll = state.horizonRollDegrees.value")) {
+            "Horizon value is not read inside the Canvas draw phase."
+        }
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(
                 "package com.example.camui",

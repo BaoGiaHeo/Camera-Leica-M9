@@ -321,6 +321,10 @@ class MainActivity : AppCompatActivity() {
         hideStatusBar()
         requestHighestSupportedRefreshRate()
         setContent {
+            DisposableEffect(Unit) {
+                val frameMetrics = CameraFrameMetricsDiagnostics.attach(this@MainActivity.window)
+                onDispose { frameMetrics?.close() }
+            }
             // Explicitly expose the hosting Activity's registry to every nested ComposeView.
             // This prevents rememberLauncherForActivityResult from seeing a null owner when
             // the camera screen is hosted through an embedded ComposeView composition.

@@ -1,6 +1,5 @@
 name: FujiFilm Mode 5.6.0 Package 2 Debug build and validation
-# Re-run CI after Package 2 Focus AUTO generator anchor normalization.
-# Build APK and publish it even if the hosted Android Emulator cannot complete.
+# Build and test the 5.6.0 Package 2 APK, test APK, and full source bundle.
 
 on:
   push:
@@ -66,7 +65,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: fujifilm-mode-2.8.0-debug-apk
+          name: FujiFilm-Mode-5.6.0-Package-2-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
             source-artifacts/FujiFilm-Mode-5.6.0-Package-2-source-files.zip

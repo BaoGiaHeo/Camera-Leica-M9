@@ -1488,22 +1488,12 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
 // ---------------------------------------------------------------------
 // 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""
         )
-        source = source.replace(
-            """        if (state.zoomBarVisible) {
-            ZoomBar(
-                r(402f, 115f, 385f, 25f),
-                state.zoom01,
-                state.zoomText,
-                fs(24f),
-                actions.onZoomFraction,
-                actions.onZoomFinished
-            )
-        }
-        // ô AF + 3 góc khung""",
-            """        // ô AF + 3 góc khung"""
-        )
-        check(!source.contains("ZoomBar(\n                r(402f, 115f")) {
-            "4.1 zoom bar should be absent from the camera interface."
+        check(
+            source.contains("if (state.zoomBarVisible)") &&
+                source.contains("ZoomBar(") &&
+                source.contains("actions.onZoomFraction")
+        ) {
+            "5.9.0 temporary zoom bar must remain generated and be driven by press/hold visibility."
         }
         check(source.contains("state.fullscreenPreview")) { "Fullscreen preview state was not generated." }
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }

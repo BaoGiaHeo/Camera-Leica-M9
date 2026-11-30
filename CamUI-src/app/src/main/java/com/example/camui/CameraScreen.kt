@@ -1203,12 +1203,17 @@ fun CameraScreen(
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
+    var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
-    val camera310FilterPresets = remember(context) {
-        builtInCameraLookPresetDefinitions.map { definition ->
-            val presetId = builtInCameraLookPreset(definition.id)
-            presetId to cameraLookDisplayName(context, presetId)
-        }
+    val camera310FilterPresets = remember(context, suppliedCameraLookPackAvailable) {
+        builtInCameraLookPresetDefinitions
+            .filter { definition ->
+                suppliedCameraLookLutIndex(definition.id) == null || suppliedCameraLookPackAvailable
+            }
+            .map { definition ->
+                val presetId = builtInCameraLookPreset(definition.id)
+                presetId to cameraLookDisplayName(context, presetId)
+            }
     }
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }
@@ -1251,10 +1256,17 @@ fun CameraScreen(
     LaunchedEffect(Unit) {
         val filterPrefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
         val storedFilter = filterPrefs.getString("selected_filter", "None") ?: "None"
+        val suppliedPackAvailable = withContext(Dispatchers.IO) {
+            hasSuppliedCameraLookLutPack(context)
+        }
+        suppliedCameraLookPackAvailable = suppliedPackAvailable
         val activeCustomPresets = activeCustomCameraLutIds(context)
             .map(::customCameraLutPreset)
             .toSet()
         val activeLegacyPresets = builtInCameraLookPresetDefinitions
+            .filter { definition ->
+                suppliedCameraLookLutIndex(definition.id) == null || suppliedPackAvailable
+            }
             .map { builtInCameraLookPreset(it.id) }
             .toSet()
         val activePackedPresets = if (hasBuiltInCameraLutPack(context)) {
@@ -1267,15 +1279,20 @@ fun CameraScreen(
             filterPrefs.edit().putString("selected_filter", "None").apply()
             activeFilter = "None"
         }
-        val legacyCount = builtInCameraLookPresetDefinitions.size
+        val legacyCount = activeLegacyPresets.size
         val packPresent = hasBuiltInCameraLutPack(context)
-        android.util.Log.i(
-            "FUJI_FILTER",
-            "BUILT_IN_LOOK_CATALOG_READY catalog_loaded=$legacyCount/46 lut_data=lazy_recipe pack41=$packPresent"
-        )
-        CrashContextDiagnostics.recordUiEvent(
-            "BUILT_IN_LOOK_CATALOG_READY catalog_loaded=$legacyCount/46 lut_data=lazy_recipe pack41=$packPresent"
-        )
+        val suppliedCount = if (suppliedPackAvailable) 23 else 0
+        val catalogDiagnostic =
+            "BUILT_IN_LOOK_CATALOG_READY catalog_loaded=$legacyCount/${builtInCameraLookPresetDefinitions.size} " +
+                "supplied_luts=$suppliedCount/23 supplied_pack=$suppliedPackAvailable lut_pack41=$packPresent"
+        android.util.Log.i("FUJI_FILTER", catalogDiagnostic)
+        CrashContextDiagnostics.recordUiEvent(catalogDiagnostic)
+        if (!suppliedPackAvailable) {
+            android.util.Log.w(
+                "FUJI_FILTER",
+                "Supplied camera-look pack is absent; 23 supplied looks are hidden instead of appearing selectable but doing nothing."
+            )
+        }
     }
     LaunchedEffect(Unit) {
         appPrefs.edit()

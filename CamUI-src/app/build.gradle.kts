@@ -1527,8 +1527,8 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "Offset(px(92f), py(24f)), Size(px(1072f), py(785f)), CornerRadius(px(72f))" to
                 "Offset(px(102f), py(24f)), Size(px(1055f), py(789f)), CornerRadius(px(72f))",
             // Inner viewfinder bezel.
-            "Offset(px(118f), py(49f)),\n            Size(px(922f), py(688f)),\n            CornerRadius(px(108f))" to
-                "Offset(px(124f), py(56f)),\n            Size(px(918f), py(682f)),\n            CornerRadius(px(108f))",
+            "Offset(px(118f), py(49f)),\n    Size(px(922f), py(688f)),\n    CornerRadius(px(108f))" to
+                "Offset(px(124f), py(56f)),\n    Size(px(918f), py(682f)),\n    CornerRadius(px(108f))",
             // Live image and its clipping now exactly follow the inner bezel. No arbitrary zoom.
             "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(97f))).graphicsLayer { scaleX = 1.04f; scaleY = 1.04f }" to
                 "r(131f, 62f, 905f, 669f).clip(RoundedCornerShape(d(108f)))",
@@ -1537,16 +1537,16 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "(129f + 900f * 0.5f)" to "(131f + 905f * 0.5f)",
             "(60f + 680f * 0.5f)" to "(62f + 669f * 0.5f)",
             // Right chassis frame and its edge highlights/shadows.
-            "Offset(px(1199f), py(30f)),\n            Size(px(614f), py(785f))" to
-                "Offset(px(1169f), py(30f)),\n            Size(px(665f), py(789f))",
-            "Offset(px(1198f), py(28f)),\n            Size(px(614f), py(785f))" to
-                "Offset(px(1168f), py(28f)),\n            Size(px(665f), py(789f))",
-            "Offset(px(1197f), py(26f)),\n            Size(px(614f), py(785f))" to
-                "Offset(px(1167f), py(26f)),\n            Size(px(665f), py(789f))",
-            "Offset(px(1196f), py(24f)),\n            Size(px(614f), py(785f))" to
-                "Offset(px(1166f), py(24f)),\n            Size(px(665f), py(789f))",
-            "Offset(px(1200f), py(28f)),\n            Size(px(606f), py(777f))" to
-                "Offset(px(1170f), py(28f)),\n            Size(px(657f), py(781f))",
+            "Offset(px(1199f), py(30f)),\n    Size(px(614f), py(785f))" to
+                "Offset(px(1169f), py(30f)),\n    Size(px(665f), py(789f))",
+            "Offset(px(1198f), py(28f)),\n    Size(px(614f), py(785f))" to
+                "Offset(px(1168f), py(28f)),\n    Size(px(665f), py(789f))",
+            "Offset(px(1197f), py(26f)),\n    Size(px(614f), py(785f))" to
+                "Offset(px(1167f), py(26f)),\n    Size(px(665f), py(789f))",
+            "Offset(px(1196f), py(24f)),\n    Size(px(614f), py(785f))" to
+                "Offset(px(1166f), py(24f)),\n    Size(px(665f), py(789f))",
+            "Offset(px(1200f), py(28f)),\n    Size(px(606f), py(777f))" to
+                "Offset(px(1170f), py(28f)),\n    Size(px(657f), py(781f))",
             "Offset(px(1290f), py(26f)), Offset(px(1716f), py(26f))" to
                 "Offset(px(1260f), py(26f)), Offset(px(1790f), py(26f))",
             "Offset(px(1198f), py(114f)), Offset(px(1198f), py(719f))" to

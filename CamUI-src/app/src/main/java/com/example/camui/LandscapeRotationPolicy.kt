@@ -19,10 +19,62 @@ internal object DeviceRotationPolicy {
         }
     }
 }
+internal enum class CaptureOrientationSource {
+    METADATA,
+    CAMERAX,
+    RAW_PIXELS
+}
+
 internal object CaptureOrientationPolicy {
-    fun shouldUseCameraXRotationWhenMetadataNeutral(forceCameraXWhenMetadataNeutral: Boolean, hasExifTransform: Boolean, mediaStoreDegrees: Int, cameraXDegrees: Int): Boolean {
+    private fun matchesExpectedAspect(error: Float, tolerance: Float): Boolean =
+        error.isFinite() && error >= 0f && error <= tolerance
+
+    fun shouldUseCameraXRotationWhenMetadataNeutral(
+        forceCameraXWhenMetadataNeutral: Boolean,
+        hasExifTransform: Boolean,
+        mediaStoreDegrees: Int,
+        cameraXDegrees: Int,
+        cameraXAspectError: Float,
+        aspectTolerance: Float = 0.06f
+    ): Boolean {
         val mediaRotation = ((mediaStoreDegrees % 360) + 360) % 360
         val cameraRotation = ((cameraXDegrees % 360) + 360) % 360
-        return forceCameraXWhenMetadataNeutral && !hasExifTransform && mediaRotation == 0 && cameraRotation != 0
+        return forceCameraXWhenMetadataNeutral &&
+            !hasExifTransform &&
+            mediaRotation == 0 &&
+            cameraRotation != 0 &&
+            matchesExpectedAspect(cameraXAspectError, aspectTolerance)
+    }
+
+    fun chooseSource(
+        metadataAvailable: Boolean,
+        metadataAspectError: Float,
+        preferCameraXWhenMetadataNeutral: Boolean,
+        cameraXAspectError: Float,
+        rawAspectError: Float,
+        aspectTolerance: Float = 0.06f
+    ): CaptureOrientationSource {
+        if (metadataAvailable && matchesExpectedAspect(metadataAspectError, aspectTolerance)) {
+            return CaptureOrientationSource.METADATA
+        }
+        if (preferCameraXWhenMetadataNeutral &&
+            matchesExpectedAspect(cameraXAspectError, aspectTolerance)
+        ) {
+            return CaptureOrientationSource.CAMERAX
+        }
+        if (matchesExpectedAspect(rawAspectError, aspectTolerance)) {
+            return CaptureOrientationSource.RAW_PIXELS
+        }
+        if (matchesExpectedAspect(cameraXAspectError, aspectTolerance)) {
+            return CaptureOrientationSource.CAMERAX
+        }
+        val candidates = buildList {
+            if (metadataAvailable && metadataAspectError.isFinite()) {
+                add(CaptureOrientationSource.METADATA to metadataAspectError)
+            }
+            if (cameraXAspectError.isFinite()) add(CaptureOrientationSource.CAMERAX to cameraXAspectError)
+            if (rawAspectError.isFinite()) add(CaptureOrientationSource.RAW_PIXELS to rawAspectError)
+        }
+        return candidates.minByOrNull { it.second }?.first ?: CaptureOrientationSource.RAW_PIXELS
     }
 }

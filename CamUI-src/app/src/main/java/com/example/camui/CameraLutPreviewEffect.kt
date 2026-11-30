@@ -205,6 +205,9 @@ internal object CameraLutPreviewEffect {
     )
 
     private val preparedCache = LinkedHashMap<String, PreparedEffect>()
+    // Tone Pad pointer movement updates this shader at display cadence. Keep diagnostics
+    // sampled so logging does not become a source of jank during continuous drags.
+    private var lastRecipeUpdateDiagnosticAtMs = 0L
     private data class ViewEffectState(
         var baseEffect: RenderEffect?,
         var colorEffect: RenderEffect?,
@@ -443,13 +446,24 @@ internal object CameraLutPreviewEffect {
         if (state?.colorEffect == null) {
             install(context, view, preset, prepared, baseEffect)
         } else {
-            state.baseEffect = baseEffect
+            val baseChanged = state.baseEffect !== baseEffect
             updateRecipeUniforms(context, preset, view, prepared.shader)
-            composeAndApply(view, state)
-            Log.i(TAG, "PREVIEW_FILTER_APPLIED id=$preset method=AGSL_GPU update=uniforms")
-            CrashContextDiagnostics.recordUiEvent(
-                "PREVIEW_FILTER_APPLIED id=$preset method=AGSL_GPU update=uniforms"
-            )
+            if (baseChanged) {
+                state.baseEffect = baseEffect
+                composeAndApply(view, state)
+            } else {
+                // RuntimeShader uniforms are live on the existing RenderEffect graph;
+                // invalidating the view is sufficient when the zoom/base effect is unchanged.
+                view.invalidate()
+            }
+            val nowMs = android.os.SystemClock.elapsedRealtime()
+            if (nowMs - lastRecipeUpdateDiagnosticAtMs >= 1_500L) {
+                lastRecipeUpdateDiagnosticAtMs = nowMs
+                Log.d(TAG, "PREVIEW_FILTER_APPLIED id=$preset method=AGSL_GPU update=uniforms sampled=true")
+                CrashContextDiagnostics.recordUiEvent(
+                    "PREVIEW_FILTER_APPLIED id=$preset method=AGSL_GPU update=uniforms sampled=true"
+                )
+            }
         }
     }
 

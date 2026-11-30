@@ -3118,7 +3118,16 @@ fun CameraScreen(
                 val isOrdinaryPhotoJpeg = mode == "Pro" &&
                     (nightShotMode == "off" || livePhotoEnabled) &&
                     !rawCaptureActive && !isComputationalHighResolution
-                if (isOrdinaryPhotoJpeg) {
+                val isSingleJpegPhotoCapture =
+                    outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG &&
+                        !rawCaptureActive &&
+                        !livePhotoEnabled &&
+                        !isComputationalHighResolution &&
+                        !(mode == "Pro" && nightShotMode != "off") &&
+                        !hdrExtensionActive &&
+                        !nightExtensionActive &&
+                        !nativeProcessingExtensionActive
+                if (isSingleJpegPhotoCapture) {
                     val stillCharacteristics = activeFacingId?.takeIf { it.isNotBlank() }?.let { id ->
                         runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
                     }
@@ -3129,7 +3138,7 @@ fun CameraScreen(
                         ?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
                         ?.toSet().orEmpty()
                     val qualityModes = selectCamera2StillCaptureQualityModes(
-                        ordinarySinglePhoto = true,
+                        ordinarySinglePhoto = isSingleJpegPhotoCapture,
                         availableNoiseReductionModes = availableNoiseModes,
                         availableEdgeModes = availableEdgeModes,
                         highQualityNoiseReductionMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,
@@ -3150,7 +3159,7 @@ fun CameraScreen(
                     }
                     android.util.Log.i(
                         "FUJI_STILL_QUALITY",
-                        "ordinarySinglePhoto=true noiseReduction=" +
+                        "ordinarySinglePhoto=$isSingleJpegPhotoCapture noiseReduction=" +
                             (qualityModes.noiseReduction?.toString() ?: "HAL_DEFAULT") +
                             " edge=" + (qualityModes.edge?.toString() ?: "HAL_DEFAULT") +
                             " advertisedNoise=$availableNoiseModes advertisedEdge=$availableEdgeModes"

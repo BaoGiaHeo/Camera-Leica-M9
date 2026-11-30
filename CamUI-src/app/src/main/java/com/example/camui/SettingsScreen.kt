@@ -19,6 +19,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -49,6 +50,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -58,6 +60,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -257,28 +260,17 @@ fun SettingsScreen(
                         Offset(size.width * 0.80f, size.height * 0.22f)
                     )
                 }
-                AnimatedContent(
-                    targetState = selectedCategory,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = {
-                        (
-                            fadeIn(tween(if (AnimaT.isSystemReducedMotion(context)) 0 else Tuning.SETTINGS_TAB_MS)) +
-                                slideInHorizontally(
-                                    initialOffsetX = { it / 32 },
-                                    animationSpec = tween(if (AnimaT.isSystemReducedMotion(context)) 0 else Tuning.SETTINGS_TAB_MS)
-                                )
-                        ) togetherWith (
-                            fadeOut(tween(if (AnimaT.isSystemReducedMotion(context)) 0 else 110)) +
-                                slideOutHorizontally(
-                                    targetOffsetX = { -it / 42 },
-                                    animationSpec = tween(if (AnimaT.isSystemReducedMotion(context)) 0 else 110)
-                                )
-                        )
-                    },
-                    label = "Fuji 4.0 Settings detail"
-                ) { detailTitle ->
+                key(selectedCategory) {
+                    val detailAlpha = remember { Animatable(0f) }
+                    LaunchedEffect(Unit) {
+                        if (AnimaT.isSystemReducedMotion(context)) {
+                            detailAlpha.snapTo(1f)
+                        } else {
+                            detailAlpha.animateTo(1f, tween(140))
+                        }
+                    }
                     SettingsDetailPage(
-                        title = detailTitle,
+                        title = selectedCategory,
                         onBack = {},
                         ratioIdx = ratioIdx,
                         onRatio = onRatio,
@@ -289,7 +281,7 @@ fun SettingsScreen(
                         focusPeaking = focusPeaking,
                         onFocusPeaking = onFocusPeaking,
                         embedded = true,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = detailAlpha.value },
                         onOpenBackup = {
                             categoryBeforeBackup = selectedCategory
                             selectedCategory = "Sao lưu & Khôi phục"

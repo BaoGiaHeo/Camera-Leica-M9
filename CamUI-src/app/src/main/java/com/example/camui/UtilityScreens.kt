@@ -3720,15 +3720,10 @@ fun applyCameraWatermark(
                         rect.bottom.toInt().coerceAtMost(outHeight)
                     )
                 }
-            val watermarkBackgroundColor = if (
-                settings.invert ||
-                settings.layout == WatermarkLayoutType.BLACK ||
-                settings.layout == WatermarkLayoutType.DOT_DARK
-            ) {
-                0xFF0F0F12.toInt()
-            } else {
-                AndroidColor.WHITE
-            }
+            val watermarkBackgroundColor = watermarkVerificationBackgroundColor(
+                settings.layout,
+                settings.invert
+            )
             val frame = if (watermarkEnabled) {
                 WatermarkStage.printed(
                     uri,
@@ -3763,7 +3758,7 @@ fun applyCameraWatermark(
                     "watermarkMarker=${sinkResult.marker} layout=" + settings.layout.id +
                     " original=" + bounds.outWidth + "x" + bounds.outHeight +
                     " output=" + outWidth + "x" + outHeight +
-                    " ratio=" + outWidth + ":" + outHeight +
+                    " ratio=" + outWidth + ":" + outHeight + " verificationBackground=" + String.format(Locale.US, "#%08X", watermarkBackgroundColor) +
                     " captureTimestamp=$captureTimestampMillis saveMode=" + settings.saveMode +
                     " GPS_EXIF_PRESERVED=" + sourceExif.containsKey(ExifInterface.TAG_GPS_LATITUDE)
             )

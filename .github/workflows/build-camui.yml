@@ -58,7 +58,7 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
-            CamUI-src/app/src/main/java/com/example/camui/CameraTuning.kt \
+            CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \
             CamUI-src/app/src/main/java/com/example/camui/UtilityScreens.kt \

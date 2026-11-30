@@ -474,7 +474,7 @@ object PhotoOutputResolution {
                     null
                 )
             }
-            watchdog.beginStage("xác minh JPEG 200MP / tối thiểu 180MP đã lưu", Tuning.LUNA_DREAM_30_VERIFY_BUDGET_MS)
+            watchdog.beginStage("xác minh JPEG 180MP đã lưu", Tuning.LUNA_DREAM_30_VERIFY_BUDGET_MS)
             verifyStoredOutput(context, uri, width, height)
             watchdog.finish()
             Log.i(

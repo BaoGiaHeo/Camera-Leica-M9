@@ -3465,7 +3465,8 @@ fun applyCameraWatermark(
     onStageDuration: ((String, Long) -> Unit)? = null,
     applyFilter: Boolean = true,
     captureTimestampMillis: Long = System.currentTimeMillis(),
-    forceSkipWatermark: Boolean = false
+    forceSkipWatermark: Boolean = false,
+    onFilterCommitted: ((Boolean) -> Unit)? = null
 ): Boolean {
     val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     val watermarkEnabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(preferences)
@@ -3741,6 +3742,10 @@ fun applyCameraWatermark(
             }
             val sinkResult = ImageSink.write(context, frame, onStageDuration)
             check(sinkResult.written) { "ImageSink could not publish the final photo" }
+            // The filter is committed once ImageSink has published these exact pixels.
+            // A later watermark-marker/pixel verification failure must not cause the
+            // finalizer to re-apply the same LUT to an already-filtered merged image.
+            onFilterCommitted?.invoke(filterApplied)
             check(sinkResult.marker == if (watermarkEnabled) "FM-WM=1" else "FM-WM=0") {
                 "ImageSink watermark marker does not match the selected preference"
             }

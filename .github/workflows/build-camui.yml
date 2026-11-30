@@ -55,10 +55,10 @@ jobs:
           mkdir -p source-artifacts
           zip -q source-artifacts/FujiFilm-Mode-5.8.0-Package-4-source-files.zip \
             CamUI-src/app/build.gradle.kts \
+            CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
-            CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
-            CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CameraTuning.kt \
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \
             CamUI-src/app/src/main/java/com/example/camui/UtilityScreens.kt \
@@ -66,12 +66,13 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/LegacyColorAdjustmentCleanup.kt \
             CamUI-src/app/src/main/java/com/example/camui/NightShotProcessor.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamStageWatchdog.kt \
-            CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
-            CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
-            CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
+            CamUI-src/app/src/main/java/com/example/camui/FaceDetectionFrameLimiter.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CameraLookCatalog.kt \
             CamUI-src/app/src/test/java/com/example/camui/LandscapeRotationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/PhotoOutputResolutionWatermarkTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/LegacyCameraLookRecipeTest.kt \
+            CamUI-src/app/src/test/java/com/example/camui/FaceDetectionFrameLimiterTest.kt \
+            .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
       - name: Upload installable APKs

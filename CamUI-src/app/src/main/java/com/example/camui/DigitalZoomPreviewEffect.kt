@@ -15,19 +15,27 @@ import android.view.View
 internal class DigitalZoomPreviewEffect {
     private val runtimeShader: RuntimeShader? = if (Build.VERSION.SDK_INT >= 33) {
         runCatching { RuntimeShader(FRAGMENT_SHADER) }
-            .onFailure { Log.w(TAG, "AGSL Lanczos preview shader unavailable; use View scale fallback", it) }
+            .onFailure { Log.w(TAG, "AGSL preview shader unavailable; use View scale fallback", it) }
             .getOrNull()
     } else null
 
     private val renderEffect: RenderEffect? = if (Build.VERSION.SDK_INT >= 33) {
         runtimeShader?.let { shader ->
             runCatching { RenderEffect.createRuntimeShaderEffect(shader, "inputShader") }
-                .onFailure { Log.w(TAG, "Could not create the Lanczos preview RenderEffect", it) }
+                .onFailure { Log.w(TAG, "Could not create the preview RenderEffect", it) }
                 .getOrNull()
         }
     } else null
-    private var renderEffectApplied = false
 
+    private var renderEffectApplied = false
+    private var lastCropScale = Float.NaN
+    private var lastWidth = 0
+    private var lastHeight = 0
+
+    /**
+     * Installs or updates the digital crop. The RenderEffect chain is installed only when
+     * the zoom shader first becomes active; subsequent W/T frames update one GPU uniform.
+     */
     fun apply(view: View, digitalCropRatio: Float): String {
         val ratio = digitalCropRatio.takeIf { it.isFinite() && it > 1.001f } ?: 1f
         if (ratio <= 1f) {
@@ -38,22 +46,60 @@ internal class DigitalZoomPreviewEffect {
         if (Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
             view.width > 0 && view.height > 0
         ) {
-            runtimeShader.setFloatUniform("viewSize", view.width.toFloat(), view.height.toFloat())
-            runtimeShader.setFloatUniform("cropScale", ratio)
-            renderEffectApplied = true
-            CameraLutPreviewEffect.updateBaseEffect(view, renderEffect)
+            updateShaderUniforms(view, ratio)
+            if (!renderEffectApplied) {
+                renderEffectApplied = true
+                CameraLutPreviewEffect.updateBaseEffect(view, renderEffect)
+            } else {
+                view.invalidate()
+            }
             view.scaleX = 1f
             view.scaleY = 1f
-            return "AGSL_LANCZOS3"
+            lastCropScale = ratio
+            return "AGSL_GPU_UNIFORM"
         }
 
         if (Build.VERSION.SDK_INT >= 31 && renderEffectApplied) {
             renderEffectApplied = false
             CameraLutPreviewEffect.updateBaseEffect(view, null)
         }
-        view.scaleX = ratio
-        view.scaleY = ratio
+        if (view.scaleX != ratio || view.scaleY != ratio) {
+            view.scaleX = ratio
+            view.scaleY = ratio
+        }
+        lastCropScale = ratio
         return "VIEW_SCALE_FALLBACK"
+    }
+
+    fun updateCropScale(view: View, digitalCropRatio: Float) {
+        val ratio = digitalCropRatio.takeIf { it.isFinite() && it > 1.001f } ?: 1f
+        if (kotlin.math.abs(ratio - lastCropScale) <= 0.0005f &&
+            view.width == lastWidth && view.height == lastHeight
+        ) return
+
+        if (ratio <= 1f) {
+            clear(view)
+            return
+        }
+
+        if (Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
+            view.width > 0 && view.height > 0 && renderEffectApplied
+        ) {
+            updateShaderUniforms(view, ratio)
+            // Updating a RuntimeShader uniform is enough. Do not rebuild/re-attach the
+            // RenderEffect chain on each zoom frame; that was invalidating the live preview.
+            view.invalidate()
+            lastCropScale = ratio
+            return
+        }
+        apply(view, ratio)
+    }
+
+    private fun updateShaderUniforms(view: View, ratio: Float) {
+        runtimeShader?.setFloatUniform("viewSize", view.width.toFloat(), view.height.toFloat())
+        runtimeShader?.setFloatUniform("cropScale", ratio)
+        lastWidth = view.width
+        lastHeight = view.height
     }
 
     fun currentRenderEffect(): RenderEffect? =
@@ -64,8 +110,11 @@ internal class DigitalZoomPreviewEffect {
             renderEffectApplied = false
             CameraLutPreviewEffect.updateBaseEffect(view, null)
         }
-        view.scaleX = 1f
-        view.scaleY = 1f
+        if (view.scaleX != 1f) view.scaleX = 1f
+        if (view.scaleY != 1f) view.scaleY = 1f
+        lastCropScale = 1f
+        lastWidth = view.width
+        lastHeight = view.height
     }
 
     private companion object {

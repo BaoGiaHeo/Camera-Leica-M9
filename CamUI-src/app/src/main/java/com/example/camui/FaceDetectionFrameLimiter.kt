@@ -2,7 +2,7 @@ package com.example.camui
 
 /**
  * Limits the ML Kit fallback analyzer to no more than the requested frames per second.
- * The default 24fps keeps face/eye tracking responsive without processing every camera
+ * The default 15fps keeps face/eye tracking responsive without processing every camera
  * frame on devices whose analyzer stream runs at 30/60fps.
  */
 internal fun shouldRunFaceDetectionFrame(

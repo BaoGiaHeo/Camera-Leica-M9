@@ -1493,6 +1493,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         }
     }
 }
+}
 
 // ---------------------------------------------------------------------
 // 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""

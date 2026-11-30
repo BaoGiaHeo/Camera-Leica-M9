@@ -31,7 +31,31 @@ if [ "$ready" -ne 1 ]; then
 fi
 echo "framework_ready=1" >> emulator-artifacts/command-status.txt
 
-adb install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > emulator-artifacts/install.txt 2>&1
+# PackageManager can briefly drop its Binder endpoint after a cold emulator boot.
+# Retry only the install transport/service boundary; the APK itself is not rebuilt here.
+install_ok=0
+: > emulator-artifacts/install.txt
+for attempt in $(seq 1 5); do
+  attempt_log="emulator-artifacts/install-attempt-$attempt.txt"
+  if timeout 90s adb install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > "$attempt_log" 2>&1; then
+    cat "$attempt_log" >> emulator-artifacts/install.txt
+    install_ok=1
+    echo "install_attempt=$attempt" >> emulator-artifacts/command-status.txt
+    break
+  fi
+  cat "$attempt_log" >> emulator-artifacts/install.txt
+  printf '\\nretry_attempt=%s\\n' "$attempt" >> emulator-artifacts/install.txt
+  adb reconnect device > "emulator-artifacts/adb-reconnect-$attempt.txt" 2>&1 || true
+  timeout 30s adb wait-for-device > "emulator-artifacts/adb-wait-install-$attempt.txt" 2>&1 || true
+  adb shell service check package > "emulator-artifacts/package-service-$attempt.txt" 2>&1 || true
+  timeout 20s adb shell cmd package list packages > "emulator-artifacts/package-manager-probe-$attempt.txt" 2>&1 || true
+  sleep 5
+done
+if [ "$install_ok" -ne 1 ]; then
+  echo "package_manager_install_unavailable=1" >> emulator-artifacts/command-status.txt
+  adb logcat -b all -d -v threadtime -t 16000 > emulator-artifacts/logcat-install-failure.txt 2>&1 || true
+  exit 21
+fi
 echo "install=0" >> emulator-artifacts/command-status.txt
 # Precompile the very large Compose camera entry point before cold launch. This keeps
 # first-run bytecode verification from starving Google Play services on the small CI VM.

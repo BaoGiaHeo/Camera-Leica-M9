@@ -343,7 +343,8 @@ internal object WatermarkRenderer {
         fonts: Fonts,
         dark: Boolean
     ) {
-        val footerTop = geometry.photoRect.bottom
+        val footer = geometry.footerRect ?: return
+        val footerTop = footer.top
         val centerX = geometry.canvasWidth * 0.5f
         val s = geometry.shortSide * settings.sizeScale
         val primary = if (dark) WHITE else BLACK
@@ -356,40 +357,55 @@ internal object WatermarkRenderer {
             color = secondary
             this.textSize = textSize
             isAntiAlias = true
+            textAlign = Paint.Align.LEFT
         }
         val modelPaint = Paint().apply {
             typeface = fonts.semibold
             color = primary
             this.textSize = textSize
             isAntiAlias = true
+            textAlign = Paint.Align.LEFT
         }
         val label = "Shot on "
-        val model = metadata.cameraName
-        val baseLogoHeight = textSize * 1.18f
+        val model = metadata.cameraName.trim()
+        val baseLogoHeight = textSize * 1.12f
         val baseLogoWidth = baseLogoHeight * 6.2f
-        val gap = textSize * 0.40f
         val availableWidth = geometry.canvasWidth * 0.92f
-        val naturalWidth = labelPaint.measureText(label) + modelPaint.measureText(model) + gap + baseLogoWidth
-        val fitScale = (availableWidth / naturalWidth.coerceAtLeast(1f)).coerceIn(0.65f, 1f)
+        val naturalWidth = labelPaint.measureText(label) + modelPaint.measureText(model) +
+            baseLogoWidth + textSize * 0.16f
+        val fitScale = (availableWidth / naturalWidth.coerceAtLeast(1f)).coerceIn(0.50f, 1f)
         labelPaint.textSize = textSize * fitScale
         modelPaint.textSize = textSize * fitScale
         val labelWidth = labelPaint.measureText(label)
         val modelWidth = modelPaint.measureText(model)
         val logoHeight = baseLogoHeight * fitScale
         val logoWidth = baseLogoWidth * fitScale
-        val groupWidth = labelWidth + modelWidth + gap + logoWidth
-        var x = centerX - groupWidth * 0.5f
-        val baseline = footerTop + s * 0.078f
-        canvas.drawText(label, x, baseline, labelPaint)
-        x += labelWidth
-        canvas.drawText(model, x, baseline, modelPaint)
-        x += modelWidth + gap
-        val textCenterY = baseline + (modelPaint.ascent() + modelPaint.descent()) * 0.5f
+        val group = watermarkCaptionBrandLayout(
+            canvasWidth = geometry.canvasWidth.toFloat(),
+            labelWidth = labelWidth,
+            modelWidth = modelWidth,
+            logoWidth = logoWidth,
+            textSize = textSize * fitScale
+        )
+        val rowCount = 1 +
+            (if (settings.fields.focalLength || settings.fields.aperture ||
+                settings.fields.shutter || settings.fields.iso) 1 else 0) +
+            (if (location.isNotBlank()) 1 else 0)
+        val centers = when (rowCount) {
+            1 -> listOf(0.50f)
+            2 -> listOf(0.34f, 0.72f)
+            else -> listOf(0.25f, 0.55f, 0.84f)
+        }
+        val row1CenterY = footerTop + footer.height * centers[0]
+        val baseline = row1CenterY - (modelPaint.ascent() + modelPaint.descent()) * 0.5f
+        canvas.drawText(label, group.left, baseline, labelPaint)
+        canvas.drawText(model, group.modelLeft, baseline, modelPaint)
+        val textCenterY = row1CenterY
         drawLogo(
             context, canvas,
             WatermarkRect(
-                x, textCenterY - logoHeight * 0.5f,
-                x + logoWidth, textCenterY + logoHeight * 0.5f
+                group.logoLeft, textCenterY - logoHeight * 0.5f,
+                group.logoRight, textCenterY + logoHeight * 0.5f
             ),
             dark
         )
@@ -401,14 +417,17 @@ internal object WatermarkRenderer {
             if (f.shutter) metadata.shutter.takeIf { it.isNotBlank() }?.let(::add)
             if (f.iso) metadata.iso.takeIf { it.isNotBlank() }?.let { add("ISO" + it.removePrefix("ISO").trim()) }
         }.joinToString("  ")
-        drawMeasuredText(
-            canvas, line2, centerX, footerTop + s * 0.125f,
-            geometry.canvasWidth * 0.90f, s * 0.019f,
-            fonts.regular, secondary, fonts.regularCapRatio
-        )
+        var rowIndex = 1
+        if (line2.isNotBlank()) {
+            drawMeasuredText(
+                canvas, line2, centerX, footerTop + footer.height * centers[rowIndex++],
+                geometry.canvasWidth * 0.90f, s * 0.019f,
+                fonts.regular, secondary, fonts.regularCapRatio
+            )
+        }
         if (location.isNotBlank()) {
             drawMeasuredText(
-                canvas, location, centerX, footerTop + s * 0.172f,
+                canvas, location, centerX, footerTop + footer.height * centers[rowIndex],
                 geometry.canvasWidth * 0.90f, s * 0.019f,
                 fonts.regular, secondary, fonts.regularCapRatio
             )

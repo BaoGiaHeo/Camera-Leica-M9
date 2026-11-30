@@ -30,9 +30,9 @@ data class PhotoOutputResult(
 }
 
 /**
- * LunaDream output sizing. It preserves the source frame ratio and reduces the
- * requested target only when the current device heap cannot safely hold the output bitmap.
- * Resampling sets pixel dimensions; it does not create optical detail.
+ * LunaDream output sizing preserves the source frame ratio. LunaDream 3.0 requires its
+ * configured 180MP target to fit the available safe heap; it fails rather than silently
+ * saving a smaller file. Resampling sets pixel dimensions; it does not create optical detail.
  */
 /**
  * Returns the largest output target that can fit in the currently available RGB_565
@@ -115,7 +115,7 @@ object PhotoOutputResolution {
         if (adaptiveMinimumPixels != null || useNativeTileEncoder) {
             if (adaptiveMinimumPixels != null) {
                 require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) {
-                    "LunaDream 3.0 requests 200MP and requires at least the 180MP safe minimum"
+                    "LunaDream 3.0 targets exactly 180MP and must not silently downscale below that target"
                 }
             }
             val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 990L / 1000L)
@@ -155,8 +155,8 @@ object PhotoOutputResolution {
             require(sourceWidth > 0 && sourceHeight > 0) { "Invalid source size" }
 
             // Measure remaining heap after the source RGB_565 bitmap has been decoded.
-            // LunaDream 3.0 may reduce only its output pixel target when the desired size
-            // cannot fit; every other mode keeps the strict exact-target behavior.
+            // LunaDream 3.0 uses one fixed 180MP output target. If the safe heap budget cannot
+            // hold that target, capture is rejected before publishing a deceptively smaller JPEG.
             val runtime = Runtime.getRuntime()
             val usedHeap = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
             val freeHeapHeadroom = (runtime.maxMemory() - usedHeap).coerceAtLeast(0L)

@@ -632,7 +632,9 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                         }
                     }
                 }
-            }"""@Composable
+            }"""
+        check(source.contains(filterPanelOld)) { "Fuji 3.2 filter panel animation anchor not found." }
+        val filterSwatchHelper = """@Composable
 private fun FilterLookSwatch(id: String, selected: Boolean) {
     val key = id.lowercase()
     val colours = when {

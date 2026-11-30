@@ -3933,14 +3933,34 @@ private fun ToolToggle(
     checked: Boolean,
     onChecked: (Boolean) -> Unit
 ) {
+    val cardShape = RoundedCornerShape(9.dp)
     Row(
-        Modifier.fillMaxWidth().padding(bottom = 10.dp).background(FujiSkin.lcd).border(1.dp, Color(0xFF344247)).padding(horizontal = 9.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth()
+            .padding(bottom = 8.dp)
+            .shadow(7.dp, cardShape)
+            .clip(cardShape)
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.78f), cardShape)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        FujiIconGlyph(icon, Modifier.size(18.dp), FujiSkin.lcdGreen)
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(description, color = CamColors.Sub, fontSize = 11.sp)
+        Box(
+            Modifier.size(30.dp).clip(RoundedCornerShape(6.dp))
+                .background(FujiDepthTokens.inset)
+                .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.55f), RoundedCornerShape(6.dp)),
+            contentAlignment = Alignment.Center
+        ) { FujiIconGlyph(icon, Modifier.size(17.dp), FujiSkin.orange) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, color = Color(0xFFEAF2F1), fontWeight = FontWeight.SemiBold, fontSize = 11.sp, maxLines = 1)
+            Text(
+                description,
+                color = Color(0xFF8FA3A0),
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         FujiSwitch(checked = checked, onCheckedChange = onChecked)
     }

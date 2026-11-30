@@ -7,7 +7,7 @@ import org.junit.Test
 class PhotoOutputResolutionWatermarkTest {
     @Test
     fun verificationRectangleFollowsFullFrameResampling() {
-        val description = "CAMERA=FUJIFILM\\nFM-WM-RECT=10,20,30,40;BG=-1;BASE=AAAA"
+        val description = "CAMERA=FUJIFILM\nFM-WM-RECT=10,20,30,40;BG=-1;BASE=AAAA"
         val remapped = PhotoOutputResolution.remapWatermarkVerificationRect(
             description = description,
             cropLeft = 0,
@@ -17,7 +17,7 @@ class PhotoOutputResolutionWatermarkTest {
             outputWidth = 200,
             outputHeight = 300
         )
-        assertTrue(remapped.startsWith("CAMERA=FUJIFILM\\n"))
+        assertTrue(remapped.startsWith("CAMERA=FUJIFILM\n"))
         assertTrue(remapped.contains("FM-WM-RECT=20,60,60,120;BG=-1;BASE=AAAA"))
     }
 

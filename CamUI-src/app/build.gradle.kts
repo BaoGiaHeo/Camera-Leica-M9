@@ -1618,11 +1618,11 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         val focusLabelOld = "Box(r(1512f, 418f, 328f, 20f)"
         check(source.contains(focusLabelOld)) { "Lower focus label anchor missing." }
         source = source.replace(focusLabelOld, "Box(r(1390f, 418f, 210f, 20f)")
-        val focusRulerOld = "TickRuler(r(1390f, 440f, 210f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
+        val focusRulerOld = "TickRuler(r(1510f, 440f, 328f, 22f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
         check(source.contains(focusRulerOld)) { "Lower focus ruler anchor missing." }
         source = source.replace(
             focusRulerOld,
-            """TickRuler(r(1512f, 440f, 185f, 22f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)
+            """TickRuler(r(1390f, 440f, 210f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)
         MetalButton(
             r(1450f, 462f, 90f, 28f),
             d(8f),
@@ -1634,7 +1634,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         )
         check(source.contains("val onFocusAuto: () -> Unit = {}") &&
             source.contains("onClick = actions.onFocusAuto") &&
-            source.contains("r(1559f, 466f, 90f, 28f)") &&
+            source.contains("r(1450f, 462f, 90f, 28f)") &&
             source.contains("items(state.filterRows, key = { row -> row.first })") &&
             source.contains("shadowElevation = 3.dp.toPx()")
         ) {

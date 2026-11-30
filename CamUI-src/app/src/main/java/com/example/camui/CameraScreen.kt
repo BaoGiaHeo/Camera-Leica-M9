@@ -5705,70 +5705,79 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     processingProgress = 27
                                                 }
                                                 val mergeStartedAtMs = SystemClock.elapsedRealtime()
-                                                nightShotMerged = NightShotProcessor.mergeFramesIntoUri(
-                                                    context, stackedFrames, saved,
-                                                    when {
-                                                        captureUseLunaDream30 ->
-                                                            NightShotProcessor.MergeMode.LUNA_DREAM_3_0
-                                                        captureUseLunaDream25 ->
-                                                            NightShotProcessor.MergeMode.LUNA_DREAM_2_5
-                                                        captureUseRawDream20 || captureUseLunaDream20 ->
-                                                            NightShotProcessor.MergeMode.LUNA_DREAM_2_0
-                                                        captureUseLunaDream15 ->
-                                                            NightShotProcessor.MergeMode.LUNA_DREAM_1_5
-                                                        captureUseMilkyWayStack ->
-                                                            NightShotProcessor.MergeMode.MILKY_WAY_STACK
-                                                        else -> NightShotProcessor.MergeMode.NIGHT_AVERAGE
-                                                    },
-                                                    onFailure = { reason, failure ->
-                                                        lunaDreamFailureReason = reason
-                                                        if (captureUseLunaDream) {
-                                                            LunaDreamDiagnostics.record(
-                                                                context,
-                                                                "MERGE_CALLBACK_FAILURE",
-                                                                "mode=" + captureLunaDreamModeLabel +
-                                                                    "; reason=$reason; validFrames=${stackedFrames.size}",
+                                                var mergeFailureReason: String? = null
+                                                nightShotMerged = withContext(Dispatchers.Default) {
+                                                    NightShotProcessor.mergeFramesIntoUri(
+                                                        context, stackedFrames, saved,
+                                                        when {
+                                                            captureUseLunaDream30 ->
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_3_0
+                                                            captureUseLunaDream25 ->
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_2_5
+                                                            captureUseRawDream20 || captureUseLunaDream20 ->
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_2_0
+                                                            captureUseLunaDream15 ->
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_1_5
+                                                            captureUseMilkyWayStack ->
+                                                                NightShotProcessor.MergeMode.MILKY_WAY_STACK
+                                                            else -> NightShotProcessor.MergeMode.NIGHT_AVERAGE
+                                                        },
+                                                        onFailure = { reason, failure ->
+                                                            // The merge now runs off-main; defer Compose state writes until
+                                                            // withContext returns to the camera coroutine's Main dispatcher.
+                                                            mergeFailureReason = reason
+                                                            if (captureUseLunaDream) {
+                                                                LunaDreamDiagnostics.record(
+                                                                    context,
+                                                                    "MERGE_CALLBACK_FAILURE",
+                                                                    "mode=" + captureLunaDreamModeLabel +
+                                                                        "; reason=$reason; validFrames=${stackedFrames.size}",
+                                                                    failure
+                                                                )
+                                                            }
+                                                            android.util.Log.e(
+                                                                "FUJI_LUNADREAM",
+                                                                "Merge failed; preserving original JPEG as fallback: $reason",
                                                                 failure
                                                             )
+                                                        },
+                                                        onProgress = { mergeProgress ->
+                                                            mainExecutor.execute {
+                                                                processingLabel = when {
+                                                                    captureUseLunaDream15 && mergeProgress >= 90 ->
+                                                                        "LunaDream 1.5 Render · khử nhiễu và phục hồi chi tiết"
+                                                                    captureUseLunaDream15 ->
+                                                                        "LunaDream 1.5 · căn chỉnh và ghép ${stackedFrames.size}/5 khung"
+                                                                    captureUseRawDream20 && mergeProgress >= 90 ->
+                                                                        "RawDream 2.0 Render · hoàn thiện ảnh JPEG"
+                                                                    captureUseRawDream20 ->
+                                                                        "RawDream 2.0 · căn chỉnh và ghép 8 khung"
+                                                                    captureUseLunaDream30 && mergeProgress >= 90 ->
+                                                                        "LunaDream 3.0 Render · phục hồi vi chi tiết"
+                                                                    captureUseLunaDream30 ->
+                                                                        "LunaDream 3.0 · căn chỉnh và ghép 8 khung"
+                                                                    captureUseLunaDream25 && mergeProgress >= 90 ->
+                                                                        "LunaDream 3.0 Render · khử nhiễu và phục hồi chi tiết thích ứng"
+                                                                    captureUseLunaDream25 ->
+                                                                        "LunaDream 3.0 · căn chỉnh và ghép 8 khung"
+                                                                    captureUseLunaDream20 && mergeProgress >= 90 ->
+                                                                        "LunaDream 2.0 Render · khử nhiễu và phục hồi chi tiết"
+                                                                    captureUseLunaDream20 ->
+                                                                        "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
+                                                                    captureUseNightShot -> "NightShotMode: căn khung và giảm nhiễu"
+                                                                    captureUseMilkyWayStack -> "Milky Way: căn chỉnh sao và giảm nhiễu"
+                                                                    else -> "Multi-frame: ghép 5 khung"
+                                                                }
+                                                                processingProgress = maxOf(
+                                                                    processingProgress,
+                                                                    (27 + mergeProgress * 0.55f).toInt().coerceIn(27, 82)
+                                                                )
+                                                            }
                                                         }
-                                                        android.util.Log.e(
-                                                            "FUJI_LUNADREAM",
-                                                            "Merge failed; preserving original JPEG as fallback: $reason",
-                                                            failure
-                                                        )
-                                                    }
-                                                ) { mergeProgress ->
-                                                    mainExecutor.execute {
-                                                        processingLabel = when {
-                                                            captureUseLunaDream15 && mergeProgress >= 90 ->
-                                                                "LunaDream 1.5 Render · khử nhiễu và phục hồi chi tiết"
-                                                            captureUseLunaDream15 ->
-                                                                "LunaDream 1.5 · căn chỉnh và ghép ${stackedFrames.size}/5 khung"
-                                                            captureUseRawDream20 && mergeProgress >= 90 ->
-                                                                "RawDream 2.0 Render · hoàn thiện ảnh JPEG"
-                                                            captureUseRawDream20 ->
-                                                                "RawDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                            captureUseLunaDream30 && mergeProgress >= 90 ->
-                                                                "LunaDream 3.0 Render · phục hồi vi chi tiết"
-                                                            captureUseLunaDream30 ->
-                                                                "LunaDream 3.0 · căn chỉnh và ghép 8 khung"
-                                                            captureUseLunaDream25 && mergeProgress >= 90 ->
-                                                                "LunaDream 3.0 Render · khử nhiễu và phục hồi chi tiết thích ứng"
-                                                            captureUseLunaDream25 ->
-                                                                "LunaDream 3.0 · căn chỉnh và ghép 8 khung"
-                                                            captureUseLunaDream20 && mergeProgress >= 90 ->
-                                                                "LunaDream 2.0 Render · khử nhiễu và phục hồi chi tiết"
-                                                            captureUseLunaDream20 ->
-                                                                "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                            captureUseNightShot -> "NightShotMode: căn khung và giảm nhiễu"
-                                                            captureUseMilkyWayStack -> "Milky Way: căn chỉnh sao và giảm nhiễu"
-                                                            else -> "Multi-frame: ghép 5 khung"
-                                                        }
-                                                        processingProgress = maxOf(
-                                                            processingProgress,
-                                                            (27 + mergeProgress * 0.55f).toInt().coerceIn(27, 82)
-                                                        )
-                                                    }
+                                                    )
+                                                }
+                                                if (mergeFailureReason != null) {
+                                                    lunaDreamFailureReason = mergeFailureReason
                                                 }
                                                 mergeDurationMs = SystemClock.elapsedRealtime() - mergeStartedAtMs
                                                 if (!nightShotMerged && captureUseLunaDream20Stack) {

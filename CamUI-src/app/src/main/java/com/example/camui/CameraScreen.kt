@@ -9165,8 +9165,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         .height(contentHeight)
                         .clip(
                             RoundedCornerShape(
-                                if (isDefaultFourThree) 0.dp
-                                else Tuning.CAMERA_PREVIEW_INNER_RADIUS_DP.dp * designScale
+                                Tuning.CAMERA_PREVIEW_INNER_RADIUS_DP.dp * designScale
                             )
                         )
                 ) {

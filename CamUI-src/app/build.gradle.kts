@@ -479,11 +479,12 @@ private fun HudText(
         shadow = null,
         drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = outlineWidth)
     )
-    Box(modifier) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         if (numericReadout) {
             BasicText(text, Modifier.matchParentSize(), style = outlineStyle)
         }
-        BasicText(text, Modifier.matchParentSize(), style = fillStyle)
+        // Fill text owns measurement; outline is laid over exactly the same bounds.
+        BasicText(text, style = fillStyle)
     }
 }
 
@@ -1173,7 +1174,10 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             source.contains("r(1068f, 468f, 100f, 180f)")
         ) { "5.4.0 side-key column bounds were not generated." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
-        check(source.contains("private fun HudText(")) { "Per-glyph HUD renderer missing." }
+        check(source.contains("private fun HudText(") &&
+            hudReplacement.contains("BasicText(text, style = fillStyle)") &&
+            hudReplacement.contains("contentAlignment = Alignment.Center")
+        ) { "Per-glyph HUD renderer missing or not intrinsically measured." }
         check(!source.contains("HudText(\"AF-L\"") && !source.contains("1080P/30FPS")) {
             "Removed AF-L / 1080P/30FPS labels remain in the generated HUD."
         }

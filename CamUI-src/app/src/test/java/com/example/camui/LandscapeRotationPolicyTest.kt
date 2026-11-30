@@ -29,10 +29,30 @@ class DeviceRotationPolicyTest {
         assertFalse(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_180))
         assertTrue(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_270))
     }
-    @Test fun cameraXRotationIsUsedOnlyWhenMetadataIsNeutral() {
-        assertTrue(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, false, 0, 90))
-        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, true, 0, 90))
-        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, false, 270, 90))
-        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(false, false, 0, 90))
+    @Test fun cameraXRotationIsUsedOnlyWhenMetadataIsNeutralAndAspectMatches() {
+        assertTrue(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, false, 0, 90, cameraXAspectError = 0.02f
+        ))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, true, 0, 90, cameraXAspectError = 0.02f
+        ))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, false, 270, 90, cameraXAspectError = 0.02f
+        ))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, false, 0, 90, cameraXAspectError = 0.20f
+        ))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            false, false, 0, 90, cameraXAspectError = 0.02f
+        ))
+    }
+
+    @Test fun explicitMetadataMustMatchTargetGeometryBeforeItWins() {
+        assertEquals(CaptureOrientationSource.RAW_PIXELS,
+            CaptureOrientationPolicy.chooseSource(true, 0.25f, false, 0.18f, 0.01f))
+        assertEquals(CaptureOrientationSource.METADATA,
+            CaptureOrientationPolicy.chooseSource(true, 0.01f, true, 0.01f, 0.25f))
+        assertEquals(CaptureOrientationSource.CAMERAX,
+            CaptureOrientationPolicy.chooseSource(false, Float.POSITIVE_INFINITY, true, 0.01f, 0.25f))
     }
 }

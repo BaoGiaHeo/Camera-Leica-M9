@@ -22,3 +22,45 @@ internal fun watermarkLogoHeightFraction(size: String?): Float = when (size?.upp
  */
 internal fun watermarkAutoUsesLightPlate(luminance: Float): Boolean =
     luminance.isFinite() && luminance <= 0.5f
+
+internal data class WatermarkCaptionBrandLayout(
+    val left: Float,
+    val labelRight: Float,
+    val modelLeft: Float,
+    val modelRight: Float,
+    val logoLeft: Float,
+    val logoRight: Float,
+    val groupWidth: Float
+)
+
+/** Keeps the Shot-on text and FUJIFILM mark as one centered, tightly spaced group. */
+internal fun watermarkCaptionBrandLayout(
+    canvasWidth: Float,
+    labelWidth: Float,
+    modelWidth: Float,
+    logoWidth: Float,
+    textSize: Float
+): WatermarkCaptionBrandLayout {
+    require(canvasWidth.isFinite() && canvasWidth > 0f)
+    require(labelWidth.isFinite() && labelWidth >= 0f)
+    require(modelWidth.isFinite() && modelWidth >= 0f)
+    require(logoWidth.isFinite() && logoWidth >= 0f)
+    require(textSize.isFinite() && textSize > 0f)
+    val gap = textSize * 0.16f
+    val groupWidth = labelWidth + modelWidth + gap + logoWidth
+    val left = (canvasWidth - groupWidth) * 0.5f
+    val labelRight = left + labelWidth
+    val modelLeft = labelRight
+    val modelRight = modelLeft + modelWidth
+    val logoLeft = modelRight + gap
+    val logoRight = logoLeft + logoWidth
+    return WatermarkCaptionBrandLayout(
+        left = left,
+        labelRight = labelRight,
+        modelLeft = modelLeft,
+        modelRight = modelRight,
+        logoLeft = logoLeft,
+        logoRight = logoRight,
+        groupWidth = groupWidth
+    )
+}

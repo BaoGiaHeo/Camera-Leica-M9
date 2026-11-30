@@ -61,6 +61,12 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraHardwareScanner.kt \
             CamUI-src/app/src/main/java/com/example/camui/Camera2Info.kt \
+            CamUI-src/app/src/main/java/com/example/camui/ColorPipelineParams.kt \
+            CamUI-src/app/src/main/java/com/example/camui/ImageSink.kt \
+            CamUI-src/app/src/main/java/com/example/camui/WatermarkGeometry.kt \
+            CamUI-src/app/src/main/java/com/example/camui/WatermarkRenderer.kt \
+            CamUI-src/app/src/test/java/com/example/camui/ColorPipelineParamsPolicyTest.kt \
+            CamUI-src/app/src/test/java/com/example/camui/WatermarkLayoutMigrationTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraLookApplicationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/Camera2StillCaptureQualityPolicy.kt \
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \

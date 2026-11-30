@@ -191,7 +191,7 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         // overlay instead of recomposing the full camera controls/HUD tree.
         // Match Kotlin tokens rather than exact indentation: the compressed source can
         // contain harmless whitespace changes without changing the generated UI contract.
-        val horizonStateProperty = Regex("""val horizonRollDegrees\\s*:\\s*Float\\s*=\\s*0f,""")
+        val horizonStateProperty = Regex("""val horizonRollDegrees\s*:\s*Float\s*=\s*0f,""")
         check(horizonStateProperty.containsMatchIn(source)) {
             "Horizon State property anchor missing."
         }
@@ -200,7 +200,7 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
             "val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"
         )
         val horizonCanvas = Regex(
-            """rotate\\(state\\.horizonRollDegrees,\\s*Offset\\(centerX,\\s*centerY\\)\\)\\s*\\{\\s*val levelColor = if \\(kotlin\\.math\\.abs\\(state\\.horizonRollDegrees\\) <= 0\\.5f\\) C\\.Green else C\\.Yellow"""
+            """rotate\(state\.horizonRollDegrees,\s*Offset\(centerX,\s*centerY\)\)\s*\{\s*val levelColor = if \(kotlin\.math\.abs\(state\.horizonRollDegrees\) <= 0\.5f\) C\.Green else C\.Yellow"""
         )
         check(horizonCanvas.containsMatchIn(source)) {
             "Horizon Canvas draw anchor missing."

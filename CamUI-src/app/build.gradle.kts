@@ -1087,7 +1087,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
         // Match the HUD shadow declaration by line, not by its exact source formatting.
         // The upstream CameraUi source can vary in whitespace between revisions.
-        val hudShadowLine = Regex("""(?m)^([ \\t]*)val hudShadow\\s*=\\s*Shadow\\([^\\r\\n]*$""")
+        val hudShadowLine = Regex("""(?m)^([ ]*)val hudShadow *= *Shadow(.*)$""")
         val hudShadowMatches = hudShadowLine.findAll(source).toList()
         check(hudShadowMatches.size <= 1) {
             "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
@@ -1106,7 +1106,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             }
             source.replace(
                 hudFunction,
-                hudFunction + "\\n    val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+                hudFunction + "\n    val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
             )
         }
         check(source.contains("0.78f * (1f - themeMix * 0.45f)")) {

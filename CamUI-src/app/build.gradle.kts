@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 49
-        versionName = "5.9.5"
+        versionCode = 50
+        versionName = "6.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -198,9 +198,9 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         m.graphicsLayer {
             // A dark shadow disappears on the black live-preview surface. Use a
             // restrained cool-gray edge glow so the battery glyph remains legible.
-            shadowElevation = 8.dp.toPx()
-            ambientShadowColor = Color(0xFF9DAEB6).copy(alpha = 0.42f)
-            spotShadowColor = Color(0xFFD9E8ED).copy(alpha = 0.52f)
+            shadowElevation = 14.dp.toPx()
+            ambientShadowColor = Color(0xFFB9C9CE).copy(alpha = 0.68f)
+            spotShadowColor = Color(0xFFE4F5FA).copy(alpha = 0.84f)
             shape = RoundedCornerShape(4.dp)
             clip = false
         }
@@ -1305,8 +1305,8 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(!source.contains("HudText(\"AF-L\"") && !source.contains("1080P/30FPS")) {
             "Removed AF-L / 1080P/30FPS labels remain in the generated HUD."
         }
-        check(source.contains("shadowElevation = 8.dp.toPx()") &&
-            source.contains("spotShadowColor = Color(0xFFD9E8ED).copy(alpha = 0.52f)")) {
+        check(source.contains("shadowElevation = 14.dp.toPx()") &&
+            source.contains("spotShadowColor = Color(0xFFE4F5FA).copy(alpha = 0.84f)")) {
             "Battery icon contrast shadow was not generated."
         }
 

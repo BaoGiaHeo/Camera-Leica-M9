@@ -31,6 +31,51 @@ import kotlin.random.Random
 internal object CameraPreviewProcessingEffect {
     private const val TAG = "FUJI_PREVIEW_EFFECT"
     private const val SEED = 0x5F17A
+
+    private val screenXfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+    private val lastSlowFrameLogAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+    private val auroraShaderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val sparklePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val prismShiftColors = intArrayOf(0x18FF667E, 0x184BDAFF, 0x18A2FFB9)
+    private val prismShiftOffsets = floatArrayOf(-1f, 0f, 1f)
+    private val prismShiftPaints = Array(3) { index ->
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = prismShiftColors[index]
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            xfermode = screenXfermode
+        }
+    }
+    private val sparkleSpecs = run {
+        val random = Random(SEED xor 0x77A)
+        List(16) { index ->
+            val x = 0.03f + random.nextFloat() * 0.94f
+            val y = 0.03f + random.nextFloat() * 0.94f
+            val size = 4f + random.nextFloat() * 6f
+            val frequency = 0.4f + random.nextFloat() * 0.6f
+            val phase = random.nextFloat() * 2f * PI.toFloat()
+            val color = when (index % 3) {
+                0 -> 0xFFFFFFFF.toInt()
+                1 -> 0xFFFFE6B8.toInt()
+                else -> 0xFFBFD6FF.toInt()
+            }
+            SparkleSpec(x, y, size, frequency, phase, color, index)
+        }
+    }
+    private data class SparkleSpec(
+        val x: Float, val y: Float, val size: Float,
+        val frequency: Float, val phase: Float, val color: Int, val index: Int
+    )
+    private data class RainbowBorderCache(
+        val width: Float, val height: Float, val density: Float,
+        val rect: RectF, val sweep: SweepGradient, val matrix: android.graphics.Matrix,
+        val glow: Paint, val edge: Paint
+    )
+    @Volatile private var rainbowBorderCache: RainbowBorderCache? = null
+    private val rainbowBorderLock = Any()
+    private var prismShiftPaintDensity = Float.NaN
+    private val blurFilterCache = HashMap<Int, BlurMaskFilter>()
+
     private const val AGSL = """
         uniform float2 uResolution;
         uniform float uTime;
@@ -153,13 +198,28 @@ internal object CameraPreviewProcessingEffect {
         }
         val elapsedUs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000L
         if (elapsedUs > 3_000L) {
-            Log.w(TAG, "SLOW_FRAME mode=" + mode + " renderUs=" + elapsedUs +
-                " size=" + width.toInt() + "x" + height.toInt())
+            val nowMs = SystemClock.elapsedRealtime()
+            val previous = lastSlowFrameLogAtMs.get()
+            // A per-frame warning becomes its own source of I/O and log-buffer pressure.
+            // Preserve visibility into slow effects, but emit at most one sample every 2s.
+            if ((previous == 0L || nowMs - previous >= 2_000L) &&
+                lastSlowFrameLogAtMs.compareAndSet(previous, nowMs)
+            ) {
+                Log.w(TAG, "SLOW_FRAME mode=" + mode + " renderUs=" + elapsedUs +
+                    " size=" + width.toInt() + "x" + height.toInt())
+            }
         }
     }
 
     private fun screenBlend(paint: Paint) {
-        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.SCREEN)
+        paint.xfermode = screenXfermode
+    }
+
+    private fun cachedBlur(radiusPx: Float): BlurMaskFilter {
+        val key = (radiusPx.coerceAtLeast(0.25f) * 4f).toInt().coerceAtLeast(1)
+        return blurFilterCache.getOrPut(key) {
+            BlurMaskFilter(key / 4f, BlurMaskFilter.Blur.NORMAL)
+        }
     }
 
     private fun drawAuroraShader(
@@ -182,11 +242,9 @@ internal object CameraPreviewProcessingEffect {
             shader.setFloatUniform("uHold", if (hold) 1f else 0f)
             shader.setFloatUniform("uBloom", if (bloom) 1f else 0f)
             shader.setFloatUniform("uDensity", density.coerceAtLeast(0.5f))
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.shader = shader
-                if (Build.VERSION.SDK_INT >= 29) blendMode = BlendMode.SCREEN
-            }
-            canvas.drawRect(0f, 0f, width, height, paint)
+            auroraShaderPaint.shader = shader
+            if (Build.VERSION.SDK_INT >= 29) auroraShaderPaint.blendMode = BlendMode.SCREEN
+            canvas.drawRect(0f, 0f, width, height, auroraShaderPaint)
             drawPrismChromaticShift(canvas, width, height, time, density)
             drawSparkles(canvas, width, height, time, false, density)
         }.onFailure {
@@ -243,32 +301,39 @@ internal object CameraPreviewProcessingEffect {
         // inset clipped the wide blurred stroke, especially along the lower edge.
         val safeInset = 12f * density.coerceAtLeast(0.5f)
         if (width <= safeInset * 2f || height <= safeInset * 2f) return
-        val rect = RectF(safeInset, safeInset, width - safeInset, height - safeInset)
-        val colors = intArrayOf(
-            0xFFFF6F91.toInt(), 0xFFFFC16F.toInt(), 0xFFD9E66F.toInt(),
-            0xFF65DDB1.toInt(), 0xFF64C8FF.toInt(), 0xFF9C91FF.toInt(),
-            0xFFE18BFA.toInt(), 0xFFFF6F91.toInt()
-        )
-        val sweep = SweepGradient(width * 0.5f, height * 0.5f, colors, null)
-        sweep.setLocalMatrix(android.graphics.Matrix().apply {
-            setRotate((time * 54f) % 360f, width * 0.5f, height * 0.5f)
-        })
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 7f * density
-            shader = sweep
-            this.alpha = (alpha * 85f).toInt().coerceIn(0, 255)
-            maskFilter = BlurMaskFilter(5f * density, BlurMaskFilter.Blur.NORMAL)
-            screenBlend(this)
+        val cache = synchronized(rainbowBorderLock) {
+            val existing = rainbowBorderCache
+            if (existing != null && existing.width == width && existing.height == height &&
+                existing.density == density
+            ) {
+                existing
+            } else {
+                val rect = RectF(safeInset, safeInset, width - safeInset, height - safeInset)
+                val colors = RAINBOW_BORDER_COLORS
+                val sweep = SweepGradient(width * 0.5f, height * 0.5f, colors, null)
+                val matrix = android.graphics.Matrix()
+                val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 7f * density
+                    shader = sweep
+                    maskFilter = BlurMaskFilter(5f * density, BlurMaskFilter.Blur.NORMAL)
+                    xfermode = screenXfermode
+                }
+                val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f * density
+                    shader = sweep
+                }
+                RainbowBorderCache(width, height, density, rect, sweep, matrix, glow, edge)
+                    .also { rainbowBorderCache = it }
+            }
         }
-        canvas.drawRoundRect(rect, 10f, 10f, glow)
-        val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = 2f * density
-            shader = sweep
-            this.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
-        }
-        canvas.drawRoundRect(rect, 10f, 10f, edge)
+        cache.matrix.setRotate((time * 54f) % 360f, width * 0.5f, height * 0.5f)
+        cache.sweep.setLocalMatrix(cache.matrix)
+        cache.glow.alpha = (alpha * 85f).toInt().coerceIn(0, 255)
+        cache.edge.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+        canvas.drawRoundRect(cache.rect, 10f, 10f, cache.glow)
+        canvas.drawRoundRect(cache.rect, 10f, 10f, cache.edge)
     }
 
     private fun drawPrism(canvas: Canvas, width: Float, height: Float, time: Float) {
@@ -281,18 +346,13 @@ internal object CameraPreviewProcessingEffect {
         val sy = cy + height * 0.091f
         val ex = cx + width * 0.25f
         val ey = cy - height * 0.091f
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeWidth = width * 0.18f
-            strokeCap = Paint.Cap.ROUND
-            shader = LinearGradient(
-                sx, sy, ex, ey,
-                intArrayOf(0x00FFFFFF, 0x1CFF9FC4, 0x1C9FEAFF, 0x1CFFFFFF, 0x00FFFFFF),
-                null, Shader.TileMode.CLAMP
-            )
-            maskFilter = BlurMaskFilter(width * 0.035f, BlurMaskFilter.Blur.NORMAL)
-            screenBlend(this)
-        }
-        canvas.drawLine(sx, sy, ex, ey, paint)
+        prismPaint.strokeWidth = width * 0.18f
+        prismPaint.shader = LinearGradient(
+            sx, sy, ex, ey,
+            PRISM_COLORS, null, Shader.TileMode.CLAMP
+        )
+        prismPaint.maskFilter = cachedBlur(width * 0.035f)
+        canvas.drawLine(sx, sy, ex, ey, prismPaint)
     }
 
     private fun drawPrismChromaticShift(canvas: Canvas, width: Float, height: Float, time: Float, density: Float) {
@@ -305,19 +365,21 @@ internal object CameraPreviewProcessingEffect {
         val sy = cy + height * 0.091f
         val ex = cx + width * 0.25f
         val ey = cy - height * 0.091f
-        val offset = 2.5f * density
-        val colours = intArrayOf(0x18FF667E, 0x184BDAFF, 0x18A2FFB9)
-        val shifts = floatArrayOf(-offset, 0f, offset)
-        for (index in shifts.indices) {
-            val shift = shifts[index]
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = colours[index]
-                strokeWidth = density
-                strokeCap = Paint.Cap.ROUND
-                maskFilter = BlurMaskFilter(1.2f * density, BlurMaskFilter.Blur.NORMAL)
-                screenBlend(this)
+        if (prismShiftPaintDensity != density) {
+            prismShiftPaintDensity = density
+            prismShiftPaints.forEach { paint ->
+                paint.strokeWidth = density
+                paint.maskFilter = cachedBlur(1.2f * density)
             }
-            canvas.drawLine(sx + shift, sy - shift * 0.364f, ex + shift, ey - shift * 0.364f, paint)
+        }
+        val offset = 2.5f * density
+        for (index in prismShiftOffsets.indices) {
+            val shift = prismShiftOffsets[index] * offset
+            canvas.drawLine(
+                sx + shift, sy - shift * 0.364f,
+                ex + shift, ey - shift * 0.364f,
+                prismShiftPaints[index]
+            )
         }
     }
 
@@ -325,33 +387,24 @@ internal object CameraPreviewProcessingEffect {
         canvas: Canvas, width: Float, height: Float, time: Float,
         static: Boolean, density: Float
     ) {
-        val random = Random(SEED xor 0x77A)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-        }
-        repeat(16) { index ->
-            val x = (0.03f + random.nextFloat() * 0.94f) * width
-            val y = (0.03f + random.nextFloat() * 0.94f) * height
+        sparkleSpecs.forEach { star ->
+            val x = star.x * width
+            val y = star.y * height
             val nearEdge = min(min(x, width - x) / width, min(y, height - y) / height) < 0.26f
-            val size = (4f + random.nextFloat() * 6f) * density
-            val freq = 0.4f + random.nextFloat() * 0.6f
-            val phase = random.nextFloat() * 2f * PI.toFloat()
-            val twinkle = if (static) 0.78f else 0.55f + 0.45f * (0.5f + 0.5f * sin(time * 2f * PI.toFloat() * freq + phase))
-            if (!nearEdge) return@repeat
-            val color = when (index % 3) {
-                0 -> 0xFFFFFFFF.toInt()
-                1 -> 0xFFFFE6B8.toInt()
-                else -> 0xFFBFD6FF.toInt()
+            if (!nearEdge) return@forEach
+            val twinkle = if (static) 0.78f else {
+                0.55f + 0.45f * (0.5f + 0.5f * sin(time * 2f * PI.toFloat() * star.frequency + star.phase))
             }
-            paint.color = color
-            paint.alpha = (twinkle * 185f).toInt().coerceIn(0, 255)
-            paint.strokeWidth = 0.7f * density
-            canvas.drawLine(x - size, y, x + size, y, paint)
-            canvas.drawLine(x, y - size, x, y + size, paint)
-            if (index % 2 == 0) {
-                paint.strokeWidth = 0.6f * density
-                canvas.drawLine(x - size * 0.55f, y - size * 0.55f, x + size * 0.55f, y + size * 0.55f, paint)
-                canvas.drawLine(x - size * 0.55f, y + size * 0.55f, x + size * 0.55f, y - size * 0.55f, paint)
+            val size = star.size * density
+            sparklePaint.color = star.color
+            sparklePaint.alpha = (twinkle * 185f).toInt().coerceIn(0, 255)
+            sparklePaint.strokeWidth = 0.7f * density
+            canvas.drawLine(x - size, y, x + size, y, sparklePaint)
+            canvas.drawLine(x, y - size, x, y + size, sparklePaint)
+            if (star.index % 2 == 0) {
+                sparklePaint.strokeWidth = 0.6f * density
+                canvas.drawLine(x - size * 0.55f, y - size * 0.55f, x + size * 0.55f, y + size * 0.55f, sparklePaint)
+                canvas.drawLine(x - size * 0.55f, y + size * 0.55f, x + size * 0.55f, y - size * 0.55f, sparklePaint)
             }
         }
     }
@@ -363,21 +416,15 @@ internal object CameraPreviewProcessingEffect {
     ) {
         val maxStars = if (simple) 60 else 140
         val visibleCount = ceil(maxStars * progress.coerceIn(0, 100) / 100f).toInt()
-        val vignette = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                width * 0.5f, height * 0.5f, max(width, height) * 0.74f,
-                intArrayOf(0x00000000, 0x1700010A, 0x2D00010A),
-                floatArrayOf(0.45f, 0.78f, 1f), Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawRect(0f, 0f, width, height, vignette)
-        drawMilkyWay(canvas, width, height)
-        // Reuse the per-star paint objects for the whole frame. Allocating two/three
-        // Paint instances for every one of 140 stars caused hundreds of short-lived
-        // objects at the preview frame rate and unnecessary garbage-collection pressure.
-        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        val flarePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 0.6f }
+        val paints = nightSkyPaints(width, height)
+        canvas.drawRect(0f, 0f, width, height, paints.vignette)
+        canvas.save()
+        canvas.rotate(-20f, width * 0.5f, height * 0.5f)
+        canvas.drawRect(-width * 0.25f, height * 0.30f, width * 1.25f, height * 0.58f, paints.milkyWay)
+        canvas.restore()
+        val glowPaint = paints.glow
+        val corePaint = paints.core
+        val flarePaint = paints.flare
         starField.take(visibleCount).forEach { star ->
             val fade = ((progress.coerceIn(0, 100) / 100f - star.threshold) / 0.12f).coerceIn(0f, 1f)
             if (fade <= 0f) return@forEach
@@ -414,30 +461,55 @@ internal object CameraPreviewProcessingEffect {
         }
         if (!reducedMotion && !simple) drawMeteor(canvas, width, height, time, progress, density)
         if (bloom) {
-            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = RadialGradient(
-                    width * 0.5f, height * 0.5f, max(width, height) * 0.78f,
-                    intArrayOf(0x35FFFFFF, 0x0AFFFFFF, 0x00FFFFFF),
-                    floatArrayOf(0f, 0.56f, 1f), Shader.TileMode.CLAMP
-                )
-            }
-            canvas.drawRect(0f, 0f, width, height, glow)
+            canvas.drawRect(0f, 0f, width, height, paints.bloom)
         }
     }
 
-    private fun drawMilkyWay(canvas: Canvas, width: Float, height: Float) {
-        val band = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                0f, 0f, width, height * 0.28f,
-                intArrayOf(0x000C1E4A, 0x16172F6B, 0x194D3578, 0x001A2B66),
-                floatArrayOf(0f, 0.35f, 0.68f, 1f), Shader.TileMode.CLAMP
-            )
-            maskFilter = BlurMaskFilter(height * 0.08f, BlurMaskFilter.Blur.NORMAL)
+    private data class NightSkyPaintCache(
+        val width: Float,
+        val height: Float,
+        val vignette: Paint,
+        val milkyWay: Paint,
+        val bloom: Paint,
+        val glow: Paint,
+        val core: Paint,
+        val flare: Paint
+    )
+
+    @Volatile private var nightSkyPaintCache: NightSkyPaintCache? = null
+
+    private fun nightSkyPaints(width: Float, height: Float): NightSkyPaintCache {
+        val existing = nightSkyPaintCache
+        if (existing != null && existing.width == width && existing.height == height) return existing
+        return synchronized(this) {
+            val second = nightSkyPaintCache
+            if (second != null && second.width == width && second.height == height) return@synchronized second
+            val vignette = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    width * 0.5f, height * 0.5f, max(width, height) * 0.74f,
+                    NIGHT_VIGNETTE_COLORS, NIGHT_VIGNETTE_STOPS, Shader.TileMode.CLAMP
+                )
+            }
+            val milkyWay = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = LinearGradient(
+                    0f, 0f, width, height * 0.28f,
+                    MILKY_WAY_COLORS, MILKY_WAY_STOPS, Shader.TileMode.CLAMP
+                )
+                maskFilter = cachedBlur(height * 0.08f)
+            }
+            val bloom = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = RadialGradient(
+                    width * 0.5f, height * 0.5f, max(width, height) * 0.78f,
+                    BLOOM_COLORS, BLOOM_STOPS, Shader.TileMode.CLAMP
+                )
+            }
+            NightSkyPaintCache(
+                width, height, vignette, milkyWay, bloom,
+                Paint(Paint.ANTI_ALIAS_FLAG),
+                Paint(Paint.ANTI_ALIAS_FLAG),
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 0.6f }
+            ).also { nightSkyPaintCache = it }
         }
-        canvas.save()
-        canvas.rotate(-20f, width * 0.5f, height * 0.5f)
-        canvas.drawRect(-width * 0.25f, height * 0.30f, width * 1.25f, height * 0.58f, band)
-        canvas.restore()
     }
 
     private fun drawMeteor(
@@ -453,17 +525,13 @@ internal object CameraPreviewProcessingEffect {
         val angle = 0.38f
         val tx = x - cos(angle) * length
         val ty = y - sin(angle) * length
-        val trail = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeWidth = 1f * density
-            strokeCap = Paint.Cap.ROUND
-            shader = LinearGradient(
-                tx.toFloat(), ty.toFloat(), x, y,
-                intArrayOf(0x00FFFFFF.toInt(), 0x66BFD6FF, 0xF2FFFFFF.toInt()),
-                floatArrayOf(0f, 0.68f, 1f), Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawLine(tx.toFloat(), ty.toFloat(), x, y, trail)
-        canvas.drawCircle(x, y, 1.5f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() })
+        meteorTrailPaint.strokeWidth = 1f * density
+        meteorTrailPaint.shader = LinearGradient(
+            tx.toFloat(), ty.toFloat(), x, y,
+            METEOR_COLORS, METEOR_STOPS, Shader.TileMode.CLAMP
+        )
+        canvas.drawLine(tx.toFloat(), ty.toFloat(), x, y, meteorTrailPaint)
+        canvas.drawCircle(x, y, 1.5f * density, meteorHeadPaint)
     }
 
     private fun alphaColor(color: Int, alpha: Int): Int =

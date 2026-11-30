@@ -6235,6 +6235,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     captureUseNightShot -> "NightShot"
                                                     captureUseRawDream20 -> "RawDream 2.0"
                                                     captureUseLunaDream15 -> "LunaDream 1.5"
+                                                    captureUseLunaDream20 -> "LunaDream 2.0"
+                                                    captureUseLunaDream30 -> "LunaDream 3.0"
                                                     captureUseLunaDream25 -> "LunaDream 3.0"
                                                     else -> null
                                                 }
@@ -6243,7 +6245,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     targetHeightOverWidth = if (finalCanvasStamped) null else outputHeightOverWidth,
                                                     adaptiveMinimumPixels = if (captureUseLunaDream30) Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS else null,
                                                     useNativeTileEncoder = captureUseNightShot || captureUseLunaDream15 ||
-                                                        captureUseRawDream20 || captureUseLunaDream20 || captureUseLunaDream25,
+                                                        captureUseRawDream20 || captureUseLunaDream20 ||
+                                                        captureUseLunaDream25 || captureUseLunaDream30,
                                                     tileModeLabel = tileModeLabel
                                                 )
                                             } else {

@@ -1115,10 +1115,21 @@ private fun CameraHardwareScannerPanel() {
                             } ?: "Không công bố / không manual focus"
                         )
                         InfoLine("Sensor pixel array", camera.sensorPixels)
+                        InfoLine("Sensor active array", camera.activeArray)
                         InfoLine("Kích thước cảm biến", camera.sensorSizeMm)
+                        InfoLine("Khẩu độ", camera.apertures)
+                        InfoLine("Dải ISO", camera.isoRange)
+                        InfoLine("Thời gian phơi sáng", camera.exposureRange)
+                        InfoLine("Bù sáng AE", camera.evRange)
                         InfoLine("JPEG lớn nhất", camera.jpegMax)
                         InfoLine("RAW_SENSOR lớn nhất", camera.rawMax)
+                        InfoLine("Đèn flash", if (camera.hasFlash) "Có" else "Không / không công bố")
+                        InfoLine("OIS", if (camera.hasOis) "Có" else "Không / không công bố")
                         InfoLine("Hardware level", camera.hardwareLevel)
+                        InfoLine("Capabilities", camera.capabilities.joinToString().ifBlank { "Không công bố" })
+                        InfoLine("AF modes", camera.autofocusModes.joinToString().ifBlank { "Không công bố" })
+                        InfoLine("AE modes", camera.autoExposureModes.joinToString().ifBlank { "Không công bố" })
+                        InfoLine("AWB modes", camera.whiteBalanceModes.joinToString().ifBlank { "Không công bố" })
                         InfoLine(
                             "Zoom số tối đa",
                             camera.maxDigitalZoom?.let {

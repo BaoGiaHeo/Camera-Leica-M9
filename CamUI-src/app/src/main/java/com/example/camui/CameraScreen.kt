@@ -1110,20 +1110,23 @@ fun CameraScreen(
     }
     var zoomOverlayVisible by remember { mutableStateOf(false) }
     var zoomInteractionGeneration by remember { mutableIntStateOf(0) }
+    // Separate transient zoom-bar visibility from camera-result synchronization.
+    // The W/T hold path uses zoomHoldDirection directly and hides immediately on release.
+    var zoomBarInteractionGeneration by remember { mutableIntStateOf(0) }
     val zoomOverlayAlpha by animateFloatAsState(
         targetValue = if (zoomOverlayVisible) 1f else 0f,
         animationSpec = tween(durationMillis = if (zoomOverlayVisible) 120 else 250),
         label = "zoom OSD fade"
     )
-    LaunchedEffect(zoomInteractionGeneration) {
-        val observedGeneration = zoomInteractionGeneration
+    LaunchedEffect(zoomBarInteractionGeneration) {
+        val observedGeneration = zoomBarInteractionGeneration
         if (observedGeneration == 0) return@LaunchedEffect
         if (!zoomOverlayVisible) {
             android.util.Log.d("FUJI_ZOOM_OSD", "SHOW reason=W_T generation=$observedGeneration")
         }
         zoomOverlayVisible = true
         delay(180L)
-        if (zoomInteractionGeneration == observedGeneration) {
+        if (zoomBarInteractionGeneration == observedGeneration) {
             zoomOverlayVisible = false
             android.util.Log.d("FUJI_ZOOM_OSD", "HIDE idleMs=180 generation=$observedGeneration")
         }
@@ -6923,6 +6926,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
     fun animateZoomTo(targetRatio: Float) {
         val activeCamera = camera ?: return
+        zoomBarInteractionGeneration++
         val state = activeCamera.cameraInfo.zoomState.value ?: return
         val zoomAssessment = Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
         val cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(activeCameraDetails, state.maxZoomRatio)
@@ -9444,6 +9448,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
                 zoomInteractionGeneration++
+                zoomBarInteractionGeneration++
                 val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
                 // Drag and pinch share one conflated command stream; commit crop/prefs once
                 // after the gesture settles instead of restarting a long animation per sample.
@@ -9468,6 +9473,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val minimumLog = ln(minimum)
                 val maximumLog = ln(maximum)
                 if (!continuousZoomActive) {
+                    zoomBarInteractionGeneration++
                     val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
                     continuousZoomTargetLog = ln(current)
                     continuousZoomFilteredLog = ln(current)
@@ -9572,7 +9578,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 fullscreenPreview = false,
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
-                zoomBarVisible = zoomOverlayVisible,
+                zoomBarVisible = zoomOverlayVisible || zoomHoldDirection != 0,
                 filterOn = filterDialogVisible || activeFilter != "None",
                 lunaLabel = uiLunaLabel,
                 busy = isProcessing,

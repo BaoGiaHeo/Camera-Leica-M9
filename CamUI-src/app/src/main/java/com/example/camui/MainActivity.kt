@@ -259,6 +259,10 @@ class MainActivity : AppCompatActivity() {
         // Validate the real LUT loader away from the UI thread. A catalog definition
         // alone is not counted as loaded unless its LUT can actually be produced.
         Thread({
+            // Keep the one-time full LUT integrity scan below camera-preview work.
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            }
             var loadedCount = 0
             val failedIds = ArrayList<String>()
             builtInCameraLookPresetDefinitions.forEach { preset ->

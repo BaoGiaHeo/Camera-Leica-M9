@@ -7288,23 +7288,27 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             animationSpec = tween(Tuning.ASPECT_RATIO_ANIMATION_MS, easing = FastOutSlowInEasing),
                             label = "camera-preview-ratio"
                         )
-                        val previewMaxWidth = (maxWidth - 10.dp * designScale).coerceAtLeast(1.dp)
-                        val previewMaxHeight = (maxHeight - 10.dp * designScale).coerceAtLeast(1.dp)
-                        val previewWidth = minOf(previewMaxWidth, previewMaxHeight * animatedFrameWidthOverHeight)
-                        val previewHeight = previewWidth / animatedFrameWidthOverHeight
-                        val frameWidth = previewWidth + 10.dp * designScale
-                        val frameHeight = previewHeight + 10.dp * designScale
+                        val previewMaxWidth = maxWidth.coerceAtLeast(1.dp)
+                        val previewMaxHeight = maxHeight.coerceAtLeast(1.dp)
+                        // Ratio index 1 is the app's default 4:3 viewfinder mode.
+                        // It fills the real bezel opening and relies on PreviewView.FILL_CENTER
+                        // for a centered crop against the camera stream's actual aspect ratio.
+                        // Only explicitly selected alternate ratios are letterboxed inside it.
+                        val isDefaultFourThree = ratioIdx == 1
+                        val previewWidth = if (isDefaultFourThree) {
+                            previewMaxWidth
+                        } else {
+                            minOf(previewMaxWidth, previewMaxHeight * animatedFrameWidthOverHeight)
+                        }
+                        val previewHeight = if (isDefaultFourThree) {
+                            previewMaxHeight
+                        } else {
+                            previewWidth / animatedFrameWidthOverHeight
+                        }
                         Box(
                             Modifier
-                                .width(frameWidth)
-                                .height(frameHeight)
-                                .clip(RoundedCornerShape(16.dp * designScale))
-                                .background(Brush.verticalGradient(listOf(Color(0xFF25282A), Color(0xFF050607))))
-                                .border(Tuning.CAMERA_PREVIEW_BORDER_DP.dp * designScale, Color(0xFF090A0B), RoundedCornerShape(Tuning.CAMERA_PREVIEW_OUTER_RADIUS_DP.dp * designScale))
-                                .padding(start = 5.dp * designScale, top = 5.dp * designScale, end = 5.dp * designScale, bottom = Tuning.CAMERA_PREVIEW_CHIN_EXTRA_DP.dp * designScale)
-                                .clip(RoundedCornerShape(Tuning.CAMERA_PREVIEW_INNER_RADIUS_DP.dp * designScale))
-                                .background(FujiSkin.lcd)
-                                .border(1.dp * designScale, Color.White.copy(alpha = 0.08f), RoundedCornerShape(Tuning.CAMERA_PREVIEW_INNER_RADIUS_DP.dp * designScale))
+                                .width(previewWidth)
+                                .height(previewHeight)
                                 .graphicsLayer { alpha = previewOrientationAlpha.value }
                                 .pointerInput(camera, mode) {
                                     awaitPointerEventScope {
@@ -9154,14 +9158,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     Log.d("LUNA_LAYOUT", "LCD_SLOT ${it.width}px x ${it.height}px (${it.width / previewPxPerDp}dp x ${it.height / previewPxPerDp}dp)")
                 }
         ) {
-            previewContent(Modifier.fillMaxSize().padding(Tuning.CAMERA_PREVIEW_BORDER_DP.dp * designScale))
+            // 5.6.0 Package 1: this slot is already the inner viewfinder opening.
+            // Do not inset PreviewView or its AF overlay; both must use the exact same full window.
+            previewContent(Modifier.fillMaxSize())
             if (!hasCam) {
                 Text(localizedUiText(context, "NO SIGNAL"), color = Color(0xFFE8442B),
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             }
-            BoxWithConstraints(
-                Modifier.fillMaxSize().padding(Tuning.CAMERA_PREVIEW_BORDER_DP.dp * designScale)
-            ) {
+            BoxWithConstraints(Modifier.fillMaxSize()) {
                 AnimatedVisibility(
                     visible = focusReticleVisible && !isProcessing,
                     modifier = Modifier.offset(

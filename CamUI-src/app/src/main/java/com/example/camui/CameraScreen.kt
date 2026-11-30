@@ -708,11 +708,13 @@ fun CameraScreen(
     val faceTrackSmoother = remember { FaceTrackSmoother() }
     val primaryEyeSelector = remember { PrimaryEyeSelector() }
     val eyeSwitchRateTracker = remember { EyeSwitchRateTracker() }
-    var faceTrackCenter by remember { mutableStateOf<Offset?>(null) }
-    var faceTrackSize by remember { mutableStateOf<Offset?>(null) }
-    var faceEyeCenter by remember { mutableStateOf<Offset?>(null) }
-    var faceLeftEyeCenter by remember { mutableStateOf<Offset?>(null) }
-    var faceRightEyeCenter by remember { mutableStateOf<Offset?>(null) }
+    // Face landmarks are AF input, not part of the active HUD. Keep stable holders so
+    // ML Kit updates do not recompose the entire camera screen up to 15 times per second.
+    val faceTrackCenterState = remember { mutableStateOf<Offset?>(null) }
+    val faceTrackSizeState = remember { mutableStateOf<Offset?>(null) }
+    val faceEyeCenterState = remember { mutableStateOf<Offset?>(null) }
+    val faceLeftEyeCenterState = remember { mutableStateOf<Offset?>(null) }
+    val faceRightEyeCenterState = remember { mutableStateOf<Offset?>(null) }
     var preferredFaceCenter by remember { mutableStateOf<Offset?>(null) }
     val preferredFaceCenterState = rememberUpdatedState(preferredFaceCenter)
     var manualAfOverrideUntilMs by remember { mutableLongStateOf(0L) }
@@ -727,11 +729,11 @@ fun CameraScreen(
         faceTrackSmoother.reset()
         primaryEyeSelector.reset()
         if (faceTrackingMode == "off") {
-            faceTrackCenter = null
-            faceTrackSize = null
-            faceEyeCenter = null
-            faceLeftEyeCenter = null
-            faceRightEyeCenter = null
+            faceTrackCenterState.value = null
+            faceTrackSizeState.value = null
+            faceEyeCenterState.value = null
+            faceLeftEyeCenterState.value = null
+            faceRightEyeCenterState.value = null
             preferredFaceCenter = null
             centerAfStatus = 0
         }
@@ -1666,9 +1668,9 @@ fun CameraScreen(
     LaunchedEffect(faceTrackingMode, camera, activeCameraDetails) {
         val active = camera
         if (faceTrackingMode == "off") {
-            faceTrackCenter = null
-            faceTrackSize = null
-            faceEyeCenter = null
+            faceTrackCenterState.value = null
+            faceTrackSizeState.value = null
+            faceEyeCenterState.value = null
             hardwareFaceDetectionAvailable = false
             active?.let { bound ->
                 runCatching {
@@ -1816,10 +1818,9 @@ fun CameraScreen(
     var starTrailExposureStatus by remember { mutableStateOf("Đang kiểm tra hỗ trợ phơi sáng") }
     var lowLightDetected by remember { mutableStateOf(false) }
     var lowLightCandidateStartedAtMs by remember { mutableLongStateOf(0L) }
-    var lowLightMeanLuma by remember { mutableFloatStateOf(1f) }
+    val lowLightMeanLumaState = remember { mutableFloatStateOf(1f) }
     var lowLightIsoActive by remember { mutableStateOf(false) }
     val lowLightDetectedState = rememberUpdatedState(lowLightDetected)
-    val lowLightMeanLumaState = rememberUpdatedState(lowLightMeanLuma)
 
     LaunchedEffect(
         isProcessing,
@@ -2483,11 +2484,11 @@ fun CameraScreen(
                     if (uiCenterMoved) {
                         lastFaceTrackAtMs = now
                         scope.launch(Dispatchers.Main) {
-                            faceTrackCenter = displayedCenter
-                            faceTrackSize = displayedSize
-                            faceEyeCenter = if (faceTrackingModeState.value == "face_eye") displayedEye else null
-                            faceLeftEyeCenter = if (faceTrackingModeState.value == "face_eye") displayedLeftEye else null
-                            faceRightEyeCenter = if (faceTrackingModeState.value == "face_eye") displayedRightEye else null
+                            faceTrackCenterState.value = displayedCenter
+                            faceTrackSizeState.value = displayedSize
+                            faceEyeCenterState.value = if (faceTrackingModeState.value == "face_eye") displayedEye else null
+                            faceLeftEyeCenterState.value = if (faceTrackingModeState.value == "face_eye") displayedLeftEye else null
+                            faceRightEyeCenterState.value = if (faceTrackingModeState.value == "face_eye") displayedRightEye else null
                         }
                     }
                     val focusTargetCamera = if (faceTrackingModeState.value == "face_eye") {
@@ -2507,7 +2508,7 @@ fun CameraScreen(
                         kotlin.math.abs(previousTarget.x - focusTargetCamera.x) +
                         kotlin.math.abs(previousTarget.y - focusTargetCamera.y) >
                         lowLightAfMovementThreshold(lowLightAfActive)
-                    val currentLuma = lowLightMeanLumaState.value
+                    val currentLuma = lowLightMeanLumaState.floatValue
                     val luminanceSceneChanged = lowLightLuminanceSceneChanged(
                         lastLowLightAfLuma,
                         currentLuma,
@@ -2570,11 +2571,11 @@ fun CameraScreen(
                         primaryEyeSelector.reset()
                         lastFaceAfTarget = null
                         scope.launch(Dispatchers.Main) {
-                            faceTrackCenter = null
-                            faceTrackSize = null
-                            faceEyeCenter = null
-                            faceLeftEyeCenter = null
-                            faceRightEyeCenter = null
+                            faceTrackCenterState.value = null
+                            faceTrackSizeState.value = null
+                            faceEyeCenterState.value = null
+                            faceLeftEyeCenterState.value = null
+                            faceRightEyeCenterState.value = null
                             centerAfStatus = 0
                         }
                     }
@@ -3398,8 +3399,8 @@ fun CameraScreen(
                                     if (renderZebra) zebraPoints = overexposed
                                     else if (zebraPoints.isNotEmpty()) zebraPoints = emptyList()
 
-                                    if (kotlin.math.abs(lowLightMeanLuma - normalizedLuma) >= 0.004f) {
-                                        lowLightMeanLuma = normalizedLuma
+                                    if (kotlin.math.abs(lowLightMeanLumaState.floatValue - normalizedLuma) >= 0.004f) {
+                                        lowLightMeanLumaState.floatValue = normalizedLuma
                                     }
                                     val lowLightTransition = updateLowLightAfTransition(
                                         normalizedLuma = normalizedLuma,
@@ -3503,9 +3504,9 @@ fun CameraScreen(
                     }
                 } else {
                     hardwareFaceDetectionAvailable = false
-                    faceTrackCenter = null
-                    faceTrackSize = null
-                    faceEyeCenter = null
+                    faceTrackCenterState.value = null
+                    faceTrackSizeState.value = null
+                    faceEyeCenterState.value = null
                     faceTrackSmoother.reset()
                 }
                 activeCameraDetails = discoveredCamera2.firstOrNull {
@@ -7427,13 +7428,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             manualAfOverrideUntilMs = manualAfOverrideDeadline(SystemClock.elapsedRealtime())
                                             android.util.Log.d(
                                                 "FUJI_AF_OSD",
-                                                "manualTapOverride=true faceBoxPresent=${faceTrackCenter != null} " +
+                                                "manualTapOverride=true faceBoxPresent=${faceTrackCenterState.value != null} " +
                                                     "point=${tapPoint.x},${tapPoint.y} " +
                                                     "preview=${previewView.width}x${previewView.height} " +
                                                     "cameraId=${activeCameraDetails?.id ?: "unknown"}"
                                             )
-                                            val leftEye = faceLeftEyeCenter
-                                            val rightEye = faceRightEyeCenter
+                                            val leftEye = faceLeftEyeCenterState.value
+                                            val rightEye = faceRightEyeCenterState.value
                                             val leftEyeDistance = leftEye?.let {
                                                 kotlin.math.abs(it.x - tapPoint.x) + kotlin.math.abs(it.y - tapPoint.y)
                                             } ?: Float.POSITIVE_INFINITY
@@ -7444,12 +7445,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 when {
                                                     leftEyeDistance <= 0.12f && leftEyeDistance <= rightEyeDistance -> {
                                                         primaryEyeSelector.forceSelect(PrimaryEyeSide.LEFT, SystemClock.elapsedRealtime())
-                                                        faceEyeCenter = leftEye
+                                                        faceEyeCenterState.value = leftEye
                                                         android.util.Log.d("FUJI_FACE_TRACK", "User selected left eye by tap")
                                                     }
                                                     rightEyeDistance <= 0.12f -> {
                                                         primaryEyeSelector.forceSelect(PrimaryEyeSide.RIGHT, SystemClock.elapsedRealtime())
-                                                        faceEyeCenter = rightEye
+                                                        faceEyeCenterState.value = rightEye
                                                         android.util.Log.d("FUJI_FACE_TRACK", "User selected right eye by tap")
                                                     }
                                                 }

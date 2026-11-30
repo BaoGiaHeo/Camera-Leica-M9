@@ -81,6 +81,15 @@ class WatermarkLayoutMigrationTest {
     }
 
     @Test
+    fun watermarkStudioWhiteAndBlackAppearancesDriveTheRenderPolarity() {
+        assertFalse(watermarkAppearanceInvert("White", legacyInvert = true))
+        assertTrue(watermarkAppearanceInvert("Black", legacyInvert = false))
+        assertTrue(watermarkAppearanceInvert("Auto", legacyInvert = true))
+        assertFalse(watermarkAppearanceInvert("Auto", legacyInvert = false))
+        assertTrue(watermarkAppearanceInvert("LiquidGlass", legacyInvert = true))
+    }
+
+    @Test
     fun sizeSettingMovesInFivePercentStepsAndClampsAtTwoSteps() {
         assertEquals(0.90f, WatermarkLayoutSettings(sizeStep = -2).sizeScale, 0.0001f)
         assertEquals(1.00f, WatermarkLayoutSettings(sizeStep = 0).sizeScale, 0.0001f)

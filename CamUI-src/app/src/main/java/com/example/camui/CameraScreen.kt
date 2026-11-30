@@ -148,6 +148,7 @@ import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberCoroutineScope
@@ -206,6 +207,8 @@ import kotlin.math.ln
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -2112,11 +2115,12 @@ fun CameraScreen(
             CameraLutPreviewEffect.clear(previewView)
         }
     }
-    LaunchedEffect(previewView, digitalZoomCropScale, digitalZoomPreviewEffect) {
-        val safeDigitalScale = digitalZoomCropScale.takeIf { it.isFinite() && it >= 1f } ?: 1f
+    LaunchedEffect(previewView, digitalZoomPreviewEffect) {
         previewView.clipToOutline = true
         previewView.outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
-        val renderMethod = digitalZoomPreviewEffect.apply(previewView, safeDigitalScale)
+        val initialScale = digitalZoomCropScaleState.value
+            .takeIf { it.isFinite() && it >= 1f } ?: 1f
+        val renderMethod = digitalZoomPreviewEffect.apply(previewView, initialScale)
         val matrixValues = FloatArray(9)
         previewView.matrix.getValues(matrixValues)
         previewTransformText = String.format(
@@ -2132,9 +2136,15 @@ fun CameraScreen(
             matrixValues[0], matrixValues[1], matrixValues[2],
             matrixValues[3], matrixValues[4], matrixValues[5],
             matrixValues[6], matrixValues[7], matrixValues[8],
-            safeDigitalScale
+            initialScale
         )
         android.util.Log.d("FUJI_ZOOM_PREVIEW_TRANSFORM", previewTransformText)
+        snapshotFlow { digitalZoomCropScaleState.value }
+            .distinctUntilChanged()
+            .collect { nextScale ->
+                val safeScale = nextScale.takeIf { it.isFinite() && it >= 1f } ?: 1f
+                digitalZoomPreviewEffect.updateCropScale(previewView, safeScale)
+            }
     }
     LaunchedEffect(previewView, activeFilter) {
         val prepared = withContext(Dispatchers.IO) {

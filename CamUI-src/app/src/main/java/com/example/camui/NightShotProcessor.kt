@@ -930,7 +930,10 @@ object NightShotProcessor {
                 }
                 if (mode == MergeMode.LUNA_DREAM_2_5 || mode == MergeMode.LUNA_DREAM_3_0) {
                     beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
-                    val fineTextureStrength = if (mode == MergeMode.LUNA_DREAM_3_0) 0.12f else 0.08f
+                    val fineTextureStrength = lunaDreamFineTextureStrength(
+                        enhancedProfile = mode == MergeMode.LUNA_DREAM_3_0
+                    )
+                    Log.i(TAG, "LunaDream fine texture recovery: mode=$mode strength=$fineTextureStrength")
                     applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
@@ -2611,7 +2614,7 @@ object NightShotProcessor {
      * correction is clamped by local neighbourhood range to avoid inventing texture.
      */
     private fun applyLunaDreamFineTextureRecovery(bitmap: Bitmap, strength: Float) {
-        val amount = strength.takeIf { it.isFinite() }?.coerceIn(0.04f, 0.14f) ?: 0.08f
+        val amount = strength.takeIf { it.isFinite() }?.coerceIn(0.04f, 0.18f) ?: 0.08f
         val width = bitmap.width
         val height = bitmap.height
         if (width < 3 || height < 3) return
@@ -2640,17 +2643,18 @@ object NightShotProcessor {
                 val downLeft = luma(nextRow[(x - 1).coerceAtLeast(0)])
                 val downRight = luma(nextRow[(x + 1).coerceAtMost(width - 1)])
                 val diagonalMean = (upLeft + upRight + downLeft + downRight) * 0.25f
-                val edgeDelta = centerLuma - crossMean
-                val edgeMagnitude = kotlin.math.abs(edgeDelta)
-                val coherence = (1f - kotlin.math.abs(crossMean - diagonalMean) / 72f)
-                    .coerceIn(0.18f, 1f)
-                val correction = if (centerLuma in 16f..240f && edgeMagnitude in 2.5f..52f) {
-                    (edgeDelta * amount * coherence).coerceIn(-2.2f, 2.2f)
-                } else 0f
                 val localMin = minOf(centerLuma, leftLuma, rightLuma, upLuma, downLuma, upLeft, upRight, downLeft, downRight)
                 val localMax = maxOf(centerLuma, leftLuma, rightLuma, upLuma, downLuma, upLeft, upRight, downLeft, downRight)
+                val correction = lunaDreamFineTextureCorrection(
+                    centerLuma = centerLuma,
+                    crossMean = crossMean,
+                    diagonalMean = diagonalMean,
+                    localMin = localMin,
+                    localMax = localMax,
+                    strength = amount
+                )
                 val targetLuma = (centerLuma + correction)
-                    .coerceIn((localMin - 1.25f).coerceAtLeast(0f), (localMax + 1.25f).coerceAtMost(255f))
+                    .coerceIn((localMin - 1.5f).coerceAtLeast(0f), (localMax + 1.5f).coerceAtMost(255f))
                 val gain = if (centerLuma > 1f) targetLuma / centerLuma else 1f
                 outputRow[x] = packRgb(
                     (((center ushr 16) and 0xFF) * gain).roundToInt().coerceIn(0, 255),

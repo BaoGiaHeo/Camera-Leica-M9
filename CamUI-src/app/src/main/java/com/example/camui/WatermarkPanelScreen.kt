@@ -157,6 +157,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             .putString("watermark_template", WatermarkLayoutType.preferenceValue(layout))
             .putBoolean("watermark_invert", invert)
             .putString("watermark_style", if (invert) "Black" else "White")
+            .putBoolean("watermark_appearance_mapping_v1", true)
             .putInt("watermark_size_step", sizeStep)
             .putBoolean("watermark_field_name", fields.cameraName)
             .putBoolean("watermark_field_lens", fields.lens)

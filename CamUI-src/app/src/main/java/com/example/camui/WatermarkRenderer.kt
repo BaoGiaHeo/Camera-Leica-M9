@@ -367,17 +367,27 @@ internal object WatermarkRenderer {
             textAlign = Paint.Align.LEFT
         }
         val label = "Shot on "
-        val model = metadata.cameraName.trim()
+        val model = metadata.cameraName.trim().ifBlank { "FUJIFILM" }
         val baseLogoHeight = textSize * 1.12f
         val baseLogoWidth = baseLogoHeight * 6.2f
         val availableWidth = geometry.canvasWidth * 0.92f
-        val naturalWidth = labelPaint.measureText(label) + modelPaint.measureText(model) +
-            baseLogoWidth + textSize * 0.16f
-        val fitScale = (availableWidth / naturalWidth.coerceAtLeast(1f)).coerceIn(0.50f, 1f)
+        val brandGap = textSize * 0.16f
+        val modelWidthBudget = (
+            availableWidth - labelPaint.measureText(label) - baseLogoWidth - brandGap
+        ).coerceAtLeast(textSize * 0.8f)
+        val visibleModelCharacters = modelPaint.breakText(model, true, modelWidthBudget, null)
+        val fittedModel = if (visibleModelCharacters < model.length) {
+            model.take(visibleModelCharacters).trimEnd() + "…"
+        } else {
+            model
+        }
+        val naturalWidth = labelPaint.measureText(label) + modelPaint.measureText(fittedModel) +
+            baseLogoWidth + brandGap
+        val fitScale = (availableWidth / naturalWidth.coerceAtLeast(1f)).coerceIn(0.35f, 1f)
         labelPaint.textSize = textSize * fitScale
         modelPaint.textSize = textSize * fitScale
         val labelWidth = labelPaint.measureText(label)
-        val modelWidth = modelPaint.measureText(model)
+        val modelWidth = modelPaint.measureText(fittedModel)
         val logoHeight = baseLogoHeight * fitScale
         val logoWidth = baseLogoWidth * fitScale
         val group = watermarkCaptionBrandLayout(
@@ -399,7 +409,7 @@ internal object WatermarkRenderer {
         val row1CenterY = footerTop + footer.height * centers[0]
         val baseline = row1CenterY - (modelPaint.ascent() + modelPaint.descent()) * 0.5f
         canvas.drawText(label, group.left, baseline, labelPaint)
-        canvas.drawText(model, group.modelLeft, baseline, modelPaint)
+        canvas.drawText(fittedModel, group.modelLeft, baseline, modelPaint)
         val textCenterY = row1CenterY
         drawLogo(
             context, canvas,

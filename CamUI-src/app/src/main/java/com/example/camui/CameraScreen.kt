@@ -6730,6 +6730,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
             zoomBarDrawRatio.floatValue = next
+            zoomInteractionGeneration++
             zoomBarRequests.trySend(next to false)
         }
     }
@@ -6738,6 +6739,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         zoomHoldDirection = 0
         zoomHoldLastFrameNanos = 0L
         zoomHoldStartedNanos = 0L
+        zoomInteractionGeneration++
         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
     }
 
@@ -7943,6 +7945,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 zoomRatioState = zoomBarDrawRatio,
                                 onZoomRatioChange = { ratio, finished ->
                                     zoomBarDrawRatio.floatValue = ratio
+                                    zoomInteractionGeneration++
                                     zoomBarRequests.trySend(ratio to finished)
                                 },
                                 onProControlTap = { selectedControl ->

@@ -8921,7 +8921,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     fontFamily = Fuji310Font
                                 )
                                 val miniOutputQuality = when (lunaDreamMode) {
-                                    "luna30" -> "200MP"
+                                    "luna30" -> "180MP"
                                     "luna25" -> "180MP"
                                     "luna20" -> "108MP"
                                     "luna15" -> "50MP"

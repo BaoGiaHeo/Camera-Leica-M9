@@ -195,7 +195,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Brush.verticalGradient(listOf(
-                    FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom
+                    FujiDepthTokens.bodyTop, ComposeColor(0xFF1A1D1F), FujiDepthTokens.bodyBottom
                 )))
                 .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(12.dp))
                 .padding(8.dp),
@@ -248,7 +248,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     Modifier.fillMaxHeight().weight(1f).aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Brush.verticalGradient(listOf(
-                            FujiDepthTokens.inset, Color(0xFF111315), FujiDepthTokens.inset
+                            FujiDepthTokens.inset, ComposeColor(0xFF111315), FujiDepthTokens.inset
                         )))
                         .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center

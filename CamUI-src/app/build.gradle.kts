@@ -431,7 +431,7 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         check(hudStart >= 0 && hudEnd > hudStart) { "Fuji 3.2 HUD replacement anchors not found." }
         val hudReplacement = """
 @Composable
-private fun BoxWithConstraintsScope.HudText(
+private fun HudText(
     text: String,
     size: TextUnit,
     color: Color = C.White,

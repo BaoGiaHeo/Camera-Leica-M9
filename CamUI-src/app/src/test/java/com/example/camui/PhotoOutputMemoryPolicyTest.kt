@@ -70,7 +70,7 @@ class PhotoOutputMemoryPolicyTest {
             adaptivePhotoOutputTargetPixels(
                 requestedPixels = 180_000_000L,
                 usableHeapBytes = 420_000_000L,
-                minimumPixels = 180_000_000L
+                minimumPixels = Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
             )
         )
     }

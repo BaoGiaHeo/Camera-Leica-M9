@@ -2759,7 +2759,7 @@ fun CameraScreen(
                             }
                             val liveUiNowMs = SystemClock.elapsedRealtime()
                             val previousLiveUiPublishAtMs = lastLiveExposureUiPublishAtMs.get()
-                            if (CameraAnalysisPolicy.shouldPublishLiveExposureUi(
+                            if (shouldPublishLiveExposureUi(
                                     previousLiveUiPublishAtMs,
                                     liveUiNowMs
                                 ) &&
@@ -3255,7 +3255,7 @@ fun CameraScreen(
                     try {
                         // Keep PreviewView/session alive under Settings, but suspend costly
                         // ML face detection, histogram and peaking analysis while covered.
-                        if (!cameraScreenVisibleState.value) return@setAnalyzer
+                        if (!cameraScreenVisibleState.value) return@Analyzer
                         // Deep Camera2 ZSL ingestion stays disabled with deepBurstEligible=false.
                         // Copying YUV frames every 160 ms had no active consumer and wasted CPU/RAM.
                         val faceDetectionNowMs = SystemClock.elapsedRealtime()
@@ -8306,7 +8306,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     effectPosition = previewEffectPosition.asState(),
                                     freezeVisible = previewFreezeVisible,
                                     completionBloom = previewEffectBloom,
-                                    density = LocalDensity.current.density,
+                                    density = androidx.compose.ui.platform.LocalDensity.current.density,
                                     interactionSource = previewFreezeBlockInteraction
                                 )
                             }

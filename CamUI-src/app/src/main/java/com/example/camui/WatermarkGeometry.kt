@@ -2,6 +2,22 @@ package com.example.camui
 
 import kotlin.math.roundToInt
 
+/**
+ * Exact flat color used by the selected watermark renderer in its footer/canvas.
+ * Keep this in sync with WatermarkRenderer.drawBar/drawDot/drawSplit and the
+ * canvas background used by CAPTION/GALLERY/PALETTE. The inverted BAR is pure
+ * black (not the dark charcoal used by the other inverted layouts).
+ */
+internal fun watermarkVerificationBackgroundColor(
+    layout: WatermarkLayoutType,
+    invert: Boolean
+): Int = when {
+    layout == WatermarkLayoutType.BAR && invert -> 0xFF000000.toInt()
+    invert || layout == WatermarkLayoutType.BLACK || layout == WatermarkLayoutType.DOT_DARK ->
+        0xFF0F0F12.toInt()
+    else -> 0xFFFFFFFF.toInt()
+}
+
 internal enum class WatermarkLayoutType(val id: String) {
     BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
     DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");

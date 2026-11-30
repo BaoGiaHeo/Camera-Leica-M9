@@ -3697,6 +3697,7 @@ fun applyCameraWatermark(
                 val applied = applyCameraLookPixels(context, sourceBitmap, filterPreset, filterCube)
                 filterDurationMs = android.os.SystemClock.elapsedRealtime() - filterStartedAtMs
                 check(applied) { "Selected film look could not be applied to the final photo" }
+                true
             } else false
             if (filterRequested) onStageDuration?.invoke("Bộ lọc", filterDurationMs)
             var watermarkDrawDurationMs = -1L

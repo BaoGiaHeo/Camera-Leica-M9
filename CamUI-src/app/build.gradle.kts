@@ -625,13 +625,31 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                         }
                     }
                     item(key = "filter-original") {
-                        CameraFilterRow("None", "Không (ảnh gốc)", state.activeFilterId == "None", state.lightUi) {
-                            a.onFilterSelect("None")
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(d(9f))
+                        ) {
+                            FilterLookSwatch("None", state.activeFilterId == "None")
+                            Box(Modifier.weight(1f)) {
+                                CameraFilterRow("None", "Không (ảnh gốc)", state.activeFilterId == "None", state.lightUi) {
+                                    a.onFilterSelect("None")
+                                }
+                            }
                         }
                     }
                     items(state.filterRows, key = { row -> row.first }) { row ->
-                        CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) {
-                            a.onFilterSelect(row.first)
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(d(9f))
+                        ) {
+                            FilterLookSwatch(row.first, state.activeFilterId == row.first)
+                            Box(Modifier.weight(1f)) {
+                                CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) {
+                                    a.onFilterSelect(row.first)
+                                }
+                            }
                         }
                     }
                 }

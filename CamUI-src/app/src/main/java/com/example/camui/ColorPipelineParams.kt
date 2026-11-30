@@ -9,8 +9,13 @@ import kotlin.math.roundToInt
  */
 internal fun isNightShotTonePadEnabled(
     nightShotMode: String?,
-    storedEnabled: Boolean
-): Boolean = storedEnabled && nightShotMode.equals("night", ignoreCase = true)
+    storedEnabled: Boolean,
+    cameraMode: String?,
+    lunaDreamMode: String?
+): Boolean = storedEnabled &&
+    nightShotMode.equals("night", ignoreCase = true) &&
+    cameraMode.equals("Pro", ignoreCase = true) &&
+    lunaDreamMode.equals("off", ignoreCase = true)
 
 /**
  * Immutable color recipe shared by the live GPU preview and the JPEG renderer.
@@ -35,7 +40,9 @@ internal data class ColorPipelineParams(
             val active = !lutId.equals("None", ignoreCase = true)
             val tonePadActive = isNightShotTonePadEnabled(
                 nightShotMode = prefs.getString("nightshot_mode", "off"),
-                storedEnabled = prefs.getBoolean("nightshot_tone_pad_enabled", false)
+                storedEnabled = prefs.getBoolean("nightshot_tone_pad_enabled", false),
+                cameraMode = prefs.getString("camera_mode", "Pro"),
+                lunaDreamMode = prefs.getString("lunadream_mode", "off")
             )
             val recipeIntensity = prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
             val manualToneScale = if (active) 1f else if (tonePadActive) recipeIntensity else 0f

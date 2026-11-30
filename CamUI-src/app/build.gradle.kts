@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 41
-        versionName = "5.5.0"
+        versionCode = 42
+        versionName = "5.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -429,7 +429,43 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val hudStart = source.indexOf("@Composable\nprivate fun BoxWithConstraintsScope.Hud(")
         val hudEnd = source.indexOf("\n// ---------------------------------------------------------------------\n// 10. MÀN CHỤP HOÀN CHỈNH", hudStart)
         check(hudStart >= 0 && hudEnd > hudStart) { "Fuji 3.2 HUD replacement anchors not found." }
-        val hudReplacement = """@Composable
+        val hudReplacement = """
+@Composable
+private fun BoxWithConstraintsScope.HudText(
+    text: String,
+    size: TextUnit,
+    color: Color = C.White,
+    align: TextAlign = TextAlign.Center,
+    modifier: Modifier = Modifier,
+    family: FontFamily = FontFamily.SansSerif
+) {
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val outlineWidth = with(density) { 0.6.dp.toPx() }
+    val textShadow = androidx.compose.ui.graphics.Shadow(
+        color = Color.Black.copy(alpha = 0.85f),
+        offset = Offset(0f, with(density) { 1.5.dp.toPx() }),
+        blurRadius = with(density) { 4.dp.toPx() }
+    )
+    val fillStyle = TextStyle(
+        color = color,
+        fontSize = size,
+        fontWeight = FontWeight.Bold,
+        fontFamily = family,
+        textAlign = align,
+        shadow = textShadow
+    )
+    val outlineStyle = fillStyle.copy(
+        color = Color.Black.copy(alpha = 0.5f),
+        shadow = null,
+        drawStyle = androidx.compose.ui.graphics.drawscope.Stroke(width = outlineWidth)
+    )
+    Box(modifier) {
+        BasicText(text, Modifier.matchParentSize(), style = outlineStyle)
+        BasicText(text, style = fillStyle)
+    }
+}
+
+@Composable
 private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
     val dateTime = java.text.SimpleDateFormat("dd/MM/yyyy | HH:mm:ss", Locale.getDefault()).format(java.util.Date())
     val timerValue = if (s.countdown > 0) s.countdown else s.timerSeconds
@@ -443,24 +479,24 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.spacedBy(d(1f))
         ) {
-            if (s.isProcessing) Tx("ĐANG XỬ LÝ", fs(9f), Color(0xFF72E5F0), family = FontFamily.SansSerif)
+            if (s.isProcessing) HudText("ĐANG XỬ LÝ", fs(9f), Color(0xFF72E5F0), family = FontFamily.SansSerif)
             BatteryIcon(Modifier.width(d(56f)).height(d(23f)), s.batteryPct, s.batteryLook)
         }
         Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {
-            Tx("AF-L", fs(15f), C.White, family = FontFamily.SansSerif)
+            HudText("AF-L", fs(15f), C.White, family = FontFamily.SansSerif)
         }
         Box(Modifier.width(d(58f)).height(d(27f)).background(Color(0xFF333638), RoundedCornerShape(d(4f))), Alignment.Center) {
-            Tx("1080P/30FPS", fs(12f), C.White, family = FontFamily.SansSerif)
+            HudText("1080P/30FPS", fs(12f), C.White, family = FontFamily.SansSerif)
         }
         Row(
             Modifier.width(d(125f)).height(d(27f)),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(d(4f))
         ) {
-            Tx("EV : " + String.format(Locale.US, "%.1f", s.ev), fs(20f), C.White, family = FontFamily.SansSerif)
+            HudText("EV : " + String.format(Locale.US, "%.1f", s.ev), fs(20f), C.White, family = FontFamily.SansSerif)
             if (timerValue > 0) {
-                Tx("◷", fs(18f), Color(0xFF79E8F0), family = FontFamily.SansSerif)
-                Tx(timerValue.toString() + "s", fs(15f), C.White, family = FontFamily.SansSerif)
+                HudText("◷", fs(18f), Color(0xFF79E8F0), family = FontFamily.SansSerif)
+                HudText(timerValue.toString() + "s", fs(15f), C.White, family = FontFamily.SansSerif)
             }
         }
     }
@@ -469,11 +505,11 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(d(20f))
     ) {
-        Tx(s.ss, fs(26f), C.White, family = FontFamily.SansSerif)
-        Tx(s.iso, fs(26f), C.White, family = FontFamily.SansSerif)
-        Tx(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.ss, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.iso, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif)
         Box(Modifier.width(d(1.5f)).height(d(25f)).background(Color.White.copy(alpha = 0.72f)))
-        Tx(dateTime, fs(24f), C.White, family = FontFamily.SansSerif)
+        HudText(dateTime, fs(24f), C.White, family = FontFamily.SansSerif)
     }
 }"""
         source = source.substring(0, hudStart) + hudReplacement + source.substring(hudEnd)
@@ -1085,56 +1121,47 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             source.contains("r(1068f, 468f, 100f, 180f)")
         ) { "5.4.0 side-key column bounds were not generated." }
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
-        // Match the HUD shadow declaration by line, not by its exact source formatting.
-        // The upstream CameraUi source can vary in whitespace between revisions.
-        val hudShadowLine = Regex("""(?m)^([ ]*)val hudShadow *= *Shadow(.*)$""")
-        val hudShadowMatches = hudShadowLine.findAll(source).toList()
-        check(hudShadowMatches.size <= 1) {
-            "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
-        }
-        val generatedHudShadow = "val hudShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"
+        // 5.6.0: HUD contrast is a full-bleed, clipped gradient, not an inset rounded card.
         val hudHeaderLines = source.lines().filter { line ->
             val trimmed = line.trim()
-            (trimmed.startsWith("private fun ") || trimmed.startsWith("internal fun ") || trimmed.startsWith("fun ")) &&
-                trimmed.contains("Hud(") && trimmed.endsWith("{")
+            trimmed.startsWith("private fun BoxWithConstraintsScope.Hud(") && trimmed.endsWith("{")
         }
         check(hudHeaderLines.size == 1) {
-            "Expected one generated Hud function, found ${hudHeaderLines.size}."
+            "Expected exactly one generated Hud function, found ${hudHeaderLines.size}."
         }
         val hudHeader = hudHeaderLines.single()
-        if (hudShadowMatches.size == 1) {
-            source = hudShadowLine.replace(source) { match -> match.groupValues[1] + generatedHudShadow }
-        } else {
-            source = source.replace(
-                hudHeader,
-                hudHeader + """
-    val hudShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"""
-            )
+        check(source.contains("private fun BoxWithConstraintsScope.HudText(")) {
+            "5.6.0 per-glyph HUD text renderer was not generated."
         }
-        check(source.contains(generatedHudShadow)) {
-            "5.4.0 HUD shadow patch did not apply."
-        }
-
-        // Add the contrast gradient at the start of the generated Hud function.
-        if (!source.contains("r(174f, 576f, 820f, 110f)")) {
-            val hudContrastBand = """
+        val hudContrastGradient = """
     if (!s.hideOsd) {
         Box(
-            r(174f, 576f, 820f, 110f)
-                .clip(RoundedCornerShape(d(13f)))
+            r(131f, 62f, 905f, 669f)
+                .clip(RoundedCornerShape(d(108f)))
                 .background(
                     Brush.verticalGradient(
-                        listOf(Color.Transparent, Color.Black.copy(alpha = 0.34f), Color.Black.copy(alpha = 0.48f))
+                        colorStops = arrayOf(
+                            0f to Color.Transparent,
+                            0.72f to Color.Transparent,
+                            0.78f to Color.Black.copy(alpha = 0.035f),
+                            0.84f to Color.Black.copy(alpha = 0.113f),
+                            0.90f to Color.Black.copy(alpha = 0.227f),
+                            0.96f to Color.Black.copy(alpha = 0.306f),
+                            1f to Color.Black.copy(alpha = 0.34f)
+                        )
                     )
                 )
         )
     }
 """
-            source = source.replace(hudHeader, hudHeader + hudContrastBand)
+        source = source.replace(hudHeader, hudHeader + hudContrastGradient)
+        check(source.contains("r(131f, 62f, 905f, 669f)")) {
+            "5.6.0 full-width HUD gradient did not use the real preview window."
         }
-        check(source.contains("r(174f, 576f, 820f, 110f)")) {
-            "5.4.0 HUD contrast band did not apply."
+        check(!source.contains("r(174f, 576f, 820f, 110f)")) {
+            "5.5.0 inset HUD card was not removed."
         }
+
         // Remove the three obsolete white L-shaped preview corner guides.
         source = source.replace("""            if (!state.hideOsd) {
                 val m = Color(0xCCFFFFFF); val w = 2f * u
@@ -1494,6 +1521,76 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         check(source.contains("produceState<ImageBitmap?>(null)")) {
             "Procedural leather tile must be created asynchronously and cached."
         }
+        // 5.6.0 GÓI 1: one coordinate system for chassis, viewfinder, AF and right controls.
+        val layoutCorrections = listOf(
+            // Left body: 2576x1189 reference -> 1846x852 design canvas.
+            "Offset(px(92f), py(24f)), Size(px(1072f), py(785f)), CornerRadius(px(72f))" to
+                "Offset(px(102f), py(24f)), Size(px(1055f), py(789f)), CornerRadius(px(72f))",
+            // Inner viewfinder bezel.
+            "Offset(px(118f), py(49f)),\n            Size(px(922f), py(688f)),\n            CornerRadius(px(108f))" to
+                "Offset(px(124f), py(56f)),\n            Size(px(918f), py(682f)),\n            CornerRadius(px(108f))",
+            // Live image and its clipping now exactly follow the inner bezel. No arbitrary zoom.
+            "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(97f))).graphicsLayer { scaleX = 1.04f; scaleY = 1.04f }" to
+                "r(131f, 62f, 905f, 669f).clip(RoundedCornerShape(d(108f)))",
+            "(129f + state.afX * 900f)" to "(131f + state.afX * 905f)",
+            "(60f + state.afY * 680f)" to "(62f + state.afY * 669f)",
+            "(129f + 900f * 0.5f)" to "(131f + 905f * 0.5f)",
+            "(60f + 680f * 0.5f)" to "(62f + 669f * 0.5f)",
+            // Right chassis frame and its edge highlights/shadows.
+            "Offset(px(1199f), py(30f)),\n            Size(px(614f), py(785f))" to
+                "Offset(px(1169f), py(30f)),\n            Size(px(665f), py(789f))",
+            "Offset(px(1198f), py(28f)),\n            Size(px(614f), py(785f))" to
+                "Offset(px(1168f), py(28f)),\n            Size(px(665f), py(789f))",
+            "Offset(px(1197f), py(26f)),\n            Size(px(614f), py(785f))" to
+                "Offset(px(1167f), py(26f)),\n            Size(px(665f), py(789f))",
+            "Offset(px(1196f), py(24f)),\n            Size(px(614f), py(785f))" to
+                "Offset(px(1166f), py(24f)),\n            Size(px(665f), py(789f))",
+            "Offset(px(1200f), py(28f)),\n            Size(px(606f), py(777f))" to
+                "Offset(px(1170f), py(28f)),\n            Size(px(657f), py(781f))",
+            "Offset(px(1290f), py(26f)), Offset(px(1716f), py(26f))" to
+                "Offset(px(1260f), py(26f)), Offset(px(1790f), py(26f))",
+            "Offset(px(1198f), py(114f)), Offset(px(1198f), py(719f))" to
+                "Offset(px(1168f), py(114f)), Offset(px(1168f), py(719f))",
+            "Offset(px(1290f), py(807f)), Offset(px(1716f), py(807f))" to
+                "Offset(px(1260f), py(811f)), Offset(px(1790f), py(811f))",
+            "Offset(px(1808f), py(114f)), Offset(px(1808f), py(719f))" to
+                "Offset(px(1829f), py(114f)), Offset(px(1829f), py(719f))",
+            // Three side keys stay inside the left body and clear the bezel/frame.
+            "r(1068f, 80f, 100f, 180f)" to "r(1056f, 113f, 78f, 83f)",
+            "r(1068f, 274f, 100f, 180f)" to "r(1056f, 214f, 78f, 140f)",
+            "r(1068f, 468f, 100f, 180f)" to "r(1056f, 386f, 78f, 169f)",
+            // SS/ISO/K panel and its inner information window.
+            "r(1218f, 94f, 570f, 306f)" to "r(1210f, 97f, 578f, 305f)",
+            "r(1525f, 123f, 245f, 250f)" to "r(1535f, 132f, 214f, 241f)",
+            // Model chip + Focus bar.
+            "r(1218f, 405f, 150f, 42f)" to "r(1218f, 416f, 150f, 41f)",
+            "r(1382f, 405f, 225f, 42f)" to "r(1382f, 416f, 225f, 41f)",
+            "r(1390f, 405f, 210f, 20f)" to "r(1390f, 416f, 210f, 20f)",
+            "r(1390f, 425f, 210f, 18f)" to "r(1390f, 437f, 210f, 18f)",
+            // T/W and shutter: match the center, outer radius and vertical reference.
+            "r(1630f, 417f, 150f, 155f)" to "r(1639f, 427f, 152f, 159f)",
+            "r(1630f, 581f, 150f, 154f)" to "r(1639f, 594f, 152f, 159f)",
+            "r(1290f, 502f, 244f, 244f)" to "r(1302f, 514f, 250f, 250f)"
+        )
+        for ((before, after) in layoutCorrections) {
+            check(source.contains(before)) {
+                "5.6.0 layout correction anchor is missing: ${before.take(120)}"
+            }
+            source = source.replace(before, after)
+        }
+        check(
+            source.contains("r(131f, 62f, 905f, 669f)") &&
+            source.contains("(131f + state.afX * 905f)") &&
+            source.contains("(62f + state.afY * 669f)") &&
+            source.contains("r(1056f, 113f, 78f, 83f)") &&
+            source.contains("r(1056f, 214f, 78f, 140f)") &&
+            source.contains("r(1056f, 386f, 78f, 169f)") &&
+            source.contains("r(1302f, 514f, 250f, 250f)") &&
+            !source.contains("scaleX = 1.04f; scaleY = 1.04f")
+        ) {
+            "5.6.0 GÓI 1 reference layout or AF geometry is incomplete."
+        }
+
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()
         target.writeText(source, Charsets.UTF_8)

@@ -584,6 +584,7 @@ fun CameraScreen(
     val deepBurstExposureNs = remember { java.util.concurrent.atomic.AtomicLong(10_000_000L) }
     val deepZslLastIngestAtMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val cameraScreenVisibleState = rememberUpdatedState(cameraScreenVisible)
+    val performanceModeState = rememberUpdatedState(performanceMode)
     LaunchedEffect(deepBurstEngine) {
         val report = withContext(Dispatchers.IO) {
             runCatching { DeepSensorInspector.scanAllSensors(context) }
@@ -621,22 +622,30 @@ fun CameraScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val mainExecutor = remember { ContextCompat.getMainExecutor(context) }
-    val analysisExecutor = remember { Executors.newSingleThreadExecutor() }
+    val analysisExecutor = remember {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "FujiCameraAnalysis").apply { isDaemon = true }
+        }
+    }
     val faceDetector = remember {
         FaceDetection.getClient(
             FaceDetectorOptions.Builder()
                 .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
                 .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
                 .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_ALL)
+                // Face classification probabilities are not consumed by AF/eye selection.
+                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
                 .setMinFaceSize(0.08f)
                 .enableTracking()
                 .build()
         )
     }
     val faceDetectionBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    DisposableEffect(faceDetector) {
-        onDispose { runCatching { faceDetector.close() } }
+    DisposableEffect(faceDetector, analysisExecutor) {
+        onDispose {
+            runCatching { faceDetector.close() }
+            analysisExecutor.shutdownNow()
+        }
     }
     val initialDeviceRotation = remember(localView) {
         localView.display?.rotation ?: Surface.ROTATION_0
@@ -779,20 +788,27 @@ fun CameraScreen(
         mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0)
             .getBoolean("viewfinder_level_enabled", true))
     }
-    var levelVisible by remember { mutableStateOf(levelSensor != null) }
     var horizonRollDegrees by remember { mutableFloatStateOf(0f) }
     val levelFilter = remember(levelSensor) { OneEuroFilter() }
     DisposableEffect(sensorManager, levelSensor, levelEnabled) {
         if (sensorManager == null || levelSensor == null || !levelEnabled) {
-            levelVisible = false
+            if (kotlin.math.abs(horizonRollDegrees) >= 0.02f) horizonRollDegrees = 0f
             onDispose { }
         } else {
             val rotationMatrix = FloatArray(9)
+            var lastPublishedLevelSampleNs = 0L
             val listener = object : SensorEventListener {
                 override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
 
                 override fun onSensorChanged(event: SensorEvent?) {
                     val sample = event ?: return
+                    if (!CameraAnalysisPolicy.shouldPublishLevelSample(
+                            lastPublishedLevelSampleNs,
+                            sample.timestamp
+                        )
+                    ) return
+                    lastPublishedLevelSampleNs = sample.timestamp
+
                     val gravityX: Float
                     val gravityY: Float
                     val gravityZ: Float
@@ -816,9 +832,8 @@ fun CameraScreen(
                         gravityX * gravityX + gravityY * gravityY + gravityZ * gravityZ
                     )
                     if (HorizonLevelPolicy.isNearFlat(gravityZ, magnitude)) {
-                        levelVisible = false
                         levelFilter.reset()
-                        horizonRollDegrees = 0f
+                        if (kotlin.math.abs(horizonRollDegrees) >= 0.02f) horizonRollDegrees = 0f
                         return
                     }
 
@@ -835,8 +850,10 @@ fun CameraScreen(
                         screenGravity.first,
                         screenGravity.second
                     ) ?: return
-                    levelVisible = true
-                    horizonRollDegrees = levelFilter.filter(error, sample.timestamp)
+                    val filtered = levelFilter.filter(error, sample.timestamp)
+                    if (kotlin.math.abs(filtered - horizonRollDegrees) >= 0.02f) {
+                        horizonRollDegrees = filtered
+                    }
                 }
             }
             sensorManager.registerListener(listener, levelSensor, SensorManager.SENSOR_DELAY_GAME)
@@ -844,9 +861,6 @@ fun CameraScreen(
         }
     }
     var zebraEnabled by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getBoolean("viewfinder_zebra_enabled", false)) }
-    val zebraEnabledState = rememberUpdatedState(zebraEnabled)
-    var rgbHistogramEnabled by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getBoolean("viewfinder_rgb_histogram_enabled", false)) }
-    val rgbHistogramEnabledState = rememberUpdatedState(rgbHistogramEnabled)
 
     var batteryPercent by remember { mutableIntStateOf(-1) }
     var batteryCharging by remember { mutableStateOf(false) }
@@ -970,6 +984,10 @@ fun CameraScreen(
     }
     // Camera chrome remains visible until the user changes the display mode.
     var lcdDisplayMode by remember { mutableStateOf(CameraLcdDisplayMode.STANDARD) }
+    val zebraOverlayEnabledState = rememberUpdatedState(
+        lcdDisplayMode == CameraLcdDisplayMode.FULL_INFO ||
+            (lcdDisplayMode == CameraLcdDisplayMode.STANDARD && zebraEnabled)
+    )
     val hudVisible = lcdDisplayMode != CameraLcdDisplayMode.CLEAN
     val dispReducedMotion = remember(context) { AnimaT.isSystemReducedMotion(context) }
     val dispOsdAlpha = remember { Animatable(1f) }
@@ -1381,10 +1399,6 @@ fun CameraScreen(
     val manualFocusState = rememberUpdatedState(manualFocus)
     val focusLockedState = rememberUpdatedState(focusLocked)
     var milkyWayInfinityFocusEnabled by remember { mutableStateOf(false) }
-    var hist by remember { mutableStateOf(IntArray(64)) }
-    var rgbRedHistogram by remember { mutableStateOf(IntArray(32)) }
-    var rgbGreenHistogram by remember { mutableStateOf(IntArray(32)) }
-    var rgbBlueHistogram by remember { mutableStateOf(IntArray(32)) }
     var peakPoints by remember { mutableStateOf(emptyList<Offset>()) }
     var zebraPoints by remember { mutableStateOf(emptyList<Offset>()) }
     var lastUri by remember { mutableStateOf<Uri?>(null) }
@@ -3170,7 +3184,11 @@ fun CameraScreen(
                             shouldRunFaceDetectionFrame(
                                 nowMs = faceDetectionNowMs,
                                 lastStartedAtMs = lastFaceDetectionStartAtMs,
-                                maxFramesPerSecond = 24
+                                maxFramesPerSecond = if (performanceModeState.value) {
+                                    CameraAnalysisPolicy.PERFORMANCE_FACE_DETECTION_FPS
+                                } else {
+                                    CameraAnalysisPolicy.NORMAL_FACE_DETECTION_FPS
+                                }
                             ) &&
                             faceDetectionBusy.compareAndSet(false, true)
                         ) {
@@ -3309,8 +3327,8 @@ fun CameraScreen(
                                 faceDetectionBusy.set(false)
                             }
                         }
-                        val now = System.currentTimeMillis()
-                        if (now - lastAnalysis > 140) {
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastAnalysis >= CameraAnalysisPolicy.PREVIEW_LUMA_SAMPLE_INTERVAL_MS) {
                             lastAnalysis = now
                             if (now - lastLensCheckAt >= 2_000L) {
                                 lastLensCheckAt = now
@@ -3328,69 +3346,36 @@ fun CameraScreen(
                                     }
                                 }
                             }
-                            val plane = image.planes[0]
-                            val buffer = plane.buffer
-                            val bins = IntArray(64)
-                            val redBins = IntArray(32)
-                            val greenBins = IntArray(32)
-                            val blueBins = IntArray(32)
-                            val uPlane = image.planes.getOrNull(1)
-                            val vPlane = image.planes.getOrNull(2)
-                            val uBuffer = if (rgbHistogramEnabledState.value) uPlane?.buffer else null
-                            val vBuffer = if (rgbHistogramEnabledState.value) vPlane?.buffer else null
-                            val edges = ArrayList<Offset>(250)
-                            val overexposed = ArrayList<Offset>(700)
-                            val rowStride = plane.rowStride
-                            val pixelStride = plane.pixelStride
-                            var luminanceSum = 0L
-                            var sampleCount = 0
-                            var y = 8
-                            while (y < image.height - 1) {
-                                var x = 8
-                                while (x < image.width - 1) {
-                                    val index = y * rowStride + x * pixelStride
-                                    val value = buffer.get(index).toInt() and 0xFF
-                                    bins[value shr 2]++
-                                    if (rgbHistogramEnabledState.value && uBuffer != null && vBuffer != null &&
-                                        uPlane != null && vPlane != null
-                                    ) {
-                                        val chromaX = x / 2
-                                        val chromaY = y / 2
-                                        val uIndex = chromaY * uPlane.rowStride + chromaX * uPlane.pixelStride
-                                        val vIndex = chromaY * vPlane.rowStride + chromaX * vPlane.pixelStride
-                                        if (uIndex in 0 until uBuffer.limit() && vIndex in 0 until vBuffer.limit()) {
-                                            val u = (uBuffer.get(uIndex).toInt() and 0xFF) - 128
-                                            val v = (vBuffer.get(vIndex).toInt() and 0xFF) - 128
-                                            val red = (value + 1.402f * v).roundToInt().coerceIn(0, 255)
-                                            val green = (value - 0.344136f * u - 0.714136f * v).roundToInt().coerceIn(0, 255)
-                                            val blue = (value + 1.772f * u).roundToInt().coerceIn(0, 255)
-                                            redBins[red shr 3]++
-                                            greenBins[green shr 3]++
-                                            blueBins[blue shr 3]++
-                                        }
-                                    }
-                                    luminanceSum += value
-                                    sampleCount++
-                                    if (zebraEnabledState.value && value >= 242 && ((x + y) / 8) % 2 == 0 &&
-                                        overexposed.size < 700
-                                    ) {
-                                        val px = x.toFloat() / image.width
-                                        val py = y.toFloat() / image.height
-                                        val oriented = when (image.imageInfo.rotationDegrees) {
-                                            90 -> Offset(1f - py, px)
-                                            180 -> Offset(1f - px, 1f - py)
-                                            270 -> Offset(py, 1f - px)
-                                            else -> Offset(px, py)
-                                        }
-                                        overexposed.add(if (front) Offset(1f - oriented.x, oriented.y) else oriented)
-                                    }
-                                    if (focusPeakingEnabled.value && x > 1 && y > 1 && index < buffer.limit()) {
-                                        val leftIndex = index - pixelStride
-                                        val upIndex = index - rowStride
-                                        if (leftIndex >= 0 && upIndex >= 0 && upIndex < buffer.limit()) {
-                                            val left = buffer.get(leftIndex).toInt() and 0xFF
-                                            val up = buffer.get(upIndex).toInt() and 0xFF
-                                            if (abs(value - left) + abs(value - up) > 30 && edges.size < 1400) {
+
+                            val plane = image.planes.firstOrNull()
+                            if (plane != null && image.width > 0 && image.height > 0) {
+                                val buffer = plane.buffer.duplicate()
+                                val renderZebra = zebraOverlayEnabledState.value
+                                val renderFocusPeaking = focusPeakingEnabled.value
+                                val sampleStep = CameraAnalysisPolicy.previewLumaSampleStep(
+                                    image.width,
+                                    image.height,
+                                    renderZebra || renderFocusPeaking
+                                )
+                                val edges = if (renderFocusPeaking) ArrayList<Offset>(250) else emptyList()
+                                val overexposed = if (renderZebra) ArrayList<Offset>(250) else emptyList()
+                                val rowStride = plane.rowStride
+                                val pixelStride = plane.pixelStride
+                                var luminanceSum = 0L
+                                var sampleCount = 0
+                                var y = sampleStep / 2
+                                while (y < image.height - 1) {
+                                    var x = sampleStep / 2
+                                    while (x < image.width - 1) {
+                                        val index = y * rowStride + x * pixelStride
+                                        if (index in 0 until buffer.limit()) {
+                                            val value = buffer.get(index).toInt() and 0xFF
+                                            luminanceSum += value
+                                            sampleCount++
+
+                                            if (renderZebra && value >= 242 &&
+                                                ((x + y) / 8) % 2 == 0 && overexposed.size < 700
+                                            ) {
                                                 val px = x.toFloat() / image.width
                                                 val py = y.toFloat() / image.height
                                                 val oriented = when (image.imageInfo.rotationDegrees) {
@@ -3399,36 +3384,70 @@ fun CameraScreen(
                                                     270 -> Offset(py, 1f - px)
                                                     else -> Offset(px, py)
                                                 }
-                                                edges.add(if (front) Offset(1f - oriented.x, oriented.y) else oriented)
+                                                overexposed.add(
+                                                    if (front) Offset(1f - oriented.x, oriented.y) else oriented
+                                                )
+                                            }
+
+                                            if (renderFocusPeaking && x > 1 && y > 1 &&
+                                                edges.size < 1_400
+                                            ) {
+                                                val leftIndex = index - pixelStride
+                                                val upIndex = index - rowStride
+                                                if (leftIndex >= 0 && upIndex >= 0 &&
+                                                    upIndex < buffer.limit()
+                                                ) {
+                                                    val left = buffer.get(leftIndex).toInt() and 0xFF
+                                                    val up = buffer.get(upIndex).toInt() and 0xFF
+                                                    if (kotlin.math.abs(value - left) +
+                                                        kotlin.math.abs(value - up) > 30
+                                                    ) {
+                                                        val px = x.toFloat() / image.width
+                                                        val py = y.toFloat() / image.height
+                                                        val oriented = when (image.imageInfo.rotationDegrees) {
+                                                            90 -> Offset(1f - py, px)
+                                                            180 -> Offset(1f - px, 1f - py)
+                                                            270 -> Offset(py, 1f - px)
+                                                            else -> Offset(px, py)
+                                                        }
+                                                        edges.add(
+                                                            if (front) Offset(1f - oriented.x, oriented.y) else oriented
+                                                        )
+                                                    }
+                                                }
                                             }
                                         }
+                                        x += sampleStep
                                     }
-                                    x += 8
+                                    y += sampleStep
                                 }
-                                y += 8
-                            }
-                            val meanLuma = if (sampleCount > 0) (luminanceSum / sampleCount).toInt() else 255
-                            scope.launch(Dispatchers.Main) {
-                                hist = bins
-                                rgbRedHistogram = if (rgbHistogramEnabledState.value) redBins else IntArray(32)
-                                rgbGreenHistogram = if (rgbHistogramEnabledState.value) greenBins else IntArray(32)
-                                rgbBlueHistogram = if (rgbHistogramEnabledState.value) blueBins else IntArray(32)
-                                peakPoints = if (focusPeakingEnabled.value) edges else emptyList()
-                                zebraPoints = if (zebraEnabledState.value) overexposed else emptyList()
-                                lowLightMeanLuma = (meanLuma / 255f).coerceIn(0f, 1f)
-                                val lowLightTransition = updateLowLightAfTransition(
-                                    normalizedLuma = lowLightMeanLuma,
-                                    active = lowLightDetected,
-                                    candidateStartedAtMs = lowLightCandidateStartedAtMs,
-                                    nowMs = SystemClock.elapsedRealtime()
-                                )
-                                lowLightCandidateStartedAtMs = lowLightTransition.candidateStartedAtMs
-                                if (lowLightTransition.changed) {
-                                    lowLightDetected = lowLightTransition.active
-                                    android.util.Log.i(
-                                        "FUJI_AF",
-                                        "Low-light luminance hysteresis active=${lowLightTransition.active} meanLuma=$meanLuma"
+
+                                val normalizedLuma = if (sampleCount > 0) {
+                                    (luminanceSum.toFloat() / sampleCount / 255f).coerceIn(0f, 1f)
+                                } else 1f
+                                mainExecutor.execute {
+                                    if (renderFocusPeaking) peakPoints = edges
+                                    else if (peakPoints.isNotEmpty()) peakPoints = emptyList()
+                                    if (renderZebra) zebraPoints = overexposed
+                                    else if (zebraPoints.isNotEmpty()) zebraPoints = emptyList()
+
+                                    if (kotlin.math.abs(lowLightMeanLuma - normalizedLuma) >= 0.004f) {
+                                        lowLightMeanLuma = normalizedLuma
+                                    }
+                                    val lowLightTransition = updateLowLightAfTransition(
+                                        normalizedLuma = normalizedLuma,
+                                        active = lowLightDetected,
+                                        candidateStartedAtMs = lowLightCandidateStartedAtMs,
+                                        nowMs = SystemClock.elapsedRealtime()
                                     )
+                                    lowLightCandidateStartedAtMs = lowLightTransition.candidateStartedAtMs
+                                    if (lowLightTransition.changed) {
+                                        lowLightDetected = lowLightTransition.active
+                                        android.util.Log.i(
+                                            "FUJI_AF",
+                                            "Low-light luminance hysteresis active=${lowLightTransition.active} meanLuma=${(normalizedLuma * 255f).roundToInt()}"
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -7829,21 +7848,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     ).pixelScale,
                                     manualFocusMode = (mode == "Pro" && proAfMode == "MF") ||
                                         manualFocus > 0f || milkyWayInfinityFocusEnabled,
-                                    focusPoints = emptyList(),
+                                    focusPoints = peakPoints,
                                     showLevel = false,
-                                    /*showLevel = levelVisible && when (lcdDisplayMode) {
-                                        CameraLcdDisplayMode.FULL_INFO,
-                                        CameraLcdDisplayMode.LEVEL_GRID -> true
-                                        CameraLcdDisplayMode.STANDARD -> levelEnabled
-                                        CameraLcdDisplayMode.CLEAN -> false
-                                    },*/
-                                    horizonRollDegrees = horizonRollDegrees,
-                                    showZebra = false,
-                                    /*showZebra = when (lcdDisplayMode) {
-                                        CameraLcdDisplayMode.FULL_INFO -> true
-                                        CameraLcdDisplayMode.STANDARD -> zebraEnabled
-                                        else -> false
-                                    },*/
+                                    horizonRollDegrees = 0f,
+                                    showZebra = zebraOverlayEnabledState.value,
                                     zebraPoints = zebraPoints,
                                     showStatus = false,
                                     resolutionText = when (lunaDreamMode) {
@@ -7869,7 +7877,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     evStepStops = evStep.takeIf { it > 0f } ?: (1f / 3f),
                                     evDisplayIndex = evDisplayIndex,
                                     showHistogram = false,
-                                    histogram = hist.toList(),
+                                    histogram = emptyList(),
                                     isPro = lcdDisplayMode.showsProHud(mode == "Pro"),
                                     showProHud = false,
                                     afModeText = when {
@@ -10382,7 +10390,7 @@ private fun FilterLookDialog(
         }
     }
 
-    // The 46 selectable legacy film looks are generated from app-authored recipes.
+    // The 95 selectable legacy film looks are generated from app-authored recipes.
     // The optional 41-entry external pack is additive and never gates the base catalog.
     val legacyLookDefinitions = builtInCameraLookPresetDefinitions
     val packedLuts = if (hasBuiltInCameraLutPack(context)) {

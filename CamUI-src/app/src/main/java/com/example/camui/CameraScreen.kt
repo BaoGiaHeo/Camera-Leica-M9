@@ -5723,6 +5723,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 }
                                                 val mergeStartedAtMs = SystemClock.elapsedRealtime()
                                                 var mergeFailureReason: String? = null
+                                                val lastMergeProgressPosted = java.util.concurrent.atomic.AtomicInteger(-1)
                                                 nightShotMerged = withContext(Dispatchers.Default) {
                                                     NightShotProcessor.mergeFramesIntoUri(
                                                         context, stackedFrames, saved,
@@ -5759,8 +5760,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                             )
                                                         },
                                                         onProgress = { mergeProgress ->
-                                                            mainExecutor.execute {
-                                                                processingLabel = when {
+                                                            val boundedProgress = mergeProgress.coerceIn(0, 100)
+                                                            val previousProgress = lastMergeProgressPosted.getAndSet(boundedProgress)
+                                                            if (previousProgress != boundedProgress) {
+                                                                mainExecutor.execute {
+                                                                    processingLabel = when {
                                                                     captureUseLunaDream15 && mergeProgress >= 90 ->
                                                                         "LunaDream 1.5 Render · khử nhiễu và phục hồi chi tiết"
                                                                     captureUseLunaDream15 ->
@@ -5785,10 +5789,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                                     captureUseMilkyWayStack -> "Milky Way: căn chỉnh sao và giảm nhiễu"
                                                                     else -> "Multi-frame: ghép 5 khung"
                                                                 }
-                                                                processingProgress = maxOf(
-                                                                    processingProgress,
-                                                                    (27 + mergeProgress * 0.55f).toInt().coerceIn(27, 82)
-                                                                )
+                                                                    processingProgress = maxOf(
+                                                                        processingProgress,
+                                                                        (27 + boundedProgress * 0.55f).toInt().coerceIn(27, 82)
+                                                                    )
+                                                                }
                                                             }
                                                         }
                                                     )

@@ -955,12 +955,13 @@ var nightShotMode by remember {
                         )
                     }
                 }
-                Spacer(Modifier.padding(5.dp))
+                Spacer(Modifier.height(8.dp))
                 SectionTitle(stringResource(R.string.preview_fps_title))
                 Text(
                     stringResource(R.string.preview_fps_description),
                     color = CamColors.Sub,
-                    fontSize = 11.sp,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 9.dp)
                 )
                 if (supportedFpsModes.isEmpty()) {
@@ -982,7 +983,7 @@ var nightShotMode by remember {
                         )
                     }
                 }
-                Spacer(Modifier.padding(5.dp))
+                Spacer(Modifier.height(8.dp))
                 SectionTitle("Chất lượng chụp")
                 SettingsSwitch(
                     "Ánh xạ tông HDR",
@@ -995,7 +996,7 @@ var nightShotMode by remember {
                         .putBoolean("hdr_coming_soon", false)
                         .apply()
                 }
-                Spacer(Modifier.padding(5.dp))
+                Spacer(Modifier.height(8.dp))
                 SectionTitle("Chụp RAW")
                 Text(
                     "RAW lưu DNG gốc theo dữ liệu cảm biến. RawDream 2.0 chụp đồng thời DNG và JPEG; JPEG được căn chỉnh, ghép đa khung, khử nhiễu và phục hồi chi tiết bằng LunaDream 2.0, đầu ra mục tiêu 108MP. RawDream 2.0 không kết hợp NightShotMode, Star Trails, Burst hoặc Bracketing. Nếu camera không hỗ trợ đồng thời RAW + JPEG, ứng dụng báo lỗi và không tự chuyển sang JPEG thường.",

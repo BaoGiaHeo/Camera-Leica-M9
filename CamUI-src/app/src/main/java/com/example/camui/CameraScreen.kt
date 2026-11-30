@@ -6145,6 +6145,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
                                 val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
                                     lunaDream15TilePreflightNeeded || nightShotTilePreflightNeeded
+                                var filterCommittedDuringPreflight = false
                                 val lunaDream30TilePreflightReady = if (finalCanvasPreflightNeeded) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     var preflightFailureReason: String? = null
@@ -6162,6 +6163,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
+                                                },
+                                                onFilterCommitted = { committed ->
+                                                    if (committed) filterCommittedDuringPreflight = true
                                                 }
                                             )
                                         }.onFailure {
@@ -6186,8 +6190,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 } else {
                                     false
                                 }
+                                // Filter commitment is independent from watermark/preflight success:
+                                // ImageSink may have published filtered pixels before watermark pixel
+                                // verification reports failure. Never apply that LUT a second time.
                                 val finalCanvasLookPreApplied =
-                                    finalCanvasPreflightNeeded && lookRequested && lunaDream30TilePreflightReady
+                                    finalCanvasPreflightNeeded && lookRequested && filterCommittedDuringPreflight
+                                android.util.Log.i(
+                                    "FUJI_FILTER",
+                                    "MERGED_FILTER_PREFLIGHT requested=$lookRequested committed=$filterCommittedDuringPreflight " +
+                                        "preflightReady=$lunaDream30TilePreflightReady finalizerWillApply=" +
+                                        shouldApplyCameraLookInFinalizer(lookRequested, finalCanvasLookPreApplied)
+                                )
                                 val finalCanvasStamped = finalCanvasPreflightNeeded &&
                                     lunaDream30TilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
 
@@ -6352,7 +6365,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             if (actualIso > 0) actualIso.toString() else "AUTO",
                                             onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
                                             captureTimestampMillis = captureTimestampMillis,
-                                            applyFilter = !finalCanvasLookPreApplied
+                                            applyFilter = shouldApplyCameraLookInFinalizer(
+                                                 lookRequestedAtCapture = lookRequested,
+                                                 filterCommittedDuringPreflight = finalCanvasLookPreApplied
+                                             )
                                         )
                                     }.onFailure {
                                         android.util.Log.e("FUJI_WATERMARK", "Final watermark verification failed", it)

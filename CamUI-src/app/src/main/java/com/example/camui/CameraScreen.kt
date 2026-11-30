@@ -5273,7 +5273,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         val (deepFrameFile, stats, plan) = engineCapture
                                                         android.util.Log.i(
                                                             "FUJI_DEEP_SENSOR",
-                                                            "livePhysicalSensors=${deepSensorTracker.snapshotObservedSensors()}"
+                                                            "deepCapture physicalCameraId=${stats.activePhysicalId ?: "unreported"} " +
+                                                                "frames=${stats.capturedCount} merged=${stats.mergedCount} " +
+                                                                "fps=${"%.1f".format(Locale.US, stats.achievedFps)}"
                                                         )
                                                         acceptedFrameFiles.add(2 to deepFrameFile)
                                                         acceptedFrameCount = 2

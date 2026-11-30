@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 46
-        versionName = "5.8.0"
+        versionCode = 47
+        versionName = "5.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1421,7 +1421,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             source.contains("CornerRadius(px(90f))")) {
             "Base right control frame geometry is incomplete before the 5.6.0 final layout pass."
         }
-        source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
+        source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        MetalButton(\n            r(18f, 294f, 52f, 48f),\n            d(24f),\n            onClick = actions.onFilter\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                Canvas(Modifier.size(d(25f))) {\n                    val w = size.width\n                    val h = size.height\n                    drawCircle(Color(0xFFCCD2D4), w * 0.40f, Offset(w * 0.48f, h * 0.52f))\n                    drawCircle(Color(0xFF25292B), w * 0.29f, Offset(w * 0.48f, h * 0.52f))\n                    drawCircle(Color(0xFFFF8A65), w * 0.105f, Offset(w * 0.27f, h * 0.28f))\n                    drawCircle(Color(0xFFFFD166), w * 0.105f, Offset(w * 0.55f, h * 0.20f))\n                    drawCircle(Color(0xFF80CBC4), w * 0.105f, Offset(w * 0.76f, h * 0.42f))\n                    drawCircle(Color(0xFF90CAF9), w * 0.105f, Offset(w * 0.72f, h * 0.71f))\n                    drawCircle(Color(0xFFCE93D8), w * 0.105f, Offset(w * 0.39f, h * 0.78f))\n                }\n                Tx(\"COLOR\", fs(8f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
         source = source.replace("        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {", "        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        if (s.nightShotEnabled) {\n            FujiIconGlyph(\"moon\", Modifier.size(d(19f)), Color(0xFF9DECF4))\n            Tx(s.nightShotDurationSeconds.toString() + \"s\", fs(14f), Color(0xFF9DECF4), family = FontFamily.SansSerif)\n        }\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {")
         source = source.replace("r(184f, 608f, 330f, 32f)", "r(184f, 608f, 500f, 32f)")
         source = source.replace(
@@ -1430,6 +1430,11 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         )
         source = source.replace("CameraFilterRow(row.first, \"FUJIFILM: \" + row.second, state.activeFilterId == row.first, state.lightUi)", "CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi)")
         check(source.contains("nightShotEnabled") && source.contains("onCycleNightShot") && source.contains("r(18f, 234f, 52f, 52f)")) { "4.0 Night Shot HUD key was not generated." }
+        check(source.contains("r(18f, 294f, 52f, 48f)") &&
+            source.contains("onClick = actions.onFilter") &&
+            source.contains("Tx(\"COLOR\", fs(8f), C.White)")) {
+            "5.8.1 color-palette shortcut was not generated below Night Shot."
+        }
         val fullscreenButton = """        MetalButton(r(18f, 172f, 52f, 52f), d(26f), onClick = actions.onFullscreenPreview) {
             Canvas(Modifier.size(d(30f))) {
                 val w = size.width

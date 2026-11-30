@@ -5891,15 +5891,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     // CameraX has already written the capture rotation. Do not
                                     // decode/recompress JPEG_R: Bitmap JPEG export discards the gain map.
                                     true
-                                } else runCatching {
-                                    normalizeCapturedImage(
-                                        context,
-                                        saved,
-                                        captureRotationDegrees,
-                                        expectedOrientationAspectRatio,
-                                        forceCameraXWhenMetadataNeutral = !nightShotMerged
-                                    )
-                                }.getOrDefault(false)
+                                } else withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        normalizeCapturedImage(
+                                            context,
+                                            saved,
+                                            captureRotationDegrees,
+                                            expectedOrientationAspectRatio,
+                                            forceCameraXWhenMetadataNeutral = !nightShotMerged
+                                        )
+                                    }.onFailure {
+                                        android.util.Log.e("FUJI_ORIENTATION", "Capture normalization failed", it)
+                                    }.getOrDefault(false)
+                                }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
                                 // RawDream preserves the first sensor DNG as the true RAW master. Its JPEG
                                 // companion is fused from eight JPEG frames using LunaDream 2.0.
@@ -5979,21 +5983,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val softwareHdrApplied = if (
                                     !captureIsUltraHdr && captureUseSoftwareHdr
                                 ) {
-                                    runCatching {
-                                        HdrByHdmpEngine.process(
-                                            context,
-                                            saved,
-                                            qualityMultiplier = softwareHdrProfile
-                                        ) { progress ->
-                                            mainExecutor.execute {
-                                                processingLabel = "HDRbyHDMP · profile ${softwareHdrProfile}x · $progress%"
-                                                processingProgress = maxOf(
-                                                    processingProgress,
-                                                    (60 + progress * 0.06f).roundToInt().coerceIn(60, 66)
-                                                )
+                                    withContext(Dispatchers.Default) {
+                                        runCatching {
+                                            HdrByHdmpEngine.process(
+                                                context,
+                                                saved,
+                                                qualityMultiplier = softwareHdrProfile
+                                            ) { progress ->
+                                                mainExecutor.execute {
+                                                    processingLabel = "HDRbyHDMP · profile ${softwareHdrProfile}x · $progress%"
+                                                    processingProgress = maxOf(
+                                                        processingProgress,
+                                                        (60 + progress * 0.06f).roundToInt().coerceIn(60, 66)
+                                                    )
+                                                }
                                             }
-                                        }
-                                    }.getOrDefault(false)
+                                        }.onFailure {
+                                            android.util.Log.e("FUJI_HDR", "Software HDR processing failed", it)
+                                        }.getOrDefault(false)
+                                    }
                                 } else false
                                 if (captureUseDeviceProcessing) {
                                     withContext(Dispatchers.Main) {
@@ -6027,9 +6035,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 70) }
                                 // Keep a clean pre-filter image as the reference for every picker preview.
-                                val unfilteredPreview = if (captureIsUltraHdr) null else runCatching {
-                                    decodeUprightBitmap(context, saved, maxDimension = 640)
-                                }.getOrNull()
+                                val unfilteredPreview = if (captureIsUltraHdr) null else withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        decodeUprightBitmap(context, saved, maxDimension = 640)
+                                    }.onFailure {
+                                        android.util.Log.w("FUJI_FILTER", "Could not decode filter-picker preview source", it)
+                                    }.getOrNull()
+                                }
                                 if (unfilteredPreview != null) {
                                     withContext(Dispatchers.Main) { filterPreviewSourceBitmap = unfilteredPreview }
                                 }
@@ -6261,15 +6273,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     processingEtaSeconds = -1
                                 }
                                 val watermarkStartedAtMs = SystemClock.elapsedRealtime()
-                                val stamped = if (captureIsUltraHdr) false else runCatching {
-                                    WatermarkFinalizer.ensure(
-                                        context, saved, focal, aperture, shutterLabel,
-                                        if (actualIso > 0) actualIso.toString() else "AUTO",
-                                        onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
-                                        captureTimestampMillis = captureTimestampMillis,
-                                        applyFilter = !finalCanvasLookPreApplied
-                                    )
-                                }.getOrDefault(false)
+                                val stamped = if (captureIsUltraHdr) false else withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        WatermarkFinalizer.ensure(
+                                            context, saved, focal, aperture, shutterLabel,
+                                            if (actualIso > 0) actualIso.toString() else "AUTO",
+                                            onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
+                                            captureTimestampMillis = captureTimestampMillis,
+                                            applyFilter = !finalCanvasLookPreApplied
+                                        )
+                                    }.onFailure {
+                                        android.util.Log.e("FUJI_WATERMARK", "Final watermark verification failed", it)
+                                    }.getOrDefault(false)
+                                }
                                 val watermarkDurationMs = SystemClock.elapsedRealtime() - watermarkStartedAtMs
                                 val lookApplied = lookRequested && stamped
                                 CrashContextDiagnostics.recordUiEvent(
@@ -6308,10 +6324,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
 
-                                val metadataPublished = runCatching {
-                                    if (captureIsUltraHdr) publishUltraHdrCapture(context, saved)
-                                    else finalizeCapturedImageMetadata(context, saved)
-                                }.getOrDefault(false)
+                                val metadataPublished = withContext(Dispatchers.IO) {
+                                    runCatching {
+                                        if (captureIsUltraHdr) publishUltraHdrCapture(context, saved)
+                                        else finalizeCapturedImageMetadata(context, saved)
+                                    }.onFailure {
+                                        android.util.Log.e("FUJI_ORIENTATION", "Final metadata publication failed", it)
+                                    }.getOrDefault(false)
+                                }
                                 val finalJpegDimensionsFromHeader = withContext(Dispatchers.IO) {
                                     CaptureDiagnostics.readImageDimensions(context, saved)
                                 }
@@ -6392,13 +6412,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     )
                                 )
                                 val digitalXmpPublished = if (digitalZoomApplied) {
-                                    DigitalZoomXmpWriter.writeDigitalZoom(
-                                        context = context,
-                                        uri = saved,
-                                        requestedZoomRatio = captureRequestedZoomRatio,
-                                        cameraControlZoomRatio = captureActualCameraZoomRatio,
-                                        digitalCropRatio = captureDigitalCropRatio
-                                    )
+                                    withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            DigitalZoomXmpWriter.writeDigitalZoom(
+                                                context = context,
+                                                uri = saved,
+                                                requestedZoomRatio = captureRequestedZoomRatio,
+                                                cameraControlZoomRatio = captureActualCameraZoomRatio,
+                                                digitalCropRatio = captureDigitalCropRatio
+                                            )
+                                        }.onFailure {
+                                            android.util.Log.e("FUJI_DIGITAL_ZOOM", "Could not write digital zoom XMP", it)
+                                        }.getOrDefault(false)
+                                    }
                                 } else false
                                 // Normalization runs before image looks and watermark drawing.
                                 // No later rotation is allowed to move the frame away from the

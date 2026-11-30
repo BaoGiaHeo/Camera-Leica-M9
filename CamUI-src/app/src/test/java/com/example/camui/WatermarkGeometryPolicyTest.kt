@@ -34,4 +34,21 @@ class WatermarkGeometryPolicyTest {
         assertFalse(watermarkAutoUsesLightPlate(Float.NaN))
         assertFalse(watermarkAutoUsesLightPlate(Float.POSITIVE_INFINITY))
     }
+
+    @Test
+    fun captionBrandGroupKeepsShotOnModelAndFujifilmLogoCenteredTogether() {
+        val layout = watermarkCaptionBrandLayout(
+            canvasWidth = 1_600f,
+            labelWidth = 126f,
+            modelWidth = 212f,
+            logoWidth = 168f,
+            textSize = 40f
+        )
+        assertEquals(800f, (layout.left + layout.left + layout.groupWidth) * 0.5f, 0.001f)
+        assertEquals(layout.modelRight + 6.4f, layout.logoLeft, 0.001f)
+        assertEquals(168f, layout.logoRight - layout.logoLeft, 0.001f)
+        assertTrue(layout.left < layout.labelRight)
+        assertTrue(layout.modelRight < layout.logoLeft)
+    }
+
 }

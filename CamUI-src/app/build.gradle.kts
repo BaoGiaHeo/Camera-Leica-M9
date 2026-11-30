@@ -1521,32 +1521,6 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         // 5.6.0 GÓI 1: one coordinate system for chassis, viewfinder, AF and right controls.
 
-        val focusActionOld = "    val onFocusChange: (Float) -> Unit = {},"
-        check(source.contains(focusActionOld)) { "CameraUiActions focus action anchor missing." }
-        source = source.replace(
-            focusActionOld,
-            focusActionOld + "\n    val onFocusAuto: () -> Unit = {},"
-        )
-        val focusPanelOld = "Box(r(1344f, 405f, 222f, 42f)"
-        check(source.contains(focusPanelOld)) { "Lower focus panel background anchor missing." }
-        source = source.replace(focusPanelOld, "Box(r(1382f, 416f, 225f, 76f)")
-        val focusLabelOld = "Box(r(1352f, 405f, 205f, 20f)"
-        check(source.contains(focusLabelOld)) { "Lower focus label anchor missing." }
-        source = source.replace(focusLabelOld, "Box(r(1390f, 418f, 210f, 20f)")
-        val focusRulerOld = "TickRuler(r(1350f, 425f, 205f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
-        check(source.contains(focusRulerOld)) { "Lower focus ruler anchor missing." }
-        source = source.replace(
-            focusRulerOld,
-            """TickRuler(r(1390f, 440f, 210f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)
-        MetalButton(
-            r(1450f, 462f, 90f, 28f),
-            d(8f),
-            Color(0xFF5DE6D9),
-            onClick = actions.onFocusAuto
-        ) {
-            Tx("AUTO", fs(14f), C.White)
-        }"""
-        )
         val layoutCorrections = listOf(
             // Left body: 2576x1189 reference -> 1846x852 design canvas.
             "Offset(px(92f), py(24f)), Size(px(1072f), py(785f)), CornerRadius(px(72f))" to
@@ -1603,6 +1577,32 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             }
             source = source.replace(before, after)
         }
+        val focusActionOld = "    val onFocusChange: (Float) -> Unit = {},"
+        check(source.contains(focusActionOld)) { "CameraUiActions focus action anchor missing." }
+        source = source.replace(
+            focusActionOld,
+            focusActionOld + "\n    val onFocusAuto: () -> Unit = {},"
+        )
+        val focusPanelOld = "Box(r(1382f, 416f, 225f, 41f)"
+        check(source.contains(focusPanelOld)) { "Lower focus panel background anchor missing." }
+        source = source.replace(focusPanelOld, "Box(r(1382f, 416f, 225f, 76f)")
+        val focusLabelOld = "Box(r(1390f, 416f, 210f, 20f)"
+        check(source.contains(focusLabelOld)) { "Lower focus label anchor missing." }
+        source = source.replace(focusLabelOld, "Box(r(1390f, 418f, 210f, 20f)")
+        val focusRulerOld = "TickRuler(r(1390f, 437f, 210f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
+        check(source.contains(focusRulerOld)) { "Lower focus ruler anchor missing." }
+        source = source.replace(
+            focusRulerOld,
+            """TickRuler(r(1390f, 440f, 210f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)
+        MetalButton(
+            r(1450f, 462f, 90f, 28f),
+            d(8f),
+            Color(0xFF5DE6D9),
+            onClick = actions.onFocusAuto
+        ) {
+            Tx("AUTO", fs(14f), C.White)
+        }"""
+        )
         check(
             source.contains("r(131f, 62f, 905f, 669f)") &&
             source.contains("(131f + state.afX * 905f)") &&

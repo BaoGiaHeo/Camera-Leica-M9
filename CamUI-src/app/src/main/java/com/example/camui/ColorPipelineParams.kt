@@ -45,20 +45,24 @@ internal data class ColorPipelineParams(
                 lunaDreamMode = prefs.getString("lunadream_mode", "off")
             )
             val recipeIntensity = prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
-            val manualToneScale = if (active) 1f else if (tonePadActive) recipeIntensity else 0f
+            val tonePadIntensity = prefs.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
+            val baseToneX = if (active) {
+                prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f)
+            } else 0f
+            val baseToneY = if (active) {
+                prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f)
+            } else 0f
+            val nightToneX = if (tonePadActive) {
+                prefs.getFloat("nightshot_tone_pad_x", 0f).coerceIn(-1f, 1f) * tonePadIntensity
+            } else 0f
+            val nightToneY = if (tonePadActive) {
+                prefs.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) * tonePadIntensity
+            } else 0f
             return ColorPipelineParams(
                 lutId = lutId,
                 intensity = if (active) recipeIntensity else 1f,
-                toneX = when {
-                    active -> prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f)
-                    tonePadActive -> prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) * manualToneScale
-                    else -> 0f
-                },
-                toneY = when {
-                    active -> prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f)
-                    tonePadActive -> prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) * manualToneScale
-                    else -> 0f
-                },
+                toneX = (baseToneX + nightToneX).coerceIn(-1f, 1f),
+                toneY = (baseToneY + nightToneY).coerceIn(-1f, 1f),
                 highlights = if (active) prefs.getFloat("film_custom_highlight", 0f).coerceIn(-1f, 1f) else 0f,
                 shadows = if (active) prefs.getFloat("film_custom_shadow", 0f).coerceIn(-1f, 1f) else 0f,
                 colorChrome = if (active) prefs.getFloat("film_custom_color_chrome", 0f).coerceIn(0f, 1f) else 0f,

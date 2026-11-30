@@ -326,6 +326,9 @@ internal object CameraPreviewProcessingEffect {
         static: Boolean, density: Float
     ) {
         val random = Random(SEED xor 0x77A)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+        }
         repeat(16) { index ->
             val x = (0.03f + random.nextFloat() * 0.94f) * width
             val y = (0.03f + random.nextFloat() * 0.94f) * height
@@ -340,12 +343,9 @@ internal object CameraPreviewProcessingEffect {
                 1 -> 0xFFFFE6B8.toInt()
                 else -> 0xFFBFD6FF.toInt()
             }
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                this.alpha = (twinkle * 185f).toInt().coerceIn(0, 255)
-                style = Paint.Style.STROKE
-                strokeWidth = 0.7f * density
-            }
+            paint.color = color
+            paint.alpha = (twinkle * 185f).toInt().coerceIn(0, 255)
+            paint.strokeWidth = 0.7f * density
             canvas.drawLine(x - size, y, x + size, y, paint)
             canvas.drawLine(x, y - size, x, y + size, paint)
             if (index % 2 == 0) {
@@ -372,6 +372,12 @@ internal object CameraPreviewProcessingEffect {
         }
         canvas.drawRect(0f, 0f, width, height, vignette)
         drawMilkyWay(canvas, width, height)
+        // Reuse the per-star paint objects for the whole frame. Allocating two/three
+        // Paint instances for every one of 140 stars caused hundreds of short-lived
+        // objects at the preview frame rate and unnecessary garbage-collection pressure.
+        val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val flarePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 0.6f }
         starField.take(visibleCount).forEach { star ->
             val fade = ((progress.coerceIn(0, 100) / 100f - star.threshold) / 0.12f).coerceIn(0f, 1f)
             if (fade <= 0f) return@forEach
@@ -392,25 +398,18 @@ internal object CameraPreviewProcessingEffect {
                 else -> 0xFFFFFFFF.toInt()
             }
             val size = star.size * density
-            val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                this.alpha = (alpha * 64f).toInt().coerceIn(0, 255)
-            }
-            canvas.drawCircle(x, y, size * 2.5f, glow)
-            val core = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                this.color = color
-                this.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
-            }
-            canvas.drawCircle(x, y, size * 0.5f, core)
+            glowPaint.color = color
+            glowPaint.alpha = (alpha * 64f).toInt().coerceIn(0, 255)
+            canvas.drawCircle(x, y, size * 2.5f, glowPaint)
+            corePaint.color = color
+            corePaint.alpha = (alpha * 255f).toInt().coerceIn(0, 255)
+            canvas.drawCircle(x, y, size * 0.5f, corePaint)
             if (star.layer == 2) {
-                val flare = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                    this.color = color
-                    this.alpha = (alpha * 190f).toInt().coerceIn(0, 255)
-                    strokeWidth = 0.6f
-                }
+                flarePaint.color = color
+                flarePaint.alpha = (alpha * 190f).toInt().coerceIn(0, 255)
                 val length = size * 6f
-                canvas.drawLine(x - length, y, x + length, y, flare)
-                canvas.drawLine(x, y - length, x, y + length, flare)
+                canvas.drawLine(x - length, y, x + length, y, flarePaint)
+                canvas.drawLine(x, y - length, x, y + length, flarePaint)
             }
         }
         if (!reducedMotion && !simple) drawMeteor(canvas, width, height, time, progress, density)

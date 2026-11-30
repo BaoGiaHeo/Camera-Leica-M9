@@ -3357,8 +3357,10 @@ fun CameraScreen(
                                     image.height,
                                     renderZebra || renderFocusPeaking
                                 )
-                                val edges = if (renderFocusPeaking) ArrayList<Offset>(250) else emptyList()
-                                val overexposed = if (renderZebra) ArrayList<Offset>(250) else emptyList()
+                                val edges: MutableList<Offset> =
+                                    if (renderFocusPeaking) ArrayList(250) else mutableListOf()
+                                val overexposed: MutableList<Offset> =
+                                    if (renderZebra) ArrayList(250) else mutableListOf()
                                 val rowStride = plane.rowStride
                                 val pixelStride = plane.pixelStride
                                 var luminanceSum = 0L

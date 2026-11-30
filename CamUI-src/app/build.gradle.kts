@@ -996,23 +996,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         check(source.contains("var dragFraction by remember") && source.contains("var isDragging by remember")) {
             "CameraValueSlider drag state was not generated."
         }
-        val liveFractionAnchor = Regex("""else\s+fraction(?=\s*\)?\.coerceIn)""")
-        check(liveFractionAnchor.containsMatchIn(source)) {
-            "CameraValueSlider live fraction draw anchor missing; expected the drag fallback to read the State snapshot."
-        }
-        source = liveFractionAnchor.replaceFirst(source, "else displayFraction")
-        val cameraValueSliderLabelAnchor =
-            """if (valueText == "AUTO" || valueText == "ISO AUTO")"""
-        check(source.contains(cameraValueSliderLabelAnchor)) {
-            "CameraValueSlider label draw anchor missing."
-        }
-        source = source.replace(
-            cameraValueSliderLabelAnchor,
-            """if (displayValueText == "AUTO" || displayValueText == "ISO AUTO")"""
-        ).replace(
-            "else valueText, fs(14f)",
-            "else displayValueText, fs(14f)"
-        )
         check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
             "4.1 recent-photo thumbnail state was not added to camera UI state."
         }
@@ -1051,15 +1034,21 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     onFinished: () -> Unit = {},
 ) {
     val current by rememberUpdatedState(onChange)
+    val displayValueText = valueText.value
+    val displayFraction = fraction.value
+    var dragFraction by remember { mutableStateOf(displayFraction.coerceIn(0f, 1f)) }
+    var isDragging by remember { mutableStateOf(false) }
     var trackWidth by remember { mutableStateOf(1f) }""",
             """    onChange: (Float) -> Unit,
     onFinished: () -> Unit = {},
     onAuto: () -> Unit = {},
 ) {
     val current by rememberUpdatedState(onChange)
-    var trackWidth by remember { mutableStateOf(1f) }
-    var dragFraction by remember { mutableStateOf(fraction.coerceIn(0f, 1f)) }
-    var isDragging by remember { mutableStateOf(false) }"""
+    val displayValueText = valueText.value
+    val displayFraction = fraction.value
+    var dragFraction by remember { mutableStateOf(displayFraction.coerceIn(0f, 1f)) }
+    var isDragging by remember { mutableStateOf(false) }
+    var trackWidth by remember { mutableStateOf(1f) }"""
         )
         source = source.replace(
             """                .pointerInput(Unit) {
@@ -1095,12 +1084,12 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         )
         source = source.replace(
             """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * fraction.coerceIn(0f, 1f), cy))""",
-            """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * (if (isDragging) dragFraction else fraction).coerceIn(0f, 1f), cy))"""
+            """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * (if (isDragging) dragFraction else displayFraction).coerceIn(0f, 1f), cy))"""
         )
         source = source.replace(
             """        Box(Modifier.width(d(72f)), Alignment.CenterStart) { Tx(rightText, fs(18f), Color.White, align = TextAlign.Start) }""",
             """        Box(Modifier.width(d(66f)), Alignment.CenterEnd) {
-            Tx(if (valueText == "AUTO" || valueText == "ISO AUTO") "--" else valueText, fs(14f), Color.White, align = TextAlign.End)
+            Tx(if (displayValueText == "AUTO" || displayValueText == "ISO AUTO") "--" else displayValueText, fs(14f), Color.White, align = TextAlign.End)
         }
         Box(
             Modifier.width(d(57f)).height(d(30f))

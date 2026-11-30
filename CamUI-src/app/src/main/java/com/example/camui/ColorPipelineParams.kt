@@ -4,6 +4,15 @@ import android.content.Context
 import kotlin.math.roundToInt
 
 /**
+ * A standalone Tone Pad recipe is active only when the user enabled it in Night Shot.
+ * This keeps ordinary photos and LunaDream captures unchanged when Night Shot is off.
+ */
+internal fun isNightShotTonePadEnabled(
+    nightShotMode: String?,
+    storedEnabled: Boolean
+): Boolean = storedEnabled && nightShotMode.equals("night", ignoreCase = true)
+
+/**
  * Immutable color recipe shared by the live GPU preview and the JPEG renderer.
  * The preference names are kept stable so camera restarts preserve the recipe.
  */
@@ -24,11 +33,25 @@ internal data class ColorPipelineParams(
         fun from(context: Context, lutId: String): ColorPipelineParams {
             val prefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
             val active = !lutId.equals("None", ignoreCase = true)
+            val tonePadActive = isNightShotTonePadEnabled(
+                nightShotMode = prefs.getString("nightshot_mode", "off"),
+                storedEnabled = prefs.getBoolean("nightshot_tone_pad_enabled", false)
+            )
+            val recipeIntensity = prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
+            val manualToneScale = if (active) 1f else if (tonePadActive) recipeIntensity else 0f
             return ColorPipelineParams(
                 lutId = lutId,
-                intensity = if (active) prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f) else 1f,
-                toneX = if (active) prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) else 0f,
-                toneY = if (active) prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) else 0f,
+                intensity = if (active) recipeIntensity else 1f,
+                toneX = when {
+                    active -> prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f)
+                    tonePadActive -> prefs.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) * manualToneScale
+                    else -> 0f
+                },
+                toneY = when {
+                    active -> prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f)
+                    tonePadActive -> prefs.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) * manualToneScale
+                    else -> 0f
+                },
                 highlights = if (active) prefs.getFloat("film_custom_highlight", 0f).coerceIn(-1f, 1f) else 0f,
                 shadows = if (active) prefs.getFloat("film_custom_shadow", 0f).coerceIn(-1f, 1f) else 0f,
                 colorChrome = if (active) prefs.getFloat("film_custom_color_chrome", 0f).coerceIn(0f, 1f) else 0f,

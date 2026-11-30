@@ -928,11 +928,15 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(92 + (stageProgress / 2)) }
                 }
-                if (mode == MergeMode.LUNA_DREAM_2_5 || mode == MergeMode.LUNA_DREAM_3_0) {
+                val fineTextureModeId = when (mode) {
+                    MergeMode.LUNA_DREAM_2_0 -> "luna20"
+                    MergeMode.LUNA_DREAM_2_5 -> "luna25"
+                    MergeMode.LUNA_DREAM_3_0 -> "luna30"
+                    else -> "off"
+                }
+                val fineTextureStrength = lunaDreamFineTextureStrength(fineTextureModeId)
+                if (fineTextureStrength != null) {
                     beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
-                    val fineTextureStrength = lunaDreamFineTextureStrength(
-                        enhancedProfile = mode == MergeMode.LUNA_DREAM_3_0
-                    )
                     Log.i(TAG, "LunaDream fine texture recovery: mode=$mode strength=$fineTextureStrength")
                     applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
                 }

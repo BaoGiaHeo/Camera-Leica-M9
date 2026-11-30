@@ -579,39 +579,12 @@ fun CameraScreen(
 ) {
     val context = LocalContext.current
     val deepBurstEngine = remember(context) { UltraFastBurstEngine(context.applicationContext) }
-    val deepSensorTracker = remember { DeepSensorInspector.LivePhysicalSensorTracker() }
     val deepBurstIso = remember { java.util.concurrent.atomic.AtomicInteger(200) }
     val deepBurstExposureNs = remember { java.util.concurrent.atomic.AtomicLong(10_000_000L) }
-    val deepZslLastIngestAtMs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
     val cameraScreenVisibleState = rememberUpdatedState(cameraScreenVisible)
     val performanceModeState = rememberUpdatedState(performanceMode)
-    LaunchedEffect(deepBurstEngine) {
-        val report = withContext(Dispatchers.IO) {
-            runCatching { DeepSensorInspector.scanAllSensors(context) }
-                .onFailure { android.util.Log.w("FUJI_DEEP_SENSOR", "Camera2 sensor scan failed", it) }
-                .getOrNull()
-        }
-        if (report != null) {
-            android.util.Log.i(
-                "FUJI_DEEP_SENSOR",
-                "device=${report.deviceName} sdk=${report.sdkInt} unique=${report.totalUniqueSensors} " +
-                    "logical=${report.logicalCount} physicalOnly=${report.physicalOnlyCount} " +
-                    "concurrentSets=${report.concurrentCameraPairs.size} unreadable=${report.unreadableIds}"
-            )
-            report.sensors.forEach { sensor ->
-                android.util.Log.i(
-                    "FUJI_DEEP_SENSOR",
-                    "id=${sensor.id} parent=${sensor.parentLogicalIds} facing=${sensor.facing} " +
-                        "role=${sensor.lensRole} array=${sensor.standardPixelArray} " +
-                        "maxArray=${sensor.maxResolutionPixelArray ?: "n/a"} " +
-                        "maxYuv=${sensor.maxYuvBurstSize} yuvFps=${sensor.maxYuvBurstFps} " +
-                        "jpegFps=${sensor.maxJpegBurstFps} raw=${sensor.supportsRaw} " +
-                        "burst=${sensor.supportsBurstCapture} zsl=${sensor.supportsZslReprocessing}"
-                )
-            }
-            report.hardwareNotes.forEach { android.util.Log.i("FUJI_DEEP_SENSOR", it) }
-        }
-    }
+    // The exclusive Deep Camera2 path is disabled while CameraX must remain bound.
+    // Avoid scanning all physical sensors during normal camera startup.
     DisposableEffect(deepBurstEngine) {
         onDispose { runCatching { deepBurstEngine.shutdown() } }
     }
@@ -2730,7 +2703,6 @@ fun CameraScreen(
                             result: TotalCaptureResult
                         ) {
                             val live = Camera2Info.readLive(result, activeCameraCharacteristics)
-                            deepSensorTracker.onCaptureResult(result)
                             live.iso?.let { deepBurstIso.set(it) }
                             live.shutterNs?.let { deepBurstExposureNs.set(it) }
                             val sensorTimestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP)
@@ -3170,19 +3142,8 @@ fun CameraScreen(
                         // Keep PreviewView/session alive under Settings, but suspend costly
                         // ML face detection, histogram and peaking analysis while covered.
                         if (!cameraScreenVisibleState.value) return@setAnalyzer
-                        val zslNowMs = SystemClock.elapsedRealtime()
-                        val previousZslAt = deepZslLastIngestAtMs.get()
-                        if (zslNowMs - previousZslAt >= 160L &&
-                            deepZslLastIngestAtMs.compareAndSet(previousZslAt, zslNowMs)
-                        ) {
-                            runCatching {
-                                deepBurstEngine.zslBuffer().ingestImageProxy(
-                                    image, deepBurstIso.get(), deepBurstExposureNs.get()
-                                )
-                            }.onFailure {
-                                android.util.Log.d("FUJI_DEEP_ZSL", "Skipped invalid CameraX YUV analysis frame", it)
-                            }
-                        }
+                        // Deep Camera2 ZSL ingestion stays disabled with deepBurstEligible=false.
+                        // Copying YUV frames every 160 ms had no active consumer and wasted CPU/RAM.
                         val faceDetectionNowMs = SystemClock.elapsedRealtime()
                         if (useMlFaceDetectionState.value &&
                             shouldRunFaceDetectionFrame(

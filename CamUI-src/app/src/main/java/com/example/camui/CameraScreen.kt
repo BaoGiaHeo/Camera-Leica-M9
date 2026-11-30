@@ -4867,7 +4867,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 captureUseLunaDream15 -> "LunaDream 1.5"
                 captureUseRawDream20 -> "RawDream 2.0"
                 captureUseLunaDream20 -> "LunaDream 2.0"
-                captureUseLunaDream25 -> "LunaDream 3.0"
+                captureUseLunaDream25 -> "LunaDream 2.5"
                 captureUseLunaDream30 -> "LunaDream 3.0"
                 else -> "LunaDream"
             }
@@ -6328,13 +6328,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     captureUseLunaDream30 && lunaDreamStackFallbackApplied ->
                                         "LunaDream 3.0 · fallback LunaDream 1.5 · reason: " + (lunaDreamFailureReason ?: "unknown")
                                     captureUseLunaDream25 && lunaDreamStackFallbackApplied ->
-                                        "LunaDream 3.0 · fallback LunaDream 1.5 · reason: " + (lunaDreamFailureReason ?: "unknown")
+                                        "LunaDream 2.5 · fallback LunaDream 1.5 · reason: " + (lunaDreamFailureReason ?: "unknown")
                                     captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
                                         "LunaDream 2.0 · fallback LunaDream 1.5 · reason: " + (lunaDreamFailureReason ?: "unknown")
                                     captureUseLunaDream15 && lunaDreamApplied -> "LunaDream 1.5 · ghép " + lunaDreamCapturedFrameCount + "/5 khung"
                                     captureUseRawDream20 && lunaDreamApplied -> "RawDream 2.0 · DNG gốc + JPEG ghép " + lunaDreamCapturedFrameCount + "/8 khung bằng LunaDream 2.0"
                                     captureUseLunaDream30 && lunaDreamApplied -> "LunaDream 3.0 · ghép 8 khung và phục hồi vi chi tiết"
-                                    captureUseLunaDream25 && lunaDreamApplied -> "LunaDream 3.0 · ghép 8 khung và phục hồi chi tiết thích ứng"
+                                    captureUseLunaDream25 && lunaDreamApplied -> "LunaDream 2.5 · ghép 8 khung và phục hồi chi tiết thích ứng"
                                     captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi chi tiết"
                                     captureUseLunaDream -> "LunaDream fallback · " + (lunaDreamFailureReason ?: "engine failure")
                                     captureUseNightShot && nightShotMerged -> "NightShotMode · ghép đa khung"

@@ -1112,10 +1112,10 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(source.contains("0.78f * (1f - themeMix * 0.45f)")) {
             "5.4.0 HUD shadow patch did not apply."
         }
-        source = source.replace(
-            """private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {
-    val dateTime""",
-            """private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {
+        val hudFunction = "private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {"
+        check(source.contains(hudFunction)) { "5.4.0 HUD function signature was not found." }
+        if (!source.contains("r(174f, 576f, 820f, 110f)")) {
+            val hudContrastBand = """
     if (!s.hideOsd) {
         Box(
             r(174f, 576f, 820f, 110f)
@@ -1127,8 +1127,9 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
                 )
         )
     }
-    val dateTime"""
-        )
+"""
+            source = source.replace(hudFunction, hudFunction + hudContrastBand)
+        }
         check(source.contains("r(174f, 576f, 820f, 110f)")) { "5.4.0 HUD contrast band did not apply." }
         // Remove the three obsolete white L-shaped preview corner guides.
         source = source.replace("""            if (!state.hideOsd) {

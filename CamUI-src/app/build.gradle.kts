@@ -1087,14 +1087,27 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         source = source.replace("drawReticle(Offset(cx, cy), u, col)", "")
         // Match the HUD shadow declaration by line, not by its exact source formatting.
         // The upstream CameraUi source can vary in whitespace between revisions.
-        val hudShadowLine = Regex("""(?m)^([ \t]*)val hudShadow\s*=\s*Shadow\([^\r\n]*$""")
+        val hudShadowLine = Regex("""(?m)^([ \\t]*)val hudShadow\\s*=\\s*Shadow\\([^\\r\\n]*$""")
         val hudShadowMatches = hudShadowLine.findAll(source).toList()
-        check(hudShadowMatches.size == 1) {
-            "Expected exactly one HUD shadow declaration, found ${hudShadowMatches.size}."
+        check(hudShadowMatches.size <= 1) {
+            "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
         }
-        source = hudShadowLine.replace(source) { match ->
-            match.groupValues[1] +
-                "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+        source = if (hudShadowMatches.size == 1) {
+            hudShadowLine.replace(source) { match ->
+                match.groupValues[1] +
+                    "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+            }
+        } else {
+            // Some reference archive revisions use the HUD without a shadow token.
+            // Add the token at Hud scope so the HUD renderer can share one readable shadow.
+            val hudFunction = "private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {"
+            check(source.contains(hudFunction)) {
+                "Cannot insert the missing HUD shadow because the Hud function signature changed."
+            }
+            source.replace(
+                hudFunction,
+                hudFunction + "\\n    val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
+            )
         }
         check(source.contains("0.78f * (1f - themeMix * 0.45f)")) {
             "5.4.0 HUD shadow patch did not apply."

@@ -1,7 +1,7 @@
 package com.example.camui
 
 /**
- * Legacy film-look groups retained as the 46 selectable app-authored film recipes.
+ * Legacy film-look groups retained as the 95 selectable app-authored film recipes.
  * The separate 41-entry archive catalog is optional and does not gate these entries.
  */
 internal data class BuiltInCameraLookGroupDefinition(

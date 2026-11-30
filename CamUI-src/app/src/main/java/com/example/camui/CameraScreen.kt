@@ -2195,7 +2195,7 @@ fun CameraScreen(
                 digitalZoomPreviewEffect.updateCropScale(previewView, safeScale)
             }
     }
-    LaunchedEffect(previewView, activeFilter) {
+    LaunchedEffect(previewView, activeFilter, nightShotMode) {
         val prepared = withContext(Dispatchers.IO) {
             runCatching { CameraLutPreviewEffect.prepare(context, activeFilter) }
                 .onFailure {
@@ -9988,6 +9988,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
                 activeFilter = activeFilter,
+                onRecipeChanged = {
+                    CameraLutPreviewEffect.updateRecipe(
+                        context,
+                        previewView,
+                        activeFilter,
+                        digitalZoomPreviewEffect.currentRenderEffect()
+                    )
+                },
                 onDismiss = {
                     nightShotTonePadVisible = false
                     nightShotTonePadArmed = false
@@ -11048,6 +11056,7 @@ private fun FilterLookDialog(
 private fun NightShotTonePadReview(
     visible: Boolean,
     activeFilter: String,
+    onRecipeChanged: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -11073,9 +11082,11 @@ private fun NightShotTonePadReview(
         val toneX = (clamped.x * 2f - 1f).coerceIn(-1f, 1f)
         val toneY = ((0.5f - clamped.y) * 2f).coerceIn(-1f, 1f)
         settings.edit()
+            .putBoolean("nightshot_tone_pad_enabled", true)
             .putFloat("film_custom_temperature", toneX)
             .putFloat("film_custom_tone", toneY)
             .apply()
+        onRecipeChanged()
         CrashContextDiagnostics.recordUiEvent(
             "NIGHTSHOT_TONE_PAD x=${"%.2f".format(Locale.US, toneX)} y=${"%.2f".format(Locale.US, toneY)}"
         )
@@ -11083,7 +11094,11 @@ private fun NightShotTonePadReview(
 
     fun persistIntensity(next: Float) {
         intensity = next.coerceIn(0f, 1f)
-        settings.edit().putFloat("film_filter_intensity", intensity).apply()
+        settings.edit()
+            .putBoolean("nightshot_tone_pad_enabled", true)
+            .putFloat("film_filter_intensity", intensity)
+            .apply()
+        onRecipeChanged()
     }
 
     BoxWithConstraints(modifier) {

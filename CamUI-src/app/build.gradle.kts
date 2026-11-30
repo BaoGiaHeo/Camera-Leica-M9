@@ -1092,29 +1092,29 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(hudShadowMatches.size <= 1) {
             "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
         }
-        source = if (hudShadowMatches.size == 1) {
-            hudShadowLine.replace(source) { match ->
-                match.groupValues[1] +
-                    "val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
-            }
+        val generatedHudShadow = "val hudShadow = Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"
+        if (hudShadowMatches.size == 1) {
+            source = hudShadowLine.replace(source) { match -> match.groupValues[1] + generatedHudShadow }
         } else {
-            // Some reference archive revisions use the HUD without a shadow token.
-            // Add the token at Hud scope so the HUD renderer can share one readable shadow.
-            val hudFunction = "private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {"
-            check(source.contains(hudFunction)) {
-                "Cannot insert the missing HUD shadow because the Hud function signature changed."
+            val hudFunctionLine = Regex("""(?m)^([ ]*(?:(?:private|internal|public) +)?fun +[^\\r\\n]*\\bHud *\\([^\\r\\n]*\\) *\\{)[ ]*$""")
+            val hudFunctions = hudFunctionLine.findAll(source).toList()
+            check(hudFunctions.size == 1) {
+                "Expected one generated Hud function, found ${hudFunctions.size}."
             }
-            source.replace(
-                hudFunction,
-                hudFunction + "\n    val hudShadow = Shadow(Color.Black.copy(alpha = 0.78f * (1f - themeMix * 0.45f)), Offset(0f, 1.6f), 2.8f)"
-            )
+            val header = hudFunctions.single().groupValues[1]
+            source = source.replace(header, header + "\\n    " + generatedHudShadow)
         }
-        check(source.contains("0.78f * (1f - themeMix * 0.45f)")) {
+        check(source.contains(generatedHudShadow)) {
             "5.4.0 HUD shadow patch did not apply."
         }
-        val hudFunction = "private fun BoxWithConstraintsScope.Hud(s: CameraUiState, themeMix: Float) {"
-        check(source.contains(hudFunction)) { "5.4.0 HUD function signature was not found." }
+
+        // Add the contrast gradient at the start of the generated Hud function
+        // without depending on the argument list or parameter names.
+        val hudHeaderLine = Regex("""(?m)^([ ]*(?:(?:private|internal|public) +)?fun +[^\\r\\n]*\\bHud *\\([^\\r\\n]*\\) *\\{)[ ]*$""")
+        val hudHeaders = hudHeaderLine.findAll(source).toList()
+        check(hudHeaders.size == 1) { "Expected one generated Hud function for the contrast band, found ${hudHeaders.size}." }
         if (!source.contains("r(174f, 576f, 820f, 110f)")) {
+            val header = hudHeaders.single().groupValues[1]
             val hudContrastBand = """
     if (!s.hideOsd) {
         Box(
@@ -1128,7 +1128,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         )
     }
 """
-            source = source.replace(hudFunction, hudFunction + hudContrastBand)
+            source = source.replace(header, header + hudContrastBand)
         }
         check(source.contains("r(174f, 576f, 820f, 110f)")) { "5.4.0 HUD contrast band did not apply." }
         // Remove the three obsolete white L-shaped preview corner guides.

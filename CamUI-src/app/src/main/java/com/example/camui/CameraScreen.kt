@@ -11067,13 +11067,13 @@ private fun NightShotTonePadReview(
     var point by remember(settings) {
         mutableStateOf(
             Offset(
-                ((settings.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) + 1f) / 2f),
-                (0.5f - settings.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) / 2f)
+                ((settings.getFloat("nightshot_tone_pad_x", 0f).coerceIn(-1f, 1f) + 1f) / 2f),
+                (0.5f - settings.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) / 2f)
             )
         )
     }
     var intensity by remember(settings) {
-        mutableFloatStateOf(settings.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f))
+        mutableFloatStateOf(settings.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f))
     }
 
     fun persistTonePoint(next: Offset) {
@@ -11083,8 +11083,8 @@ private fun NightShotTonePadReview(
         val toneY = ((0.5f - clamped.y) * 2f).coerceIn(-1f, 1f)
         settings.edit()
             .putBoolean("nightshot_tone_pad_enabled", true)
-            .putFloat("film_custom_temperature", toneX)
-            .putFloat("film_custom_tone", toneY)
+            .putFloat("nightshot_tone_pad_x", toneX)
+            .putFloat("nightshot_tone_pad_y", toneY)
             .apply()
         onRecipeChanged()
         CrashContextDiagnostics.recordUiEvent(
@@ -11096,7 +11096,7 @@ private fun NightShotTonePadReview(
         intensity = next.coerceIn(0f, 1f)
         settings.edit()
             .putBoolean("nightshot_tone_pad_enabled", true)
-            .putFloat("film_filter_intensity", intensity)
+            .putFloat("nightshot_tone_pad_intensity", intensity)
             .apply()
         onRecipeChanged()
     }
@@ -11150,7 +11150,7 @@ private fun NightShotTonePadReview(
                     activeFilter = activeFilter,
                     point = point,
                     intensity = intensity,
-                    valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f))}",
+                    valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("nightshot_tone_pad_y", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("nightshot_tone_pad_x", 0f))}",
                     modifier = Modifier.fillMaxWidth(),
                     onPointChange = ::persistTonePoint,
                     onIntensityChange = ::persistIntensity

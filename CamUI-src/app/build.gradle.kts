@@ -1527,13 +1527,13 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             focusActionOld,
             focusActionOld + "\n    val onFocusAuto: () -> Unit = {},"
         )
-        val focusPanelOld = "Box(r(1503f, 418f, 346f, 48f)"
+        val focusPanelOld = "Box(r(1344f, 405f, 222f, 42f)"
         check(source.contains(focusPanelOld)) { "Lower focus panel background anchor missing." }
-        source = source.replace(focusPanelOld, "Box(r(1382f, 416f, 225f, 70f)")
-        val focusLabelOld = "Box(r(1512f, 418f, 328f, 20f)"
+        source = source.replace(focusPanelOld, "Box(r(1382f, 416f, 225f, 76f)")
+        val focusLabelOld = "Box(r(1352f, 405f, 205f, 20f)"
         check(source.contains(focusLabelOld)) { "Lower focus label anchor missing." }
         source = source.replace(focusLabelOld, "Box(r(1390f, 418f, 210f, 20f)")
-        val focusRulerOld = "TickRuler(r(1510f, 440f, 328f, 22f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
+        val focusRulerOld = "TickRuler(r(1350f, 425f, 205f, 18f), state.focus01, 16, actions.onFocusChange, actions.onFocusFinished)"
         check(source.contains(focusRulerOld)) { "Lower focus ruler anchor missing." }
         source = source.replace(
             focusRulerOld,

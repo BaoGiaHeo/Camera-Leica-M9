@@ -1092,7 +1092,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(hudShadowMatches.size <= 1) {
             "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
         }
-        val generatedHudShadow = "val hudShadow = Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"
+        val generatedHudShadow = "val hudShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"
         val hudHeaderLines = source.lines().filter { line ->
             val trimmed = line.trim()
             (trimmed.startsWith("private fun ") || trimmed.startsWith("internal fun ") || trimmed.startsWith("fun ")) &&
@@ -1108,7 +1108,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             source = source.replace(
                 hudHeader,
                 hudHeader + """
-    val hudShadow = Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"""
+    val hudShadow = androidx.compose.ui.graphics.Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"""
             )
         }
         check(source.contains(generatedHudShadow)) {

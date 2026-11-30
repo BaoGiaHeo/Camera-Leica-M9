@@ -8872,7 +8872,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     verticalArrangement = Arrangement.spacedBy(4.dp * designScale)
                 ) {
                     Box(Modifier.weight(1f).fillMaxWidth()) {
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = filterDialogVisible,
                             modifier = Modifier.fillMaxSize(),
                             enter = fadeIn(tween(170, delayMillis = 120)),
@@ -8896,7 +8896,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                             )
                         }
-                        AnimatedVisibility(
+                        androidx.compose.animation.AnimatedVisibility(
                             visible = !filterDialogVisible,
                             modifier = Modifier.fillMaxSize(),
                             enter = fadeIn(tween(180, delayMillis = 120)),

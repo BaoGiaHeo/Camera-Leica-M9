@@ -3118,6 +3118,44 @@ fun CameraScreen(
                 val isOrdinaryPhotoJpeg = mode == "Pro" &&
                     (nightShotMode == "off" || livePhotoEnabled) &&
                     !rawCaptureActive && !isComputationalHighResolution
+                if (isOrdinaryPhotoJpeg) {
+                    val stillCharacteristics = activeFacingId?.takeIf { it.isNotBlank() }?.let { id ->
+                        runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
+                    }
+                    val availableNoiseModes = stillCharacteristics
+                        ?.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
+                        ?.toSet().orEmpty()
+                    val availableEdgeModes = stillCharacteristics
+                        ?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
+                        ?.toSet().orEmpty()
+                    val qualityModes = selectCamera2StillCaptureQualityModes(
+                        ordinarySinglePhoto = true,
+                        availableNoiseReductionModes = availableNoiseModes,
+                        availableEdgeModes = availableEdgeModes,
+                        highQualityNoiseReductionMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,
+                        highQualityEdgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                    )
+                    val stillQualityExtender = Camera2Interop.Extender(captureBuilder)
+                    qualityModes.noiseReduction?.let { selected ->
+                        stillQualityExtender.setCaptureRequestOption(
+                            CaptureRequest.NOISE_REDUCTION_MODE,
+                            selected
+                        )
+                    }
+                    qualityModes.edge?.let { selected ->
+                        stillQualityExtender.setCaptureRequestOption(
+                            CaptureRequest.EDGE_MODE,
+                            selected
+                        )
+                    }
+                    android.util.Log.i(
+                        "FUJI_STILL_QUALITY",
+                        "ordinarySinglePhoto=true noiseReduction=" +
+                            (qualityModes.noiseReduction?.toString() ?: "HAL_DEFAULT") +
+                            " edge=" + (qualityModes.edge?.toString() ?: "HAL_DEFAULT") +
+                            " advertisedNoise=$availableNoiseModes advertisedEdge=$availableEdgeModes"
+                    )
+                }
                 if (rawCaptureActive) {
                     val rawAspect = ratio.toFloat().let { if (it < 1f) 1f / it else it }
                     val nativeRawSize = preferredPhotoRawSize(context, activeFacingId, rawAspect)

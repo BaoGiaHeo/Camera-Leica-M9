@@ -874,11 +874,18 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
         )
     }
     var appearance by remember {
-        mutableStateOf(
-            prefs.getString("watermark_style", "White")
-                ?.takeIf { it in setOf("White", "Black", "Auto", "LiquidGlass") }
-                ?: "White"
-        )
+        val legacyInvert = prefs.getBoolean("watermark_invert", false)
+        val mappingEnabled = prefs.getBoolean("watermark_appearance_mapping_v1", false)
+        val storedStyle = prefs.getString("watermark_style", null)
+        val initial = if (mappingEnabled) {
+            storedStyle?.takeIf { it in setOf("White", "Black", "Auto", "LiquidGlass") }
+                ?: if (legacyInvert) "Black" else "White"
+        } else if (legacyInvert) {
+            "Black"
+        } else {
+            "White"
+        }
+        mutableStateOf(initial)
     }
     var logoSize by remember {
         mutableStateOf(prefs.getString("watermark_logo_size", "M")?.takeIf { it in setOf("S", "M", "L") } ?: "M")
@@ -917,6 +924,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                 "watermark_invert",
                 watermarkAppearanceInvert(appearance, prefs.getBoolean("watermark_invert", false))
             )
+            .putBoolean("watermark_appearance_mapping_v1", true)
             .putString("watermark_logo_size", logoSize)
             .putBoolean("watermark_show_time", showDate)
             .putBoolean("watermark_show_specs", showSpecs)
@@ -1026,6 +1034,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                             "watermark_invert",
                             watermarkAppearanceInvert(appearance, prefs.getBoolean("watermark_invert", false))
                         )
+                        .putBoolean("watermark_appearance_mapping_v1", true)
                         .putString("watermark_logo_size", logoSize)
                         .putBoolean("watermark_show_time", showDate)
                         .putBoolean("watermark_show_specs", showSpecs)
@@ -3619,9 +3628,10 @@ fun applyCameraWatermark(
     val settings = WatermarkLayoutSettings(
         layout = effectiveWatermarkLayout,
         sizeStep = preferences.getInt("watermark_size_step", 0).coerceIn(-2, 2),
-        invert = watermarkAppearanceInvert(
+        invert = resolveWatermarkAppearanceInvert(
             appearance = preferences.getString("watermark_style", null),
-            legacyInvert = preferences.getBoolean("watermark_invert", false)
+            legacyInvert = preferences.getBoolean("watermark_invert", false),
+            appearanceMappingEnabled = preferences.getBoolean("watermark_appearance_mapping_v1", false)
         ),
         fields = fields,
         locationEnabled = preferences.getBoolean("watermark_location_enabled", legacyLocationEnabled),

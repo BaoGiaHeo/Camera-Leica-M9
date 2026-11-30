@@ -433,8 +433,7 @@ fun ToolboxScreen(
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f).padding(end = 4.dp)) {
-        Text("Viewfinder overlays", color = CamColors.Sub, fontSize = 13.sp,
-            modifier = Modifier.padding(start = 4.dp, bottom = 10.dp))
+        UtilitySectionTitle("Viewfinder overlays")
         ToolToggle(
             stringResource(R.string.retro_lcd_texture_title),
             stringResource(R.string.retro_lcd_texture_description),
@@ -444,8 +443,7 @@ fun ToolboxScreen(
             retroLcdEnabled = it
             prefs.edit().putBoolean("lcd_texture_overlay_enabled", it).apply()
         }
-        Text("Pro HUD elements", color = CamColors.Sub, fontSize = 13.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 15.dp, bottom = 8.dp))
+        UtilitySectionTitle("Pro HUD elements")
         ToolToggle("EV display", "Hiện hoặc ẩn thông số bù phơi sáng trong hàng Pro HUD.",
             "sliders", proHudShowEv) {
             proHudShowEv = it
@@ -471,8 +469,7 @@ fun ToolboxScreen(
             proHudShowWhiteBalance = it
             prefs.edit().putBoolean("pro_hud_show_white_balance", it).apply()
         }
-        Text(stringResource(R.string.grid_overlay_title), color = CamColors.Sub, fontSize = 12.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 10.dp, bottom = 5.dp))
+        UtilitySectionTitle(stringResource(R.string.grid_overlay_title))
         val gridModes = listOf(
             "off" to R.string.grid_mode_off,
             "3x3" to R.string.grid_mode_thirds,
@@ -500,8 +497,7 @@ fun ToolboxScreen(
                 )
             }
         }
-        Text(stringResource(R.string.grid_color_title), color = CamColors.Sub, fontSize = 11.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 7.dp, bottom = 4.dp))
+        UtilitySectionTitle(stringResource(R.string.grid_color_title))
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -521,8 +517,7 @@ fun ToolboxScreen(
                 )
             }
         }
-        Text(stringResource(R.string.grid_opacity_title), color = CamColors.Sub, fontSize = 11.sp,
-            modifier = Modifier.padding(start = 4.dp, top = 7.dp, bottom = 4.dp))
+        UtilitySectionTitle(stringResource(R.string.grid_opacity_title))
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -594,9 +589,7 @@ fun ToolboxScreen(
                 .putBoolean("hdr_bracketing_enabled", if (it) false else hdrBracketMode)
                 .apply()
         }
-        Text("Camera Presets", color = CamColors.TextColor,
-            fontSize = 17.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(top = 16.dp, bottom = 7.dp))
+        UtilitySectionTitle("Camera Presets")
         Text("Lưu và nạp nhanh tỉ lệ, zoom, EV, bộ lọc, HDR, NightShotMode, RAW và cấu hình LunaDream.",
             color = CamColors.Sub, fontSize = 11.sp,
             modifier = Modifier.padding(bottom = 8.dp))
@@ -607,8 +600,12 @@ fun ToolboxScreen(
                 java.text.SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()).format(java.util.Date(savedAt))
             } else "Chưa lưu"
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(3.dp)).background(FujiSkin.lcd)
+                Modifier.fillMaxWidth()
+                    .padding(vertical = 4.dp)
+                    .shadow(5.dp, RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+                    .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -627,11 +624,14 @@ fun ToolboxScreen(
                 Column(Modifier.weight(1f).padding(start = 4.dp)) {
         Spacer(Modifier.height(12.dp))
         Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(3.dp))
-                .background(FujiSkin.lcd).border(1.dp, Color(0xFF344247), RoundedCornerShape(3.dp)).padding(12.dp)
+            Modifier.fillMaxWidth()
+                .shadow(9.dp, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(12.dp))
+                .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.inset, FujiDepthTokens.bodyBottom)))
+                .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.78f), RoundedCornerShape(12.dp))
+                .padding(12.dp)
         ) {
-            Text("Film Simulation Customizer", color = CamColors.TextColor,
-                fontSize = 16.sp, fontWeight = FontWeight.Bold)
+            UtilitySectionTitle("Film Simulation Customizer")
             Text("Điều chỉnh này được áp dụng giống nhau trong preview bộ lọc và ảnh JPEG sau chụp.",
                 color = CamColors.Sub, fontSize = 11.sp,
                 modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
@@ -729,9 +729,7 @@ fun ToolboxScreen(
                     .apply()
             }, modifier = Modifier.fillMaxWidth())
             }
-            Text("Saved Film Recipes", color = CamColors.TextColor,
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
+            UtilitySectionTitle("Saved Film Recipes")
             listOf("A", "B", "C").forEach { slot ->
                 val savedAt = filmRecipeStore.getLong("$slot.saved_at", 0L)
                 val savedLabel = if (filmRecipeStore.getBoolean("$slot.exists", false)) {
@@ -739,7 +737,13 @@ fun ToolboxScreen(
                         .format(java.util.Date(savedAt))
                 } else "Trống"
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                    Modifier.fillMaxWidth()
+                        .padding(vertical = 3.dp)
+                        .shadow(4.dp, RoundedCornerShape(8.dp))
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+                        .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text("Recipe $slot · $savedLabel", color = CamColors.Sub,
@@ -749,7 +753,7 @@ fun ToolboxScreen(
                 }
             }
         }
-        Text(localizedUiText(context, "Shutter sound"), color = CamColors.TextColor, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        UtilitySectionTitle(localizedUiText(context, "Shutter sound"))
         ToolToggle("Âm thanh màn trập", "Bật/tắt âm thanh chụp mặc định.",
             "sliders", shutterSound) {
             shutterSound = it

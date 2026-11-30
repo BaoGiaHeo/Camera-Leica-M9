@@ -1,4 +1,4 @@
-name: FujiFilm Mode 5.7.0 Package 4 Debug build and validation
+name: FujiFilm Mode 5.7.0 Package 4 stability revision Debug build and validation
 # Build and test the 5.7.0 Package 4 APK, test APK, and full source bundle.
 
 on:
@@ -53,7 +53,7 @@ jobs:
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-5.7.0-Package-4-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-5.7.0-Package-4-Stability-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
@@ -62,6 +62,8 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \
             CamUI-src/app/src/main/java/com/example/camui/UtilityScreens.kt \
+            CamUI-src/app/src/main/java/com/example/camui/MainActivity.kt \
+            CamUI-src/app/src/main/java/com/example/camui/LegacyColorAdjustmentCleanup.kt \
             CamUI-src/app/src/main/java/com/example/camui/NightShotProcessor.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamStageWatchdog.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
@@ -69,13 +71,14 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
             CamUI-src/app/src/test/java/com/example/camui/LandscapeRotationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/PhotoOutputResolutionWatermarkTest.kt \
+            CamUI-src/app/src/test/java/com/example/camui/LegacyCameraLookRecipeTest.kt \
             .github/workflows/build-camui.yml
 
       - name: Upload installable APKs
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-5.7.0-Package-4-APK-and-source
+          name: FujiFilm-Mode-5.7.0-Package-4-Stability-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
             source-artifacts/FujiFilm-Mode-5.7.0-Package-4-source-files.zip

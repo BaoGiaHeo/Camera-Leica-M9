@@ -7269,46 +7269,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         }
     }
     val previewContent: @Composable (Modifier) -> Unit = { previewModifier ->
-                    BoxWithConstraints(
+                    Box(
                         previewModifier.background(Color.Transparent),
                         contentAlignment = Alignment.Center
                     ) {
-                        // The LCD is always landscape, but the live image frame follows the
-                        // physical handset orientation so portrait capture is letterboxed centrally.
-                        val selectedPortraitHeightOverWidth = aspectRatios[
-                            ratioIdx.coerceIn(0, aspectRatios.lastIndex)
-                        ].second
-                        val frameWidthOverHeight = if (isLandscape) {
-                            selectedPortraitHeightOverWidth
-                        } else {
-                            1f / selectedPortraitHeightOverWidth
-                        }
-                        val animatedFrameWidthOverHeight by animateFloatAsState(
-                            targetValue = frameWidthOverHeight,
-                            animationSpec = tween(Tuning.ASPECT_RATIO_ANIMATION_MS, easing = FastOutSlowInEasing),
-                            label = "camera-preview-ratio"
-                        )
-                        val previewMaxWidth = maxWidth.coerceAtLeast(1.dp)
-                        val previewMaxHeight = maxHeight.coerceAtLeast(1.dp)
-                        // Ratio index 1 is the app's default 4:3 viewfinder mode.
-                        // It fills the real bezel opening and relies on PreviewView.FILL_CENTER
-                        // for a centered crop against the camera stream's actual aspect ratio.
-                        // Only explicitly selected alternate ratios are letterboxed inside it.
-                        val isDefaultFourThree = ratioIdx == 1
-                        val previewWidth = if (isDefaultFourThree) {
-                            previewMaxWidth
-                        } else {
-                            minOf(previewMaxWidth, previewMaxHeight * animatedFrameWidthOverHeight)
-                        }
-                        val previewHeight = if (isDefaultFourThree) {
-                            previewMaxHeight
-                        } else {
-                            previewWidth / animatedFrameWidthOverHeight
-                        }
                         Box(
                             Modifier
-                                .width(previewWidth)
-                                .height(previewHeight)
+                                .fillMaxSize()
                                 .graphicsLayer { alpha = previewOrientationAlpha.value }
                                 .pointerInput(camera, mode) {
                                     awaitPointerEventScope {

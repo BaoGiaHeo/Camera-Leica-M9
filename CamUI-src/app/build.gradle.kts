@@ -1093,28 +1093,30 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             "Expected at most one HUD shadow declaration, found ${hudShadowMatches.size}."
         }
         val generatedHudShadow = "val hudShadow = Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"
+        val hudHeaderLines = source.lines().filter { line ->
+            val trimmed = line.trim()
+            (trimmed.startsWith("private fun ") || trimmed.startsWith("internal fun ") || trimmed.startsWith("fun ")) &&
+                trimmed.contains("Hud(") && trimmed.endsWith("{")
+        }
+        check(hudHeaderLines.size == 1) {
+            "Expected one generated Hud function, found ${hudHeaderLines.size}."
+        }
+        val hudHeader = hudHeaderLines.single()
         if (hudShadowMatches.size == 1) {
             source = hudShadowLine.replace(source) { match -> match.groupValues[1] + generatedHudShadow }
         } else {
-            val hudFunctionLine = Regex("""(?m)^([ ]*(?:(?:private|internal|public) +)?fun +[^\\r\\n]*\\bHud *\\([^\\r\\n]*\\) *\\{)[ ]*$""")
-            val hudFunctions = hudFunctionLine.findAll(source).toList()
-            check(hudFunctions.size == 1) {
-                "Expected one generated Hud function, found ${hudFunctions.size}."
-            }
-            val header = hudFunctions.single().groupValues[1]
-            source = source.replace(header, header + "\\n    " + generatedHudShadow)
+            source = source.replace(
+                hudHeader,
+                hudHeader + """
+    val hudShadow = Shadow(Color.Black.copy(alpha = 0.82f), Offset(0f, 1.6f), 2.8f)"""
+            )
         }
         check(source.contains(generatedHudShadow)) {
             "5.4.0 HUD shadow patch did not apply."
         }
 
-        // Add the contrast gradient at the start of the generated Hud function
-        // without depending on the argument list or parameter names.
-        val hudHeaderLine = Regex("""(?m)^([ ]*(?:(?:private|internal|public) +)?fun +[^\\r\\n]*\\bHud *\\([^\\r\\n]*\\) *\\{)[ ]*$""")
-        val hudHeaders = hudHeaderLine.findAll(source).toList()
-        check(hudHeaders.size == 1) { "Expected one generated Hud function for the contrast band, found ${hudHeaders.size}." }
+        // Add the contrast gradient at the start of the generated Hud function.
         if (!source.contains("r(174f, 576f, 820f, 110f)")) {
-            val header = hudHeaders.single().groupValues[1]
             val hudContrastBand = """
     if (!s.hideOsd) {
         Box(
@@ -1128,9 +1130,11 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         )
     }
 """
-            source = source.replace(header, header + hudContrastBand)
+            source = source.replace(hudHeader, hudHeader + hudContrastBand)
         }
-        check(source.contains("r(174f, 576f, 820f, 110f)")) { "5.4.0 HUD contrast band did not apply." }
+        check(source.contains("r(174f, 576f, 820f, 110f)")) {
+            "5.4.0 HUD contrast band did not apply."
+        }
         // Remove the three obsolete white L-shaped preview corner guides.
         source = source.replace("""            if (!state.hideOsd) {
                 val m = Color(0xCCFFFFFF); val w = 2f * u

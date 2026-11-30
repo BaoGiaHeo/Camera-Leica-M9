@@ -1082,6 +1082,8 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
                     }
                 },"""
         )
+        source = source.replace("HudText(s.ss,", "HudText(s.ss.value,")
+        source = source.replace("HudText(s.iso,", "HudText(s.iso.value,")
         source = source.replace(
             """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * fraction.coerceIn(0f, 1f), cy))""",
             """drawCircle(Color.White, size.height * 0.43f, Offset(size.width * (if (isDragging) dragFraction else displayFraction).coerceIn(0f, 1f), cy))"""
@@ -1117,7 +1119,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         source = source.replace(
             """            r(1188f, 271f, 300f, 54f), "K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished
         )""",
-            """            r(1188f, 271f, 300f, 54f), "K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished,
+            """            r(1188f, 271f, 300f, 54f), "K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished,
             onAuto = actions.onKelvinAuto
         )"""
         )

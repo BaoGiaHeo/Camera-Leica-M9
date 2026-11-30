@@ -9461,10 +9461,22 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val alpha = (1f - exp(-frameSeconds / 0.035f)).coerceIn(0f, 1f)
                 continuousZoomFilteredLog += (continuousZoomTargetLog - continuousZoomFilteredLog) * alpha
                 val requestedRatio = exp(continuousZoomFilteredLog).coerceIn(minimum, maximum)
-                // Pointer motion can arrive at the display refresh rate (60–144Hz).
-                // Coalesce it into the existing Channel.CONFLATED queue; its worker sends
-                // CameraX commands and publishes Compose state at a maximum of 30Hz.
-                zoomBarRequests.trySend(requestedRatio to false)
+                val plan = resolveZoomExecutionPlan(
+                    requestedZoomRatio = requestedRatio,
+                    minimumCameraRatio = cameraZoomState.minZoomRatio,
+                    cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(
+                        activeCameraDetails, cameraZoomState.maxZoomRatio
+                    ),
+                    assessment = Camera2Info.opticalZoomAssessment(
+                        activeCameraDetails, activePhysicalCameraDetails, camera2Inventory
+                    )
+                )
+                // Keep the on-screen zoom/crop transform at display cadence. Only hardware
+                // CameraX commands are coalesced by the 30Hz conflated queue.
+                digitalZoomCropScale = plan.digitalCropRatio
+                actualZoomRatio = plan.effectiveZoomRatio
+                zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
+                zoomBarRequests.trySend(plan.effectiveZoomRatio to false)
             }
 
             val uiEvMin = ((evRange?.lower ?: -9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtMost(-1f)

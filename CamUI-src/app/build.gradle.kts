@@ -1268,10 +1268,10 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(source.contains("5.3.0 RIGHT CONTROL FRAME")) {
             "5.3.0 right control frame was not generated."
         }
-        check(source.contains("Offset(px(1166f), py(24f))") &&
-            source.contains("Size(px(665f), py(789f))") &&
+        check(source.contains("Offset(px(1196f), py(24f))") &&
+            source.contains("Size(px(614f), py(785f))") &&
             source.contains("CornerRadius(px(90f))")) {
-            "5.6.0 right control frame geometry is incomplete."
+            "Base right control frame geometry is incomplete before the 5.6.0 final layout pass."
         }
         source = source.replace("        // MÀN HÌNH PREVIEW", "        MetalButton(\n            r(18f, 234f, 52f, 52f),\n            d(26f),\n            if (state.nightShotEnabled) Color(0xFF315D72) else null,\n            onClick = actions.onCycleNightShot\n        ) {\n            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {\n                FujiIconGlyph(\"moon\", Modifier.size(d(22f)), if (state.nightShotEnabled) Color(0xFF9DECF4) else C.White)\n                Tx(if (state.nightShotEnabled) state.nightShotDurationSeconds.toString() + \"s\" else \"NIGHT\", fs(10f), C.White)\n            }\n        }\n        // MÀN HÌNH PREVIEW")
         source = source.replace("        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {", "        BatteryIcon(Modifier.width(d(56f)).height(d(25f)), s.batteryPct, s.batteryLook)\n        if (s.nightShotEnabled) {\n            FujiIconGlyph(\"moon\", Modifier.size(d(19f)), Color(0xFF9DECF4))\n            Tx(s.nightShotDurationSeconds.toString() + \"s\", fs(14f), Color(0xFF9DECF4), family = FontFamily.SansSerif)\n        }\n        Box(Modifier.width(d(30f)).height(d(27f)).border(d(1f), C.White, RoundedCornerShape(d(4f))), Alignment.Center) {")

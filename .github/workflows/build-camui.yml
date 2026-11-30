@@ -113,5 +113,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: emulator-inspection
-          path: emulator-artifacts/
+          path: |
+            emulator-artifacts/
+            CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt
           if-no-files-found: warn

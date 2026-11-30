@@ -123,9 +123,9 @@ fun SettingsScreen(
     val screenConfig = LocalConfiguration.current
     val sx = screenConfig.screenWidthDp.toFloat() / 1846f
     val sy = screenConfig.screenHeightDp.toFloat() / 852f
-    val tabLabelColor = Color(0xFFF1F1F1)
-    val outerSurface = Color(0xFF12252B)
-    val innerSurface = Color(0xFF27353A)
+    val tabLabelColor = Color(0xFFEAF2F1)
+    val outerSurface = FujiDepthTokens.bodyTop
+    val innerSurface = FujiDepthTokens.inset
     val tabIcon: (SettingItem) -> String = { item ->
         when (item.icon) {
             "tab_01" -> "wrench"
@@ -150,7 +150,7 @@ fun SettingsScreen(
     }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.linearGradient(listOf(Color(0xFF080D10), Color(0xFF111C21), Color(0xFF070A0C))))
+            .background(Brush.radialGradient(listOf(FujiDepthTokens.screenCenter, FujiDepthTokens.screenEdge)))
             .padding(10.dp)
     ) {
         Column(
@@ -183,12 +183,12 @@ fun SettingsScreen(
                                 .shadow(if (selected) 9.dp else 1.dp, tabShape)
                                 .clip(tabShape)
                                 .background(
-                                    if (selected) Brush.verticalGradient(listOf(Color(0xFF1D414A), Color(0xFF111E24)))
-                                    else Brush.verticalGradient(listOf(Color(0xFF292D30), Color(0xFF171A1C)))
+                                    if (selected) Brush.verticalGradient(listOf(Color(0xFF69431F), Color(0xFF241A10)))
+                                    else Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom))
                                 )
                                 .border(
                                     if (selected) 1.7.dp else 1.dp,
-                                    if (selected) Color(0xFF65EAF0) else Color(0xFF596367),
+                                    if (selected) FujiSkin.orange else Color(0xFF596367),
                                     tabShape
                                 )
                                 .clickable {
@@ -235,8 +235,8 @@ fun SettingsScreen(
                 Modifier.weight(1f).fillMaxWidth()
                     .shadow(16.dp, RoundedCornerShape(25.dp))
                     .clip(RoundedCornerShape(25.dp))
-                    .background(Brush.linearGradient(listOf(Color(0xFF122329), Color(0xFF0C151A), Color(0xFF111D22))))
-                    .border(1.8.dp, Color(0xFF4BD4E1), RoundedCornerShape(25.dp))
+                    .background(Brush.verticalGradient(listOf(FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom)))
+                    .border(1.2.dp, FujiDepthTokens.highlight, RoundedCornerShape(18.dp))
                     .padding(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 Canvas(Modifier.fillMaxSize()) {
@@ -321,8 +321,8 @@ private fun SettingsGroupRow(
         Modifier.fillMaxWidth().padding(vertical = 3.dp)
             .shadow(7.dp, RoundedCornerShape(7.dp))
             .clip(RoundedCornerShape(7.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF1D2B30), Color(0xFF111C21), Color(0xFF0C1418))))
-            .border(1.dp, Color(0xFF526A72), RoundedCornerShape(7.dp))
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {
@@ -461,8 +461,8 @@ var nightShotMode by remember {
         Column(
             Modifier.fillMaxSize().padding(3.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xCC0B151A))
-                .border(1.dp, Color(0xFF334C54), RoundedCornerShape(12.dp))
+                .background(FujiDepthTokens.inset.copy(alpha = 0.96f))
+                .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                 .padding(horizontal = 11.dp, vertical = 8.dp)
         ) {
             Row(

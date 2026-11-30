@@ -1358,10 +1358,22 @@ fun CameraScreen(
         label = "EV OSD pointer interpolation"
     )
     var evHoldDirection by remember { mutableIntStateOf(0) }
-    var iso by remember { mutableIntStateOf(0) }
-    var shutterNs by remember { mutableLongStateOf(0L) }
+    // Capture metadata always keeps the newest Camera2 sensor value. UI text/fractions are
+    // separate holders and are published at a bounded rate so one AE update does not rebuild
+    // the full CameraScreen/Compose tree.
+    val latestCamera2Iso = remember { java.util.concurrent.atomic.AtomicInteger(0) }
+    val latestCamera2ShutterNs = remember { java.util.concurrent.atomic.AtomicLong(0L) }
+    val cameraUiIsoText = remember { mutableStateOf("ISO AUTO") }
+    val cameraUiShutterText = remember { mutableStateOf("AUTO") }
+    val cameraUiIsoFraction = remember { mutableFloatStateOf(0.5f) }
+    val cameraUiShutterFraction = remember { mutableFloatStateOf(0.5f) }
+    val cameraUiIsoRange = remember {
+        java.util.concurrent.atomic.AtomicReference<android.util.Range<Int>?>(null)
+    }
+    val cameraUiShutterRange = remember {
+        java.util.concurrent.atomic.AtomicReference<android.util.Range<Long>?>(null)
+    }
     var apertureValue by remember { mutableFloatStateOf(0f) }
-    var focusDiopter by remember { mutableFloatStateOf(0f) }
     var camera2Inventory by remember { mutableStateOf(emptyList<CamDetails>()) }
     var activeCameraDetails by remember { mutableStateOf<CamDetails?>(null) }
     var activePhysicalCameraDetails by remember { mutableStateOf(emptyList<CamDetails>()) }
@@ -2696,6 +2708,8 @@ fun CameraScreen(
                         .setCaptureRequestOption(CaptureRequest.SHADING_MODE, shadingCorrectionMode)
                 }
                 var lastAfTraceAtMs = 0L
+                val lastLiveExposureUiPublishAtMs = java.util.concurrent.atomic.AtomicLong(0L)
+                var lastReportedZoomRatioForUi = Float.NaN
                 if (!hdrExtensionActive && !nightExtensionActive && !nativeProcessingExtensionActive) Camera2Interop.Extender(previewBuilder).setSessionCaptureCallback(
                     object : CameraCaptureSession.CaptureCallback() {
                         override fun onCaptureCompleted(
@@ -2704,8 +2718,69 @@ fun CameraScreen(
                             result: TotalCaptureResult
                         ) {
                             val live = Camera2Info.readLive(result, activeCameraCharacteristics)
-                            live.iso?.let { deepBurstIso.set(it) }
-                            live.shutterNs?.let { deepBurstExposureNs.set(it) }
+                            live.iso?.let {
+                                deepBurstIso.set(it)
+                                latestCamera2Iso.set(it)
+                            }
+                            live.shutterNs?.let {
+                                deepBurstExposureNs.set(it)
+                                latestCamera2ShutterNs.set(it)
+                            }
+                            val liveUiNowMs = SystemClock.elapsedRealtime()
+                            val previousLiveUiPublishAtMs = lastLiveExposureUiPublishAtMs.get()
+                            if (CameraAnalysisPolicy.shouldPublishLiveExposureUi(
+                                    previousLiveUiPublishAtMs,
+                                    liveUiNowMs
+                                ) &&
+                                lastLiveExposureUiPublishAtMs.compareAndSet(
+                                    previousLiveUiPublishAtMs,
+                                    liveUiNowMs
+                                )
+                            ) {
+                                val liveIsoSnapshot = latestCamera2Iso.get()
+                                val liveShutterSnapshot = latestCamera2ShutterNs.get()
+                                val liveApertureSnapshot = live.aperture
+                                mainExecutor.execute {
+                                    val displayIso = if (manualIsoEnabled) manualIso else liveIsoSnapshot
+                                    if (!manualIsoEnabled) {
+                                        cameraUiIsoText.value = displayIso.takeIf { it > 0 }
+                                            ?.let { "ISO $it" } ?: "ISO AUTO"
+                                    }
+                                    val displayShutter = if (manualShutterEnabled) {
+                                        manualShutterNs
+                                    } else {
+                                        liveShutterSnapshot
+                                    }
+                                    if (!manualShutterEnabled) {
+                                        cameraUiShutterText.value = if (displayShutter > 0L) {
+                                            val seconds = displayShutter / 1_000_000_000.0
+                                            if (seconds >= 0.5) "%.1f\"".format(Locale.US, seconds)
+                                            else "1/${(1.0 / seconds).roundToInt()}"
+                                        } else "AUTO"
+                                    }
+                                    val isoRange = cameraUiIsoRange.get()
+                                    if (isoRange != null) {
+                                        val low = isoRange.lower.coerceAtLeast(1)
+                                        val high = isoRange.upper.coerceAtLeast(low)
+                                        cameraUiIsoFraction.floatValue =
+                                            if (high > low && displayIso > 0) {
+                                                (ln(displayIso.coerceIn(low, high).toDouble() / low) /
+                                                    ln(high.toDouble() / low)).toFloat().coerceIn(0f, 1f)
+                                            } else 0.5f
+                                    }
+                                    val shutterRange = cameraUiShutterRange.get()
+                                    if (shutterRange != null) {
+                                        val low = shutterRange.lower.coerceAtLeast(1L)
+                                        val high = shutterRange.upper.coerceAtLeast(low)
+                                        cameraUiShutterFraction.floatValue =
+                                            if (high > low && displayShutter > 0L) {
+                                                (ln(displayShutter.coerceIn(low, high).toDouble() / low) /
+                                                    ln(high.toDouble() / low)).toFloat().coerceIn(0f, 1f)
+                                            } else 0.5f
+                                    }
+                                    liveApertureSnapshot?.let { if (apertureValue != it) apertureValue = it }
+                                }
+                            }
                             val sensorTimestampNs = result.get(CaptureResult.SENSOR_TIMESTAMP)
                             if (sensorTimestampNs != null) {
                                 val measuredFps = previewFpsEstimator.add(
@@ -2768,10 +2843,12 @@ fun CameraScreen(
                                 cropRegionWidth = resultCropRegion?.width(),
                                 fallbackZoomRatio = cameraXZoomFallback
                             )
-                            if (reportedZoomRatio != null) {
-                                scope.launch(Dispatchers.Main.immediate) {
-                                    zoomFromCaptureResult = reportedZoomRatio
-                                }
+                            if (reportedZoomRatio != null &&
+                                (!lastReportedZoomRatioForUi.isFinite() ||
+                                    kotlin.math.abs(reportedZoomRatio - lastReportedZoomRatioForUi) >= 0.002f)
+                            ) {
+                                lastReportedZoomRatioForUi = reportedZoomRatio
+                                mainExecutor.execute { zoomFromCaptureResult = reportedZoomRatio }
                             }
                             val shouldUseCamera2Faces = faceTrackingEnabledState.value &&
                                 faceTrackingModeState.value == "face" &&
@@ -2833,26 +2910,31 @@ fun CameraScreen(
                                 faceTrackSmoother.reset()
                             }
                             live.activePhysicalCameraId?.let { id ->
-                                if (activePhysicalCameraId != id) activePhysicalCameraId = id
+                                if (activePhysicalCameraId != id) {
+                                    mainExecutor.execute {
+                                        if (activePhysicalCameraId != id) activePhysicalCameraId = id
+                                    }
+                                }
                             }
                             live.iso?.let { liveIso ->
-                                if (iso != liveIso) iso = liveIso
-                                val nextLowLightIso = if (lowLightIsoActive) {
+                                val wasLowLightIso = lowLightIsoState.value
+                                val nextLowLightIso = if (wasLowLightIso) {
                                     liveIso > Tuning.LOW_LIGHT_ISO_EXIT
                                 } else {
                                     liveIso >= Tuning.LOW_LIGHT_ISO_ENTER
                                 }
-                                if (nextLowLightIso != lowLightIsoActive) {
-                                    lowLightIsoActive = nextLowLightIso
-                                    android.util.Log.i(
-                                        "FUJI_AF",
-                                        "Low-light ISO hysteresis active=$nextLowLightIso iso=$liveIso"
-                                    )
+                                if (nextLowLightIso != wasLowLightIso) {
+                                    mainExecutor.execute {
+                                        if (lowLightIsoActive != nextLowLightIso) {
+                                            lowLightIsoActive = nextLowLightIso
+                                            android.util.Log.i(
+                                                "FUJI_AF",
+                                                "Low-light ISO hysteresis active=$nextLowLightIso iso=$liveIso"
+                                            )
+                                        }
+                                    }
                                 }
                             }
-                            live.shutterNs?.let { if (shutterNs != it) shutterNs = it }
-                            live.aperture?.let { if (apertureValue != it) apertureValue = it }
-                            live.focusDiopter?.let { if (focusDiopter != it) focusDiopter = it }
                             // Camera2 results can arrive after the user's command; keep evIndex authoritative.
                         }
                     }
@@ -4279,8 +4361,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             ?.firstOrNull()?.let { "%.1f mm".format(Locale.US, it) } ?: ""
         val aperture = captureInfo?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
             ?.firstOrNull()?.let { "f/%.1f".format(Locale.US, it) } ?: ""
-        val actualIso = if (manualIsoEnabled) manualIso else iso
-        val actualShutterNs = if (manualShutterEnabled) manualShutterNs else shutterNs
+        val actualIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get().coerceAtLeast(0)
+        val actualShutterNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get().coerceAtLeast(0L)
         val shutterLabel = if (actualShutterNs > 0L) {
             val seconds = actualShutterNs / 1_000_000_000.0
             if (seconds >= 0.5) "%.1fs".format(Locale.US, seconds)
@@ -4707,7 +4789,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 bracketFocal,
                                 bracketAperture,
                                 if (useHdrBracket) "HDR Bracketing" else "Focus Stack",
-                                iso.takeIf { it > 0 }?.toString() ?: "AUTO",
+                                latestCamera2Iso.get().takeIf { it > 0 }?.toString() ?: "AUTO",
                                                                 onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
                                 captureTimestampMillis = captureTimestampMillis
                             )
@@ -5129,8 +5211,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 ?.firstOrNull()?.let { "%.1f mm".format(Locale.US, it) } ?: ""
                             val aperture = info?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
                                 ?.firstOrNull()?.let { "f/%.1f".format(Locale.US, it) } ?: ""
-                            val actualIso = if (manualIsoEnabled) manualIso else iso
-                            val actualShutterNs = if (manualShutterEnabled) manualShutterNs else shutterNs
+                            val actualIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get().coerceAtLeast(0)
+                            val actualShutterNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get().coerceAtLeast(0L)
                             val shutterLabel = if (actualShutterNs > 0L) {
                                 val seconds = actualShutterNs / 1_000_000_000.0
                                 if (seconds >= 0.5) "%.1fs".format(Locale.US, seconds)
@@ -7032,7 +7114,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             runCatching {
                 applyCameraExposureState(
                     active, useManualIso, useManualShutter,
-                    safeIso, safeShutter, iso, shutterNs
+                    safeIso, safeShutter, latestCamera2Iso.get(), latestCamera2ShutterNs.get()
                 )
             }.onFailure {
                 android.util.Log.w("FUJI_EXPOSURE_SLIDER", "Could not apply queued ISO/SS command", it)
@@ -7234,9 +7316,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val evRange = camera?.cameraInfo?.exposureState?.exposureCompensationRange
     val evStep = camera?.cameraInfo?.exposureState?.exposureCompensationStep?.toFloat() ?: 0f
     val evText = if (evStep > 0f) "%+.1f".format(Locale.US, evIndex * evStep) else "0.0"
-    val currentIso = if (manualIsoEnabled) manualIso else iso
+    val currentIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get()
     val isoText = currentIso.takeIf { it > 0 }?.toString() ?: "AUTO"
-    val currentShutter = if (manualShutterEnabled) manualShutterNs else shutterNs
+    val currentShutter = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
     val shutterText = if (currentShutter > 0) {
         val seconds = currentShutter / 1_000_000_000.0
         if (seconds >= 0.5) "%.1f\"".format(Locale.US, seconds)
@@ -7958,8 +8040,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         evIndex = evDisplayIndex,
                                         evMinimumIndex = evRange?.lower ?: -9,
                                         evMaximumIndex = evRange?.upper ?: 9,
-                                        shutterTimeNanos = shutterNs,
-                                        isoValue = iso,
+                                        shutterTimeNanos = latestCamera2ShutterNs.get(),
+                                        isoValue = latestCamera2Iso.get(),
                                         manualFocusPosition = if (maxFocus > 0f) (manualFocus / maxFocus).coerceIn(0f, 1f) else 0.5f,
                                         whiteBalanceKelvin = manualColorTemp,
                                         manualFocusEnabled = manualFocus > 0f,
@@ -8334,7 +8416,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         } else 0.5f
                                         FujiScale(
                                             label = "ISO",
-                                            valueText = if (manualIsoEnabled) manualIso.toString() else iso.toString(),
+                                            valueText = if (manualIsoEnabled) manualIso.toString() else latestCamera2Iso.get().toString(),
                                             position = isoPosition,
                                             auto = !manualIsoEnabled,
                                             lowLabel = lo.toString(),
@@ -8356,8 +8438,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                             keepManualShutter,
                                                             manualIso,
                                                             manualShutterNs,
-                                                            iso,
-                                                            shutterNs
+                                                            latestCamera2Iso.get(),
+                                                            latestCamera2ShutterNs.get()
                                                         )
                                                     }
                                                 }
@@ -8409,8 +8491,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                             false,
                                                             manualIso,
                                                             manualShutterNs,
-                                                            iso,
-                                                            shutterNs
+                                                            latestCamera2Iso.get(),
+                                                            latestCamera2ShutterNs.get()
                                                         )
                                                     }
                                                 }
@@ -8823,12 +8905,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         val evMaximum = evRange?.upper ?: 0
         val safeIsoLow = isoRange?.lower?.coerceAtLeast(1) ?: 50
         val safeIsoHigh = isoRange?.upper?.coerceAtLeast(safeIsoLow) ?: 2400
-        val displayedIso = if (manualIsoEnabled) manualIso else iso
+        val displayedIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get()
         val isoFraction = if (safeIsoHigh > safeIsoLow) {
             (ln(displayedIso.coerceIn(safeIsoLow, safeIsoHigh).toDouble() / safeIsoLow) /
                 ln(safeIsoHigh.toDouble() / safeIsoLow)).toFloat().coerceIn(0f, 1f)
         } else 0.5f
-        val currentShutterNs = if (manualShutterEnabled) manualShutterNs else shutterNs
+        val currentShutterNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
         val shutterFraction = shutterRange?.let { range ->
             if (range.upper > range.lower && range.lower > 0L) {
                 (ln(currentShutterNs.coerceIn(range.lower, range.upper).toDouble() / range.lower) /
@@ -9405,14 +9487,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val uiShutter01 = shutterRange?.let { range ->
                 val low = range.lower.toDouble().coerceAtLeast(1.0)
                 val high = range.upper.toDouble().coerceAtLeast(low)
-                val liveValue = if (manualShutterEnabled) manualShutterNs else shutterNs
+                val liveValue = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
                 val value = (liveValue.takeIf { it > 0L } ?: manualShutterNs).toDouble().coerceIn(low, high)
                 if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
             } ?: 0.5f
             val uiIso01 = isoRange?.let { range ->
                 val low = range.lower.toDouble().coerceAtLeast(1.0)
                 val high = range.upper.toDouble().coerceAtLeast(low)
-                val liveValue = if (manualIsoEnabled) manualIso else iso
+                val liveValue = if (manualIsoEnabled) manualIso else latestCamera2Iso.get()
                 val value = (liveValue.takeIf { it > 0 } ?: manualIso).toDouble().coerceIn(low, high)
                 if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
             } ?: 0.5f
@@ -9425,7 +9507,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
             val cameraUiState = CameraUiState(
-                ss = if (shutterText == "AUTO") "AUTO" else shutterText,
+                ss = cameraUiShutterText,
                 activeFilterId = activeFilter,
                 filterExpanded = filterDialogVisible,
                 filterRows = camera310FilterPresets,
@@ -9433,8 +9515,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 lightUi = lightUi,
                 torchEnabled = torchEnabled,
                 flashPulseEnabled = flashPulseEnabled,
-                shutter01 = uiShutter01,
-                iso01 = uiIso01,
+                shutter01 = cameraUiShutterFraction,
+                iso01 = cameraUiIsoFraction,
                 albumThumbnail = latestAlbumThumbnail,
                 isProcessing = isProcessing,
                 kelvin01 = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
@@ -9446,7 +9528,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 ),
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
-                iso = if (isoText == "AUTO") "ISO AUTO" else "ISO $isoText",
+                iso = cameraUiIsoText,
                 kelvin = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
                 ev = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                 evMin = uiEvMin,

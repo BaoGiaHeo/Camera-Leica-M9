@@ -38,6 +38,14 @@ class FaceDetectionFrameLimiterTest {
     }
 
     @Test
+    fun liveExposureUiIsLimitedToTenUpdatesPerSecond() {
+        assertTrue(shouldPublishLiveExposureUi(0L, 1_000L))
+        assertFalse(shouldPublishLiveExposureUi(1_000L, 1_099L))
+        assertTrue(shouldPublishLiveExposureUi(1_000L, 1_100L))
+        assertFalse(shouldPublishLiveExposureUi(1_100L, 1_050L))
+    }
+
+    @Test
     fun lumaSamplingIsSparseWhenNoPixelOverlayIsVisible() {
         assertEquals(16, CameraAnalysisPolicy.previewLumaSampleStep(640, 480, false))
         assertEquals(8, CameraAnalysisPolicy.previewLumaSampleStep(640, 480, true))

@@ -955,6 +955,63 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         check(source.contains("val horizonRoll = state.horizonRollDegrees.value")) {
             "Horizon value is not read inside the Canvas draw phase."
         }
+        // ISO / shutter are updated from Camera2 capture results. Pass stable State holders
+        // through CameraUi so only the two value sliders recompose when automatic exposure moves.
+        val exposureStatePatches = listOf(
+            """    val ss: String = "SS100",""" to
+                """    val ss: androidx.compose.runtime.State<String> = androidx.compose.runtime.mutableStateOf("AUTO"),""",
+            """    val shutter01: Float = 0.5f,""" to
+                """    val shutter01: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableFloatStateOf(0.5f),""",
+            """    val iso01: Float = 0.5f,""" to
+                """    val iso01: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableFloatStateOf(0.5f),""",
+            """    val iso: String = "ISO 2500",""" to
+                """    val iso: androidx.compose.runtime.State<String> = androidx.compose.runtime.mutableStateOf("ISO AUTO"),"""
+        )
+        exposureStatePatches.forEach { (before, after) ->
+            check(source.contains(before)) { "CameraUi exposure state source anchor missing: $before" }
+            source = source.replace(before, after)
+        }
+        val cameraValueSliderSignature = """private fun BoxWithConstraintsScope.CameraValueSlider(
+    modifier: Modifier,
+    label: String,
+    valueText: String,
+    fraction: Float,"""
+        val cameraValueSliderStateSignature = """private fun BoxWithConstraintsScope.CameraValueSlider(
+    modifier: Modifier,
+    label: String,
+    valueText: androidx.compose.runtime.State<String>,
+    fraction: androidx.compose.runtime.State<Float>,"""
+        check(source.contains(cameraValueSliderSignature)) { "CameraValueSlider State signature anchor missing." }
+        source = source.replace(cameraValueSliderSignature, cameraValueSliderStateSignature)
+        val cameraValueSliderReadAnchor = """    val current by rememberUpdatedState(onChange)
+    var trackWidth"""
+        val cameraValueSliderRead = """    val current by rememberUpdatedState(onChange)
+    val displayValueText = valueText.value
+    val displayFraction = fraction.value
+    var trackWidth"""
+        check(source.contains(cameraValueSliderReadAnchor)) { "CameraValueSlider state-read anchor missing." }
+        source = source.replace(cameraValueSliderReadAnchor, cameraValueSliderRead)
+        check(source.contains("mutableStateOf(fraction.coerceIn(0f, 1f))")) {
+            "CameraValueSlider drag fraction anchor missing."
+        }
+        source = source.replace(
+            "mutableStateOf(fraction.coerceIn(0f, 1f))",
+            "mutableStateOf(displayFraction.coerceIn(0f, 1f))"
+        )
+        check(source.contains("else fraction).coerceIn(0f, 1f)")) {
+            "CameraValueSlider live fraction draw anchor missing."
+        }
+        source = source.replace("else fraction).coerceIn(0f, 1f)", "else displayFraction).coerceIn(0f, 1f)")
+        check(source.contains('if (valueText == "AUTO" || valueText == "ISO AUTO")')) {
+            "CameraValueSlider label draw anchor missing."
+        }
+        source = source.replace(
+            'if (valueText == "AUTO" || valueText == "ISO AUTO")',
+            'if (displayValueText == "AUTO" || displayValueText == "ISO AUTO")'
+        ).replace(
+            "else valueText, fs(14f)",
+            "else displayValueText, fs(14f)"
+        )
         check(source.contains("val albumThumbnail: ImageBitmap? = null")) {
             "4.1 recent-photo thumbnail state was not added to camera UI state."
         }

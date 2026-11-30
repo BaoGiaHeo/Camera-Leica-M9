@@ -26,6 +26,7 @@ internal object CameraAnalysisPolicy {
     const val PERFORMANCE_FACE_DETECTION_FPS = 10
     const val PREVIEW_LUMA_SAMPLE_INTERVAL_MS = 200L
     const val LEVEL_SENSOR_UPDATE_INTERVAL_NS = 50_000_000L
+    const val LIVE_EXPOSURE_UI_INTERVAL_MS = 100L
 
     fun shouldPublishLevelSample(lastPublishedNs: Long, currentNs: Long): Boolean {
         if (currentNs <= 0L) return false
@@ -38,4 +39,12 @@ internal object CameraAnalysisPolicy {
         if (overlayAnalysisEnabled) return 8
         return maxOf(12, maxOf(width, height).coerceAtLeast(1) / 40)
     }
+}
+
+
+/** Camera2 reports exposure metadata every preview frame; the visible ISO/SS text needs 10Hz. */
+internal fun shouldPublishLiveExposureUi(lastPublishedAtMs: Long, nowMs: Long): Boolean {
+    if (nowMs < lastPublishedAtMs) return false
+    return lastPublishedAtMs <= 0L ||
+        nowMs - lastPublishedAtMs >= CameraAnalysisPolicy.LIVE_EXPOSURE_UI_INTERVAL_MS
 }

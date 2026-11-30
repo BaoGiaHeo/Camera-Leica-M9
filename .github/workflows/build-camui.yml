@@ -1,9 +1,9 @@
-name: FujiFilm Mode 2.8.0 Debug build and validation
+name: FujiFilm Mode 5.6.0 Package 2 Debug build and validation
 # Build APK and publish it even if the hosted Android Emulator cannot complete.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0"]
   workflow_dispatch:
 
 permissions:

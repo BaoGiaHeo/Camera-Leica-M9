@@ -988,16 +988,14 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         val cameraValueSliderRead = """    val current by rememberUpdatedState(onChange)
     val displayValueText = valueText.value
     val displayFraction = fraction.value
+    var dragFraction by remember { mutableStateOf(displayFraction.coerceIn(0f, 1f)) }
+    var isDragging by remember { mutableStateOf(false) }
     var trackWidth"""
         check(source.contains(cameraValueSliderReadAnchor)) { "CameraValueSlider state-read anchor missing." }
         source = source.replace(cameraValueSliderReadAnchor, cameraValueSliderRead)
-        check(source.contains("mutableStateOf(fraction.coerceIn(0f, 1f))")) {
-            "CameraValueSlider drag fraction anchor missing."
+        check(source.contains("var dragFraction by remember") && source.contains("var isDragging by remember")) {
+            "CameraValueSlider drag state was not generated."
         }
-        source = source.replace(
-            "mutableStateOf(fraction.coerceIn(0f, 1f))",
-            "mutableStateOf(displayFraction.coerceIn(0f, 1f))"
-        )
         check(source.contains("else fraction).coerceIn(0f, 1f)")) {
             "CameraValueSlider live fraction draw anchor missing."
         }

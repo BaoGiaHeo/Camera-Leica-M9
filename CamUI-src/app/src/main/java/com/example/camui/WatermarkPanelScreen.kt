@@ -156,8 +156,6 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
         prefs.edit()
             .putString("watermark_template", WatermarkLayoutType.preferenceValue(layout))
             .putBoolean("watermark_invert", invert)
-            .putString("watermark_style", if (invert) "Black" else "White")
-            .putBoolean("watermark_appearance_mapping_v1", true)
             .putInt("watermark_size_step", sizeStep)
             .putBoolean("watermark_field_name", fields.cameraName)
             .putBoolean("watermark_field_lens", fields.lens)
@@ -316,7 +314,14 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.watermark_invert), color = ComposeColor.White, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    FujiSwitch(checked = invert, onCheckedChange = { invert = it })
+                    FujiSwitch(checked = invert, onCheckedChange = {
+                        invert = it
+                        prefs.edit()
+                            .putBoolean("watermark_invert", it)
+                            .putString("watermark_style", if (it) "Black" else "White")
+                            .putBoolean("watermark_appearance_mapping_v1", true)
+                            .apply()
+                    })
                 }
                 Text(
                     stringResource(R.string.watermark_size_value, sizeStep),

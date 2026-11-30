@@ -920,7 +920,7 @@ var nightShotMode by remember {
                 }
             }
             "Setup" -> {
-                Text("ĐÈN LED / FLASH", color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                SectionTitle("ĐÈN LED / FLASH")
                 SettingsSwitch(
                     "Đèn trợ sáng liên tục",
                     "Dùng đèn LED để chiếu sáng khi ngắm; đèn không nháy tại thời điểm màn trập chụp.",
@@ -935,10 +935,10 @@ var nightShotMode by remember {
                         .putString("camera_illumination_mode", if (enabled) "continuous" else "off")
                         .apply()
                 }
-                Spacer(Modifier.padding(5.dp))
-                Text("HẸN GIỜ CHỤP", color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                SectionTitle("HẸN GIỜ CHỤP")
                 Text("Hẹn giờ áp dụng cho Pro/JPEG thường; Night Shot và Star Trails giữ quy trình chụp riêng.",
-                    color = CamColors.Sub, fontSize = 10.sp)
+                    color = CamColors.Sub, fontSize = 10.sp, lineHeight = 14.sp)
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -956,11 +956,7 @@ var nightShotMode by remember {
                     }
                 }
                 Spacer(Modifier.padding(5.dp))
-                Text(
-                    stringResource(R.string.preview_fps_title),
-                    color = CamColors.TextColor,
-                    fontWeight = FontWeight.SemiBold
-                )
+                SectionTitle(stringResource(R.string.preview_fps_title))
                 Text(
                     stringResource(R.string.preview_fps_description),
                     color = CamColors.Sub,
@@ -987,7 +983,7 @@ var nightShotMode by remember {
                     }
                 }
                 Spacer(Modifier.padding(5.dp))
-                Text("Chất lượng chụp", color = CamColors.TextColor, fontWeight = FontWeight.SemiBold)
+                SectionTitle("Chất lượng chụp")
                 SettingsSwitch(
                     "Ánh xạ tông HDR",
                     "Engine HDR tone mapping độc lập, tự điều chỉnh mức xử lý theo dữ liệu sáng/tối và tài nguyên thiết bị. HDR không thay đổi độ phân giải đầu ra của LunaDream.",
@@ -1000,10 +996,10 @@ var nightShotMode by remember {
                         .apply()
                 }
                 Spacer(Modifier.padding(5.dp))
-                Text("Chụp RAW", color = CamColors.TextColor, fontWeight = FontWeight.SemiBold)
+                SectionTitle("Chụp RAW")
                 Text(
                     "RAW lưu DNG gốc theo dữ liệu cảm biến. RawDream 2.0 chụp đồng thời DNG và JPEG; JPEG được căn chỉnh, ghép đa khung, khử nhiễu và phục hồi chi tiết bằng LunaDream 2.0, đầu ra mục tiêu 108MP. RawDream 2.0 không kết hợp NightShotMode, Star Trails, Burst hoặc Bracketing. Nếu camera không hỗ trợ đồng thời RAW + JPEG, ứng dụng báo lỗi và không tự chuyển sang JPEG thường.",
-                    color = CamColors.Sub, fontSize = 11.sp,
+                    color = CamColors.Sub, fontSize = 10.sp, lineHeight = 14.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 9.dp)
                 )
                 Row(

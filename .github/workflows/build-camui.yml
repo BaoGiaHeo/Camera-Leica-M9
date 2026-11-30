@@ -102,7 +102,7 @@ jobs:
           channel: stable
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -memory 4096 -cores 4 -gpu swiftshader_indirect
           emulator-boot-timeout: 600
           script: bash .github/scripts/camui-emulator-smoke-test.sh
 

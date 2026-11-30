@@ -136,6 +136,27 @@ class PhotoOutputGeometryTest {
     }
 
     @Test
+    fun lunaDream30AllSupportedAspectRatiosStayWithinOnePercentOf180Megapixels() {
+        val ratios = listOf(
+            4f / 3f, 1f, 16f / 9f, 21f / 9f,
+            3f / 4f, 9f / 16f, 9f / 21f
+        )
+        ratios.forEach { heightOverWidth ->
+            val geometry = PhotoOutputGeometry.calculate(
+                sourceWidth = 65_000,
+                sourceHeight = 65_000,
+                targetPixels = Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS,
+                targetHeightOverWidth = heightOverWidth,
+                dimensionAlignment = 16
+            )
+            assertEquals(0, geometry.outputWidth % 16)
+            assertEquals(0, geometry.outputHeight % 16)
+            assertTrue(geometry.outputPixels <= Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
+            assertTrue(geometry.outputPixels >= Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
+        }
+    }
+
+    @Test
     fun missingOrInvalidRatioPreservesTheSourceAspectRatio() {
         val default = PhotoOutputGeometry.calculate(4000, 3000, 60_000_000L)
         val invalid = PhotoOutputGeometry.calculate(4000, 3000, 60_000_000L, Float.NaN)

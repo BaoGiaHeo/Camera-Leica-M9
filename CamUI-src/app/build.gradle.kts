@@ -1001,7 +1001,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         }
         source = source.replace("else fraction).coerceIn(0f, 1f)", "else displayFraction).coerceIn(0f, 1f)")
         val cameraValueSliderLabelAnchor =
-            """Box(Modifier.width(d(72f)), Alignment.CenterStart) { Tx(rightText, fs(18f), Color.White, align = TextAlign.Start) }"""
+            """if (valueText == "AUTO" || valueText == "ISO AUTO")"""
         check(source.contains(cameraValueSliderLabelAnchor)) {
             "CameraValueSlider label draw anchor missing."
         }

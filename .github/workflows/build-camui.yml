@@ -49,7 +49,7 @@ jobs:
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Package 6.0.0 camera and image-processing source bundle
+      - name: Package 6.1.0 XPAN-compatible camera and image-processing source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
@@ -60,6 +60,7 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/CameraPreviewProcessingEffect.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraHardwareScanner.kt \
+            CamUI-src/app/src/main/java/com/example/camui/Camera2Info.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraLookApplicationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/Camera2StillCaptureQualityPolicy.kt \
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \

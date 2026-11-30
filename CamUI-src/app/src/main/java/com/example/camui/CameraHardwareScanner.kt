@@ -160,7 +160,10 @@ object CameraHardwareScanner {
                 val evStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)
                 val streamMap = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                 val capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                    ?.mapNotNull(::cameraCapabilityLabel).orEmpty()
+                    ?.asSequence()
+                    ?.mapNotNull(::cameraCapabilityLabel)
+                    ?.toList()
+                    .orEmpty()
                 val autofocusModes = cameraModeLabels(
                     c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES),
                     mapOf(
@@ -347,7 +350,11 @@ object CameraHardwareScanner {
     }
 
     private fun cameraModeLabels(values: IntArray?, labels: Map<Int, String>): List<String> =
-        values?.mapNotNull { labels[it] }?.distinct().orEmpty()
+        values?.asSequence()
+            ?.mapNotNull { labels[it] }
+            ?.distinct()
+            ?.toList()
+            .orEmpty()
 
     private fun cameraCapabilityLabel(value: Int): String? = when (value) {
         CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE -> "BACKWARD_COMPATIBLE"

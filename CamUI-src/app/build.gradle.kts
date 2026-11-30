@@ -1130,7 +1130,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             "Expected exactly one generated Hud function, found ${hudHeaderLines.size}."
         }
         val hudHeader = hudHeaderLines.single()
-        check(source.contains("private fun BoxWithConstraintsScope.HudText(")) {
+        check(source.contains("private fun HudText(")) {
             "5.6.0 per-glyph HUD text renderer was not generated."
         }
         val hudContrastGradient = """

@@ -33,6 +33,9 @@ echo "framework_ready=1" >> emulator-artifacts/command-status.txt
 
 adb install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > emulator-artifacts/install.txt 2>&1
 echo "install=0" >> emulator-artifacts/command-status.txt
+# Precompile the very large Compose camera entry point before cold launch. This keeps
+# first-run bytecode verification from starving Google Play services on the small CI VM.
+adb shell cmd package compile -m speed -f com.fujiflim.mode > emulator-artifacts/package-compile.txt 2>&1 || true
 adb shell pm grant com.fujiflim.mode android.permission.CAMERA > emulator-artifacts/permission.txt 2>&1
 adb logcat -c
 adb shell am force-stop com.fujiflim.mode > emulator-artifacts/force-stop.txt 2>&1
@@ -40,9 +43,9 @@ adb shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emul
 echo "am_start_command_completed=1" >> emulator-artifacts/command-status.txt
 
 # ART verification and first Compose class loading are slow on this small CI emulator.
-# Wait up to 150 seconds for ActivityTaskManager to confirm the actual first frame.
+# Wait up to 240 seconds for ActivityTaskManager to confirm the actual first frame.
 startup_ready=0
-for i in $(seq 1 75); do
+for i in $(seq 1 120); do
   if adb logcat -d -v brief -s ActivityTaskManager:I 2>/dev/null | grep -q "Displayed com.fujiflim.mode/com.example.camui.MainActivity"; then
     startup_ready=1
     break
@@ -53,7 +56,7 @@ for i in $(seq 1 75); do
   sleep 2
 done
 if [ "$startup_ready" -ne 1 ]; then
-  echo "activity_not_displayed_within_150s=1" >> emulator-artifacts/command-status.txt
+  echo "activity_not_displayed_within_240s=1" >> emulator-artifacts/command-status.txt
   adb shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
   adb logcat -d -v threadtime -t 16000 > emulator-artifacts/logcat-startup-timeout.txt 2>&1 || true
   exit 26

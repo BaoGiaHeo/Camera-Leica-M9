@@ -30,11 +30,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -287,7 +285,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(stringResource(R.string.watermark_enabled), color = ComposeColor.White, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = enabled, onCheckedChange = { next ->
+                    FujiSwitch(checked = enabled, onCheckedChange = { next ->
                         enabled = next
                         if (!WatermarkPreferences.setEnabled(prefs, next)) {
                             android.util.Log.e("FUJI_WATERMARK", "Could not persist watermark_enabled=$next")
@@ -300,7 +298,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         fontWeight = FontWeight.Bold
                     )
                 }
-                Text(stringResource(R.string.watermark_layout), color = FujiSkin.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                WatermarkSectionTitle(stringResource(R.string.watermark_layout))
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -316,7 +314,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.watermark_invert), color = ComposeColor.White, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = invert, onCheckedChange = { invert = it })
+                    FujiSwitch(checked = invert, onCheckedChange = { invert = it })
                 }
                 Text(
                     stringResource(R.string.watermark_size_value, sizeStep),
@@ -330,7 +328,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     valueRange = -2f..2f,
                     steps = 3
                 )
-                Text(stringResource(R.string.watermark_fields), color = FujiSkin.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                WatermarkSectionTitle(stringResource(R.string.watermark_fields))
                 Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     WatermarkFieldRow(stringResource(R.string.watermark_field_model), fields.cameraName) { fields = fields.copy(cameraName = it) }
                     WatermarkFieldRow(stringResource(R.string.watermark_field_lens), fields.lens) { fields = fields.copy(lens = it) }
@@ -346,7 +344,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.watermark_location), color = ComposeColor.White, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = locationEnabled, onCheckedChange = { locationEnabled = it })
+                    FujiSwitch(checked = locationEnabled, onCheckedChange = { locationEnabled = it })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     WatermarkChoice(
@@ -363,23 +361,28 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.watermark_true_focal), color = ComposeColor.White, fontSize = 10.sp)
                     Spacer(Modifier.weight(1f))
-                    Switch(checked = trueFocal, onCheckedChange = { trueFocal = it })
+                    FujiSwitch(checked = trueFocal, onCheckedChange = { trueFocal = it })
                 }
-                Text(stringResource(R.string.watermark_camera_name), color = ComposeColor.White, fontSize = 10.sp)
+                WatermarkSectionTitle(stringResource(R.string.watermark_camera_name))
                 TextField(
                     value = customModel,
                     onValueChange = { customModel = it },
                     singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.watermark_camera_name_hint)) },
+                    modifier = Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(8.dp)),
+                    placeholder = { Text(stringResource(R.string.watermark_camera_name_hint), maxLines = 1) },
+                    shape = RoundedCornerShape(8.dp),
                     colors = TextFieldDefaults.colors(
-                        focusedTextColor = ComposeColor.White,
-                        unfocusedTextColor = ComposeColor.White,
+                        focusedTextColor = ComposeColor(0xFFEAF2F1),
+                        unfocusedTextColor = ComposeColor(0xFFEAF2F1),
                         focusedContainerColor = FujiDepthTokens.inset,
-                        unfocusedContainerColor = ComposeColor(0xFF20282A)
+                        unfocusedContainerColor = FujiDepthTokens.inset,
+                        focusedIndicatorColor = FujiSkin.orange,
+                        unfocusedIndicatorColor = FujiDepthTokens.highlight
                     )
                 )
-                Text(stringResource(R.string.watermark_save_mode), color = ComposeColor.White, fontSize = 10.sp)
+                WatermarkSectionTitle(stringResource(R.string.watermark_save_mode))
                 WatermarkChoice(
                     selected = saveMode == "watermarked",
                     label = stringResource(R.string.watermark_save_only),
@@ -390,7 +393,8 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     label = stringResource(R.string.watermark_save_both),
                     onClick = { saveMode = "both" }
                 )
-                Button(
+                FujiKey(
+                    stringResource(R.string.watermark_reset),
                     onClick = {
                         enabled = true
                         layout = WatermarkLayoutType.BAR
@@ -403,16 +407,36 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         customModel = defaultModel
                         saveMode = "watermarked"
                     },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(stringResource(R.string.watermark_reset))
-                }
+                    modifier = Modifier.fillMaxWidth().height(38.dp)
+                )
             }
         }
     }
 }
 
+}
+
+
+@Composable
+private fun WatermarkSectionTitle(title: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 3.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(Modifier.width(3.dp).height(12.dp).clip(RoundedCornerShape(2.dp)).background(FujiSkin.orange))
+        Text(
+            title.uppercase(),
+            color = ComposeColor(0xFFEAF2F1),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.55.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.width(28.dp).height(1.dp).background(Brush.horizontalGradient(listOf(FujiDepthTokens.highlight, ComposeColor.Transparent))))
+    }
 }
 
 @Composable

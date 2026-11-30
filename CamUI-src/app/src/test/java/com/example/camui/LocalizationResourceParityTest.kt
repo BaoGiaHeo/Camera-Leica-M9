@@ -40,6 +40,21 @@ class LocalizationResourceParityTest {
     }
 
     @Test
+    fun lunaDreamTierNamesAnd180MegapixelDescriptionsStayUnambiguous() {
+        val english = readStringResources(File("src/main/res/values/strings.xml"))
+        val vietnamese = readStringResources(File("src/main/res/values-vi/strings.xml"))
+
+        assertEquals("LunaDream 2.5", english.getValue("lunadream_25_title"))
+        assertEquals("LunaDream 2.5", vietnamese.getValue("lunadream_25_title"))
+        assertEquals("LunaDream 3.0", english.getValue("lunadream_30_title"))
+        assertEquals("LunaDream 3.0", vietnamese.getValue("lunadream_30_title"))
+        assertTrue(english.getValue("lunadream_25_subtitle").contains("180 MP"))
+        assertTrue(vietnamese.getValue("lunadream_25_subtitle").contains("180 MP"))
+        assertTrue(english.getValue("lunadream_30_subtitle").contains("180 MP"))
+        assertTrue(vietnamese.getValue("lunadream_30_subtitle").contains("180 MP"))
+    }
+
+    @Test
     fun localizationWhitelistExistsAndContainsNoDuplicateEntries() {
         val whitelist = File("../i18n_whitelist.txt")
         assertTrue("Missing canonical localization whitelist: ${whitelist.path}", whitelist.isFile)

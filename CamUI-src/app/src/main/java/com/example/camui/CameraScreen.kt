@@ -9619,6 +9619,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                 },
+                onFocusAuto = { resetManualFocusToAuto() },
                 onFocusChange = { fraction ->
                     playUiDragTick()
                     queueManualFocusFraction(fraction)

@@ -32,6 +32,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -115,13 +118,17 @@ internal fun ActivationScreen(onComplete: () -> Unit) {
     val lowBattery = !device.charging && (device.batteryPercent ?: 100) < 20
 
     Box(
-        Modifier.fillMaxSize().background(Color(0xFF050708)).padding(18.dp),
+        Modifier.fillMaxSize()
+            .background(Brush.radialGradient(listOf(FujiDepthTokens.screenCenter, FujiDepthTokens.screenEdge)))
+            .padding(18.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(
             Modifier.fillMaxWidth().widthIn(max = 920.dp)
-                .border(1.dp, border, RoundedCornerShape(10.dp))
-                .background(panel, RoundedCornerShape(10.dp))
+                .shadow(14.dp, RoundedCornerShape(14.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(Brush.verticalGradient(listOf(FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom)))
+                .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(14.dp))
                 .padding(horizontal = 22.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -144,8 +151,10 @@ internal fun ActivationScreen(onComplete: () -> Unit) {
             }
             Box(
                 Modifier.fillMaxWidth().weight(1f)
-                    .background(Color.Black, RoundedCornerShape(6.dp))
-                    .border(1.dp, Color(0xFF20282A), RoundedCornerShape(6.dp))
+                    .shadow(6.dp, RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(FujiDepthTokens.inset)
+                    .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
                     .clickable(enabled = step == 1) { step = 2 }
                     .padding(horizontal = 24.dp, vertical = 14.dp),
                 contentAlignment = Alignment.Center
@@ -294,11 +303,17 @@ internal fun ActivationScreen(onComplete: () -> Unit) {
 @Composable
 private fun ActivationChoice(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.widthIn(min = 150.dp).border(
-            1.dp,
-            if (selected) FujiSkin.orange else Color(0xFF465154),
-            RoundedCornerShape(6.dp)
-        ).background(if (selected) Color(0xFF29231A) else Color(0xFF111719), RoundedCornerShape(6.dp))
+        Modifier.widthIn(min = 150.dp)
+            .shadow(if (selected) 8.dp else 3.dp, RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(9.dp))
+            .background(
+                Brush.verticalGradient(
+                    if (selected) listOf(Color(0xFF69431F), Color(0xFF241A10))
+                    else listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)
+                ),
+                RoundedCornerShape(9.dp)
+            )
+            .border(1.dp, if (selected) FujiSkin.orange else FujiDepthTokens.highlight, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 12.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -314,11 +329,16 @@ private fun ActivationChoice(label: String, selected: Boolean, onClick: () -> Un
 @Composable
 private fun ActivationAction(label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        Modifier.widthIn(min = 84.dp).border(
-            1.dp,
-            if (selected) FujiSkin.orange else Color(0xFF465154),
-            RoundedCornerShape(5.dp)
-        ).background(if (selected) Color(0xFF29231A) else Color(0xFF111719), RoundedCornerShape(5.dp))
+        Modifier.widthIn(min = 84.dp)
+            .shadow(if (selected) 7.dp else 2.dp, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(
+                Brush.verticalGradient(
+                    if (selected) listOf(Color(0xFF69431F), Color(0xFF241A10))
+                    else listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)
+                )
+            )
+            .border(1.dp, if (selected) FujiSkin.orange else FujiDepthTokens.highlight, RoundedCornerShape(8.dp))
             .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
     ) {

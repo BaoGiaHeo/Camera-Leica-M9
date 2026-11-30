@@ -18,6 +18,17 @@ internal fun watermarkVerificationBackgroundColor(
     else -> 0xFFFFFFFF.toInt()
 }
 
+/**
+ * Appearance selected in Watermark Studio is the canonical user-facing choice.
+ * Legacy/automatic styles preserve the explicit invert toggle for compatibility.
+ */
+internal fun watermarkAppearanceInvert(appearance: String?, legacyInvert: Boolean): Boolean =
+    when (appearance?.trim()?.lowercase()) {
+        "white" -> false
+        "black" -> true
+        else -> legacyInvert
+    }
+
 internal enum class WatermarkLayoutType(val id: String) {
     BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
     DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");

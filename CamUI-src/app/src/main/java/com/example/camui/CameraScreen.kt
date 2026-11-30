@@ -704,21 +704,8 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(100L)
-            if (ratioUiAlpha.value <= 0.001f && ratioTransitionState != RatioUiTransitionState.Swapping) {
-                delay(600L)
-                if (ratioUiAlpha.value <= 0.001f && ratioTransitionState != RatioUiTransitionState.Swapping) {
-                    withContext(NonCancellable) {
-                        ratioUiAlpha.snapTo(1f)
-                        ratioTransitionState = RatioUiTransitionState.Idle
-                    }
-                    Log.w("LUNA_LAYOUT", "Ratio UI watchdog restored chrome alpha to 1")
-                }
-            }
-        }
-    }
+    // changeAspectRatio() restores the chrome alpha in NonCancellable finally;
+    // no background 100ms polling watchdog is needed for this fixed-4:3 camera UI.
     // Track camera use-case geometry so the shutter waits until the landscape binding is current.
     var boundCameraRotation by remember { mutableIntStateOf(targetRotation) }
     var boundCameraLandscape by remember { mutableStateOf(DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)) }

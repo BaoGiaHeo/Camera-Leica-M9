@@ -6079,6 +6079,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     lunaDream15TilePreflightNeeded || nightShotTilePreflightNeeded
                                 val lunaDream30TilePreflightReady = if (finalCanvasPreflightNeeded) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
+                                    var preflightFailureReason: String? = null
                                     val preflightReady = withContext(Dispatchers.IO) {
                                         runCatching {
                                             applyCameraWatermark(
@@ -6098,15 +6099,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            lunaDreamFailureReason = "Chuẩn bị ảnh ghép trước tile thất bại: $reason"
-                                            CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
+                                            preflightFailureReason =
+                                                "Chuẩn bị ảnh ghép trước tile thất bại: $reason"
+                                            CaptureDiagnostics.recordWarning(context, preflightFailureReason!!)
                                         }.getOrDefault(false)
                                     }
                                     exportStageDurations["Final canvas preflight"] =
                                         SystemClock.elapsedRealtime() - preflightStartedAtMs
-                                    if (!preflightReady) {
-                                        lunaDreamFailureReason = lunaDreamFailureReason
-                                            ?: "Không xác minh được ảnh ghép trước khi nâng tile."
+                                    if (preflightFailureReason != null) {
+                                        lunaDreamFailureReason = preflightFailureReason
+                                    } else if (!preflightReady) {
+                                        lunaDreamFailureReason =
+                                            lunaDreamFailureReason
+                                                ?: "Không xác minh được ảnh ghép trước khi nâng tile."
                                         CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                     }
                                     preflightReady
@@ -6135,6 +6140,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         captureUseLunaDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
                                         else -> null
                                     }
+                                    val failureReasonBeforeOutput = lunaDreamFailureReason
                                     withContext(Dispatchers.Main) {
                                         processingLabel = if (requestedMp != null) {
                                             "LunaDream đang tối ưu kích thước ${requestedMp / 1_000_000L}MP"
@@ -6144,15 +6150,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         processingProgress = 84
                                         processingEtaSeconds = -1
                                     }
-                                    withContext(Dispatchers.IO) {
-                                        runCatching {
+                                    val outputResolutionOutcome = withContext(Dispatchers.IO) {
+                                        var outputFailureReason: String? = null
+                                        val result = runCatching {
                                             val tilePreflightRequired = highResolutionLunaDream ||
                                                 captureUseLunaDream15 || (captureUseNightShot && nightShotMerged)
                                             if (tilePreflightRequired && !lunaDream30TilePreflightReady) {
                                                 error(
                                                     "High-resolution tile output stopped because the merged JPEG " +
                                                         "could not be verified with its selected look/watermark: " +
-                                                        (lunaDreamFailureReason ?: "preflight verification failed")
+                                                        (failureReasonBeforeOutput ?: "preflight verification failed")
                                                 )
                                             }
                                             if (requestedMp != null) {
@@ -6182,7 +6189,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
                                             if (captureUseLunaDream20 || captureUseLunaDream25 || captureUseLunaDream30) {
-                                                lunaDreamFailureReason = reason
+                                                outputFailureReason = reason
                                                 CaptureDiagnostics.recordWarning(
                                                     context,
                                                     "LunaDream high-resolution tile export failed: $reason"
@@ -6194,7 +6201,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 it
                                             )
                                         }.getOrNull()
+                                        result to outputFailureReason
                                     }
+                                    val result = outputResolutionOutcome.first
+                                    if (outputResolutionOutcome.second != null) {
+                                        lunaDreamFailureReason = outputResolutionOutcome.second
+                                    }
+                                    result
                                 } else null
                                 val outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
                                 val outputResolutionApplied = outputResolutionResult != null

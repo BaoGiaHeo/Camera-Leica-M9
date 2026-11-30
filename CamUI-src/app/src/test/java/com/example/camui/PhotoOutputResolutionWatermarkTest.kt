@@ -25,14 +25,16 @@ class PhotoOutputResolutionWatermarkTest {
     fun verificationRectangleIsDiscardedWhenCropRemovesFooter() {
         val description = "FM-WM-RECT=10,90,30,100;BG=-1;BASE=AAAA"
         val remapped = PhotoOutputResolution.remapWatermarkVerificationRect(
-            description = description,
-            cropLeft = 0,
-            cropTop = 0,
-            cropWidth = 100,
-            cropHeight = 80,
-            outputWidth = 200,
-            outputHeight = 160
+            description = description, cropLeft = 0, cropTop = 0, cropWidth = 100,
+            cropHeight = 80, outputWidth = 200, outputHeight = 160
         )
         assertEquals("", remapped)
+    }
+    @Test fun tileEncodeBudgetScalesWithOutputPixels() {
+        assertEquals(30_000L, adaptiveJpegTileEncodeBudgetMs(50_000_000L))
+        assertEquals(34_000L, adaptiveJpegTileEncodeBudgetMs(60_000_000L))
+        assertEquals(60_000L, adaptiveJpegTileEncodeBudgetMs(108_000_000L))
+        assertEquals(100_000L, adaptiveJpegTileEncodeBudgetMs(180_000_000L))
+        assertEquals(120_000L, adaptiveJpegTileEncodeBudgetMs(250_000_000L))
     }
 }

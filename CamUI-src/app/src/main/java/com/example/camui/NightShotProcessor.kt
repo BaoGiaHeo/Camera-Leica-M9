@@ -229,8 +229,11 @@ object NightShotProcessor {
 
     internal suspend fun captureFrameToFile(
         capture: ImageCapture,
-        destination: File
+        destination: File,
+        rotationOverrideDegrees: Int? = null
     ): NightShotFrameCaptureResult {
+        val normalizedRotationOverride = rotationOverrideDegrees?.let { ((it % 360) + 360) % 360 }
+            ?.takeIf { it == 0 || it == 90 || it == 180 || it == 270 }
         val rawCompanion = File(
             destination.parentFile,
             destination.nameWithoutExtension + "-discard.dng"
@@ -255,6 +258,21 @@ object NightShotProcessor {
                         var jpegSaved = false
                         fun finishIfReady() {
                             if (rawSaved && jpegSaved && continuation.isActive) {
+                                val rotationDegrees = normalizedRotationOverride
+                                if (rotationDegrees != null && destination.isFile) {
+                                    val orientation = when (rotationDegrees) {
+                                        90 -> ExifInterface.ORIENTATION_ROTATE_90
+                                        180 -> ExifInterface.ORIENTATION_ROTATE_180
+                                        270 -> ExifInterface.ORIENTATION_ROTATE_270
+                                        else -> ExifInterface.ORIENTATION_NORMAL
+                                    }
+                                    runCatching {
+                                        ExifInterface(destination.absolutePath).apply {
+                                            setAttribute(ExifInterface.TAG_ORIENTATION, orientation.toString())
+                                            saveAttributes()
+                                        }
+                                    }.onFailure { Log.e(TAG, "Could not apply frozen rotation to RAW+JPEG companion", it) }
+                                }
                                 val success = destination.exists() && destination.length() > 0L
                                 runCatching { rawCompanion.delete() }
                                 continuation.resume(NightShotFrameCaptureResult(success, null))
@@ -289,7 +307,7 @@ object NightShotProcessor {
                             object : ImageCapture.OnImageCapturedCallback() {
                                 override fun onCaptureSuccess(image: ImageProxy) {
                                     val timestampNanos = image.imageInfo.timestamp
-                                    val rotationDegrees = image.imageInfo.rotationDegrees
+                                    val rotationDegrees = normalizedRotationOverride ?: image.imageInfo.rotationDegrees
                                     val jpegBytes = runCatching {
                                         val plane = image.planes.firstOrNull()
                                             ?: error("Captured JPEG has no image plane")
@@ -302,6 +320,7 @@ object NightShotProcessor {
                                     // Disk I/O and EXIF staging are deferred until the whole multi-frame burst ends.
                                     runCatching { image.close() }
                                     val validJpeg = jpegBytes?.takeIf { it.isNotEmpty() }
+                                    Log.i(TAG, "Stack frame rotationDegrees=$rotationDegrees cameraX=${image.imageInfo.rotationDegrees} explicitOverride=${normalizedRotationOverride != null}")
                                     if (continuation.isActive) {
                                         continuation.resume(
                                             NightShotFrameCaptureResult(

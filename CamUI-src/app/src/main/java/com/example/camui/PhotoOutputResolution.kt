@@ -59,6 +59,11 @@ internal fun isWithinRequestedPixelTolerance(
     val ceilingPixels = requestedPixels * (100L + tolerancePercent) / 100L
     return actualPixels in floorPixels..ceilingPixels
 }
+internal fun adaptiveJpegTileEncodeBudgetMs(targetPixels: Long): Long {
+    val safePixels = targetPixels.coerceAtLeast(1L)
+    val estimatedMs = ((safePixels + 1_799_999L) / 1_800_000L) * 1_000L
+    return estimatedMs.coerceIn(30_000L, 120_000L)
+}
 
 object PhotoOutputResolution {
     private const val TAG = "FUJI_LUNADREAM_RESAMPLE"
@@ -102,12 +107,9 @@ object PhotoOutputResolution {
     }
 
     fun interpolateToMp(
-        context: Context,
-        uri: Uri,
-        targetPixels: Long,
-        targetHeightOverWidth: Float? = null,
-        adaptiveMinimumPixels: Long? = null,
-        useNativeTileEncoder: Boolean = false
+        context: Context, uri: Uri, targetPixels: Long,
+        targetHeightOverWidth: Float? = null, adaptiveMinimumPixels: Long? = null,
+        useNativeTileEncoder: Boolean = false, tileModeLabel: String? = null
     ): PhotoOutputResult? {
         require(targetPixels in MIN_OUTPUT_PIXELS..250_000_000L) {
             "Unsupported output pixel target"
@@ -119,7 +121,7 @@ object PhotoOutputResolution {
                 }
             }
             val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 990L / 1000L)
-            val modeLabel = when {
+            val modeLabel = tileModeLabel ?: when {
                 adaptiveMinimumPixels != null -> "LunaDream 3.0"
                 targetPixels >= 145_000_000L -> "LunaDream 2.5"
                 else -> "LunaDream 2.0"
@@ -365,10 +367,11 @@ object PhotoOutputResolution {
         val filePrefix = modeLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
         val sourceBackup = File(context.cacheDir, "fuji-$filePrefix-source-$stamp.jpg")
         val encodedTemp = File(context.cacheDir, "fuji-$filePrefix-tile-$stamp.jpg")
-        val watchdog = LunaDreamStageWatchdog(context, "$modeLabel tile upscale")
+        val encodeBudgetMs = adaptiveJpegTileEncodeBudgetMs(targetPixels)
+        val watchdog = LunaDreamStageWatchdog(context, "$modeLabel tile upscale", totalBudgetMs = encodeBudgetMs * 2L + 60_000L)
         var replacing = false
         return try {
-            watchdog.beginStage("đọc EXIF và sao lưu JPEG nguồn", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)
+            watchdog.beginStage("đọc EXIF và sao lưu JPEG nguồn", 15_000L)
             val tags = readExif(context, uri)
             val orientation = context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
                 ExifInterface(descriptor.fileDescriptor).getAttributeInt(
@@ -390,7 +393,7 @@ object PhotoOutputResolution {
             } ?: error("Không mở được JPEG nguồn để sao lưu.")
             check(sourceBackup.length() > 0L) { "JPEG nguồn rỗng; không thể chạy tile encoder." }
 
-            watchdog.beginStage("đọc kích thước và tính hình học tile", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
+            watchdog.beginStage("đọc kích thước và tính hình học tile", 8_000L)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             sourceBackup.inputStream().use { input -> BitmapFactory.decodeStream(input, null, bounds) }
             val sourceWidth = bounds.outWidth
@@ -420,9 +423,8 @@ object PhotoOutputResolution {
             }
             watchdog.checkpoint()
 
-            watchdog.beginStage("nâng ảnh và mã hóa JPEG theo tile 64 hàng", Tuning.LUNA_DREAM_30_ENCODE_BUDGET_MS)
-            val deadlineMs = SystemClock.elapsedRealtime() +
-                Tuning.LUNA_DREAM_30_ENCODE_BUDGET_MS * Tuning.LUNA_DREAM_30_STAGE_WATCHDOG_FACTOR
+            watchdog.beginStage("nâng ảnh và mã hóa JPEG theo tile 64 hàng", encodeBudgetMs)
+            val deadlineMs = SystemClock.elapsedRealtime() + encodeBudgetMs * 2L - 2_000L
             val nativeFailure = JpegTileEncoder.encode(
                 sourcePath = sourceBackup.absolutePath,
                 outputPath = encodedTemp.absolutePath,
@@ -443,7 +445,7 @@ object PhotoOutputResolution {
             }
             watchdog.checkpoint()
 
-            watchdog.beginStage("ghi JPEG đã mã hóa qua ImageSink và xác minh watermark", Tuning.LUNA_DREAM_30_PUBLISH_BUDGET_MS)
+            watchdog.beginStage("ghi JPEG đã mã hóa qua ImageSink và xác minh watermark", 15_000L)
             val outputTags = tags[ExifInterface.TAG_IMAGE_DESCRIPTION]?.let { description ->
                 val remapped = remapWatermarkVerificationRect(
                     description,
@@ -487,7 +489,7 @@ object PhotoOutputResolution {
                     null
                 )
             }
-            watchdog.beginStage("xác minh JPEG 180MP đã lưu", Tuning.LUNA_DREAM_30_VERIFY_BUDGET_MS)
+            watchdog.beginStage("xác minh JPEG đầu ra đã lưu", 10_000L)
             verifyStoredOutput(context, uri, width, height)
             watchdog.finish()
             Log.i(

@@ -29,4 +29,10 @@ class DeviceRotationPolicyTest {
         assertFalse(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_180))
         assertTrue(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_270))
     }
+    @Test fun cameraXRotationIsUsedOnlyWhenMetadataIsNeutral() {
+        assertTrue(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, false, 0, 90))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, true, 0, 90))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(true, false, 270, 90))
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(false, false, 0, 90))
+    }
 }

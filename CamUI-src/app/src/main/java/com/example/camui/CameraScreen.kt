@@ -5386,7 +5386,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     }
                                                     pendingCaptures.addLast(async(Dispatchers.IO) {
                                                         val captureResult = NightShotProcessor.captureFrameToFile(
-                                                            capture, nextFrame
+                                                            capture, nextFrame, rotationOverrideDegrees = captureRotationDegrees
                                                         )
                                                         Triple(frameNumber, nextFrame, captureResult)
                                                     })
@@ -5799,22 +5799,36 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
                                 if (captureUseNightShot && !nightShotMerged && !captureNightShotExtension) {
-                                    val preserved = runCatching {
-                                        context.contentResolver.update(
-                                            saved,
-                                            ContentValues().apply {
+                                    val fallbackFinalization = withContext(Dispatchers.IO) {
+                                        val orientationNormalized = if (captureIsUltraHdr) true else runCatching {
+                                            normalizeCapturedImage(context, saved, captureRotationDegrees,
+                                                expectedOrientationAspectRatio, forceCameraXWhenMetadataNeutral = true)
+                                        }.getOrDefault(false)
+                                        val aspectRatioApplied = if (orientationNormalized && !captureIsUltraHdr) runCatching {
+                                            PhotoOutputResolution.applyAspectRatio(context, saved, outputHeightOverWidth) != null
+                                        }.getOrDefault(false) else captureIsUltraHdr
+                                        val watermarkVerified = if (captureIsUltraHdr) true else runCatching {
+                                            WatermarkFinalizer.ensure(
+                                                context = context, uri = saved, focal = focal, aperture = aperture,
+                                                shutter = shutterLabel, iso = if (actualIso > 0) actualIso.toString() else "AUTO",
+                                                captureTimestampMillis = captureTimestampMillis
+                                            )
+                                        }.onFailure { android.util.Log.e("FUJI_NIGHTSHOT", "Fallback watermark finalization failed", it) }
+                                            .getOrDefault(false)
+                                        val metadataPublished = runCatching {
+                                            if (captureIsUltraHdr) publishUltraHdrCapture(context, saved)
+                                            else finalizeCapturedImageMetadata(context, saved)
+                                        }.getOrDefault(false)
+                                        val preserved = runCatching {
+                                            context.contentResolver.update(saved, ContentValues().apply {
                                                 put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FujifilmMode/Unprocessed/NightShot")
                                                 put(MediaStore.Images.Media.IS_PENDING, 0)
-                                            },
-                                            null,
-                                            null
-                                        ) > 0
-                                    }.getOrDefault(false)
+                                            }, null, null) > 0
+                                        }.getOrDefault(false)
+                                        listOf(preserved, orientationNormalized, aspectRatioApplied, watermarkVerified && metadataPublished)
+                                    }
                                     withContext(Dispatchers.Main) {
-                                        if (preserved) {
-                                            lastUri = saved
-                                    thumbnailRequestKey++
-                                        }
+                                        if (fallbackFinalization[0]) { lastUri = saved; thumbnailRequestKey++ }
                                         nightShotCaptureInProgress = false
                                         multiFrameHoldActive = false
                                         multiFrameRenderStarted = false
@@ -5823,10 +5837,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         processingEtaSeconds = -1
                                         processingLabel = ""
                                     }
-                                    android.util.Log.w(
-                                        "FUJI_NIGHTSHOT",
-                                        "NightShot was not rendered because the complete target frame count was not reached; originalPreserved=$preserved"
-                                    )
+                                    android.util.Log.w("FUJI_NIGHTSHOT",
+                                        "Incomplete stack; preserved=${fallbackFinalization[0]} orientation=${fallbackFinalization[1]} " +
+                                            "aspectRatio=${fallbackFinalization[2]} watermarkMetadata=${fallbackFinalization[3]}")
                                     return@launch
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 30) }
@@ -5839,7 +5852,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         context,
                                         saved,
                                         captureRotationDegrees,
-                                        expectedOrientationAspectRatio
+                                        expectedOrientationAspectRatio,
+                                        forceCameraXWhenMetadataNeutral = !nightShotMerged
                                     )
                                 }.getOrDefault(false)
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
@@ -5855,7 +5869,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     else -> false
                                 }
                                 val strictHighResolutionModelSelected =
-                                    captureUseRawDream20 || captureUseLunaDream20 ||
+                                    captureUseLunaDream15 || captureUseRawDream20 || captureUseLunaDream20 ||
                                         captureUseLunaDream25 || captureUseLunaDream30
                                 if (strictHighResolutionModelSelected &&
                                     (!lunaDreamApplied || lunaDreamStackFallbackApplied)
@@ -6015,10 +6029,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     captureUseLunaDream25 || captureUseLunaDream30
                                 val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
                                     lunaDreamApplied && !captureIsUltraHdr
-                                val nightShotWatermarkPreflightNeeded = captureUseNightShot && nightShotMerged &&
-                                    !captureIsUltraHdr && WatermarkPreferences.isEnabled(appPrefs)
+                                val lunaDream15TilePreflightNeeded = captureUseLunaDream15 && lunaDreamApplied && !captureIsUltraHdr
+                                val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
                                 val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
-                                    nightShotWatermarkPreflightNeeded
+                                    lunaDream15TilePreflightNeeded || nightShotTilePreflightNeeded
                                 val lunaDream30TilePreflightReady = if (finalCanvasPreflightNeeded) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     val preflightReady = withContext(Dispatchers.IO) {
@@ -6088,25 +6102,30 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                     withContext(Dispatchers.IO) {
                                         runCatching {
-                                            if (highResolutionLunaDream && !lunaDream30TilePreflightReady) {
+                                            val tilePreflightRequired = highResolutionLunaDream ||
+                                                captureUseLunaDream15 || (captureUseNightShot && nightShotMerged)
+                                            if (tilePreflightRequired && !lunaDream30TilePreflightReady) {
                                                 error(
-                                                    "LunaDream high-resolution output stopped because the merged JPEG " +
+                                                    "High-resolution tile output stopped because the merged JPEG " +
                                                         "could not be verified with its selected look/watermark: " +
                                                         (lunaDreamFailureReason ?: "preflight verification failed")
                                                 )
                                             }
                                             if (requestedMp != null) {
+                                                val tileModeLabel = when {
+                                                    captureUseNightShot -> "NightShot"
+                                                    captureUseRawDream20 -> "RawDream 2.0"
+                                                    captureUseLunaDream15 -> "LunaDream 1.5"
+                                                    captureUseLunaDream25 -> "LunaDream 3.0"
+                                                    else -> null
+                                                }
                                                 PhotoOutputResolution.interpolateToMp(
-                                                    context,
-                                                    saved,
-                                                    requestedMp,
-                                                    targetHeightOverWidth = if (finalCanvasStamped) {
-                                                        null
-                                                    } else outputHeightOverWidth,
-                                                    adaptiveMinimumPixels = if (captureUseLunaDream30) {
-                                                        Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
-                                                    } else null,
-                                                    useNativeTileEncoder = captureUseLunaDream20 || captureUseLunaDream25
+                                                    context, saved, requestedMp,
+                                                    targetHeightOverWidth = if (finalCanvasStamped) null else outputHeightOverWidth,
+                                                    adaptiveMinimumPixels = if (captureUseLunaDream30) Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS else null,
+                                                    useNativeTileEncoder = captureUseNightShot || captureUseLunaDream15 ||
+                                                        captureUseRawDream20 || captureUseLunaDream20 || captureUseLunaDream25,
+                                                    tileModeLabel = tileModeLabel
                                                 )
                                             } else {
                                                 PhotoOutputResolution.applyAspectRatio(

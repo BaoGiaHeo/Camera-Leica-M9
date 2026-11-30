@@ -1708,7 +1708,8 @@ fun normalizeCapturedImage(
     context: Context,
     uri: Uri,
     fallbackRotationDegrees: Int = 0,
-    expectedAspectRatio: Float = 1f
+    expectedAspectRatio: Float = 1f,
+    forceCameraXWhenMetadataNeutral: Boolean = false
 ): Boolean {
     return runCatching {
         val rawBitmap = decodeRawPixelBitmap(context, uri) ?: return@runCatching false
@@ -1762,28 +1763,23 @@ fun normalizeCapturedImage(
             aspectErrorAfterRotation(rawBitmap.width, rawBitmap.height, cameraXDegrees, safeExpectedAspect)
         )
 
-        // 6% tolerance covers small even-pixel crop rounding from JPEG encoders.
         val aspectTolerance = 0.06f
+        val useCameraXFallback = CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            forceCameraXWhenMetadataNeutral, hasExifTransform, mediaStoreDegrees, cameraXDegrees
+        )
         val selected = when {
-            // Preserve explicit 180-degree and mirrored EXIF transforms when geometry agrees.
-            metadataCandidate?.let {
-                it.aspectError <= aspectTolerance &&
-                    (it.degrees == 180 || it.flipHorizontal)
-            } == true -> metadataCandidate
-            // Preserve CameraX's 180-degree correction when EXIF and MediaStore are neutral.
-            !hasExifTransform && mediaStoreDegrees == 0 &&
-                cameraXDegrees == 180 && cameraCandidate.aspectError <= aspectTolerance -> cameraCandidate
-            // If the JPEG pixels already match the requested frame, clear stale rotation tags.
+            metadataCandidate != null -> metadataCandidate
+            useCameraXFallback -> cameraCandidate
             rawCandidate.aspectError <= aspectTolerance -> rawCandidate
-            // When axes must swap, prefer the frozen CameraX sensor-to-display rotation.
-            // EXIF 90 and 270 have identical aspect errors, so geometry alone cannot choose
-            // the clockwise direction. CameraX's target rotation identifies that direction.
             cameraCandidate.aspectError <= aspectTolerance -> cameraCandidate
-            // Fall back to EXIF/MediaStore only when CameraX rotation does not fit the frame.
-            metadataCandidate?.aspectError?.let { it <= aspectTolerance } == true -> metadataCandidate
-            else -> listOfNotNull(cameraCandidate, metadataCandidate, rawCandidate)
-                .minByOrNull { it.aspectError } ?: rawCandidate
+            else -> listOfNotNull(cameraCandidate, rawCandidate).minByOrNull { it.aspectError } ?: rawCandidate
         }
+        android.util.Log.i(
+            "FUJI_ORIENTATION",
+            "NORMALIZE source=${selected.source} degrees=${selected.degrees} raw=${rawBitmap.width}x${rawBitmap.height} " +
+                "exif=$exifOrientation mediaStore=$mediaStoreDegrees cameraX=$cameraXDegrees expectedAspect=$safeExpectedAspect " +
+                "forceCameraFallback=$forceCameraXWhenMetadataNeutral"
+        )
 
         val matrix = Matrix().apply {
             if (selected.flipHorizontal) preScale(-1f, 1f)
@@ -2707,7 +2703,7 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
         "old alley" -> LegacyCameraLookRecipe(0.84f, 1.08f, 0.12f, 0.035f, 0.12f, 0.09f, 0.04f, false)
         else -> null
     }
-    if (suppliedRecipe != null) return suppliedRecipe
+    if (suppliedRecipe != null) return reinforceSubtleLegacyLook(definition, suppliedRecipe)
     val saturation = when {
         mono -> 0f
         name.contains("velvia") || name.contains("ektar") || name.contains("vivid") -> 1.44f
@@ -2753,16 +2749,23 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
         name.contains("gold") || name.contains("warm") -> -0.06f
         else -> 0f
     }
-    return LegacyCameraLookRecipe(
-        saturation = saturation,
-        contrast = contrast,
-        warmth = warmth,
-        tint = tint,
-        fade = fade,
-        blueShadow = blueShadow,
-        greenBias = if (name.contains("agfa")) 0.08f else 0f,
-        monochrome = mono
+    return reinforceSubtleLegacyLook(
+        definition,
+        LegacyCameraLookRecipe(
+            saturation = saturation, contrast = contrast, warmth = warmth, tint = tint,
+            fade = fade, blueShadow = blueShadow,
+            greenBias = if (name.contains("agfa")) 0.08f else 0f,
+            monochrome = mono
+        )
     )
+}
+
+private fun reinforceSubtleLegacyLook(definition: BuiltInCameraLookPresetDefinition, recipe: LegacyCameraLookRecipe): LegacyCameraLookRecipe {
+    if (recipe.monochrome) return recipe
+    val name = definition.name.lowercase(Locale.ROOT)
+    val intentionallySoftOrNeutral = listOf("portra", "400h", "astia", "eterna", "soft log", "s-log", "pearl glow", "neutral", "natural", "cream", "relaxed", "original portrait", "classic chrome", "classic neg").any { name.contains(it) }
+    if (intentionallySoftOrNeutral || recipe.saturation !in 0.94f..1.16f || recipe.contrast !in 0.92f..1.13f) return recipe
+    return recipe.copy(saturation = (recipe.saturation * 1.12f).coerceIn(0.70f, 1.30f), contrast = (recipe.contrast + 0.12f).coerceIn(0.75f, 1.30f))
 }
 
 private fun createLegacyCameraLookLut(definition: BuiltInCameraLookPresetDefinition): CubeLut {

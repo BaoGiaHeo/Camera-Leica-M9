@@ -5761,8 +5761,23 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         },
                                                         onProgress = { mergeProgress ->
                                                             val boundedProgress = mergeProgress.coerceIn(0, 100)
-                                                            val previousProgress = lastMergeProgressPosted.getAndSet(boundedProgress)
-                                                            if (previousProgress != boundedProgress) {
+                                                            var previousProgress = lastMergeProgressPosted.get()
+                                                            var shouldDispatchProgress = false
+                                                            while (
+                                                                boundedProgress > previousProgress &&
+                                                                (boundedProgress == 100 || boundedProgress - previousProgress >= 2) &&
+                                                                !shouldDispatchProgress
+                                                            ) {
+                                                                shouldDispatchProgress =
+                                                                    lastMergeProgressPosted.compareAndSet(
+                                                                        previousProgress,
+                                                                        boundedProgress
+                                                                    )
+                                                                if (!shouldDispatchProgress) {
+                                                                    previousProgress = lastMergeProgressPosted.get()
+                                                                }
+                                                            }
+                                                            if (shouldDispatchProgress) {
                                                                 mainExecutor.execute {
                                                                     processingLabel = when {
                                                                     captureUseLunaDream15 && mergeProgress >= 90 ->

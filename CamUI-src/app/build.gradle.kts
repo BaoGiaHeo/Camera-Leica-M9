@@ -1184,7 +1184,8 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(!source.contains("HudText(\"AF-L\"") && !source.contains("1080P/30FPS")) {
             "Removed AF-L / 1080P/30FPS labels remain in the generated HUD."
         }
-        check(source.contains("shadowElevation = 3.dp.toPx()")) {
+        check(source.contains("shadowElevation = 6.dp.toPx()") &&
+            source.contains("spotShadowColor = Color.Black.copy(alpha = 0.95f)")) {
             "Battery icon shadow was not generated."
         }
 

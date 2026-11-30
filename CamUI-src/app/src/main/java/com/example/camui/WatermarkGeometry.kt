@@ -29,6 +29,16 @@ internal fun watermarkAppearanceInvert(appearance: String?, legacyInvert: Boolea
         else -> legacyInvert
     }
 
+internal fun resolveWatermarkAppearanceInvert(
+    appearance: String?,
+    legacyInvert: Boolean,
+    appearanceMappingEnabled: Boolean
+): Boolean = if (appearanceMappingEnabled) {
+    watermarkAppearanceInvert(appearance, legacyInvert)
+} else {
+    legacyInvert
+}
+
 internal enum class WatermarkLayoutType(val id: String) {
     BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
     DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");

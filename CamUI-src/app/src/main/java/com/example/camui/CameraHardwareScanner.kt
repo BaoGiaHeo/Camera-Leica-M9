@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
 import android.hardware.camera2.CameraManager
+import android.hardware.camera2.CameraMetadata
 import android.os.Build
 import java.util.Locale
 import kotlin.math.abs
@@ -27,6 +28,17 @@ data class CameraHardwareEntry(
     val minimumFocusDistanceDiopter: Float?,
     val sensorPixels: String,
     val sensorSizeMm: String,
+    val activeArray: String,
+    val apertures: String,
+    val isoRange: String,
+    val exposureRange: String,
+    val evRange: String,
+    val hasFlash: Boolean,
+    val hasOis: Boolean,
+    val capabilities: List<String>,
+    val autofocusModes: List<String>,
+    val autoExposureModes: List<String>,
+    val whiteBalanceModes: List<String>,
     val jpegMax: String,
     val rawMax: String,
     val hardwareLevel: String,
@@ -140,7 +152,55 @@ object CameraHardwareScanner {
                     ?: "Không công bố"
                 val sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                 val pixels = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                val activeArray = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
+                val apertures = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
+                val isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                val exposureRange = c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                val evRange = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_RANGE)
+                val evStep = c.get(CameraCharacteristics.CONTROL_AE_COMPENSATION_STEP)
                 val streamMap = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
+                val capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                    ?.mapNotNull(::cameraCapabilityLabel).orEmpty()
+                val autofocusModes = cameraModeLabels(
+                    c.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES),
+                    mapOf(
+                        CameraMetadata.CONTROL_AF_MODE_OFF to "OFF",
+                        CameraMetadata.CONTROL_AF_MODE_AUTO to "AUTO",
+                        CameraMetadata.CONTROL_AF_MODE_MACRO to "MACRO",
+                        CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_VIDEO to "CONTINUOUS_VIDEO",
+                        CameraMetadata.CONTROL_AF_MODE_CONTINUOUS_PICTURE to "CONTINUOUS_PICTURE",
+                        CameraMetadata.CONTROL_AF_MODE_EDOF to "EDOF"
+                    )
+                )
+                val autoExposureModes = cameraModeLabels(
+                    c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES),
+                    mapOf(
+                        CameraMetadata.CONTROL_AE_MODE_OFF to "OFF",
+                        CameraMetadata.CONTROL_AE_MODE_ON to "ON",
+                        CameraMetadata.CONTROL_AE_MODE_ON_AUTO_FLASH to "AUTO_FLASH",
+                        CameraMetadata.CONTROL_AE_MODE_ON_ALWAYS_FLASH to "ALWAYS_FLASH",
+                        CameraMetadata.CONTROL_AE_MODE_ON_AUTO_FLASH_REDEYE to "AUTO_FLASH_REDEYE",
+                        CameraMetadata.CONTROL_AE_MODE_ON_EXTERNAL_FLASH to "EXTERNAL_FLASH"
+                    )
+                )
+                val whiteBalanceModes = cameraModeLabels(
+                    c.get(CameraCharacteristics.CONTROL_AWB_AVAILABLE_MODES),
+                    mapOf(
+                        CameraMetadata.CONTROL_AWB_MODE_OFF to "OFF",
+                        CameraMetadata.CONTROL_AWB_MODE_AUTO to "AUTO",
+                        CameraMetadata.CONTROL_AWB_MODE_INCANDESCENT to "INCANDESCENT",
+                        CameraMetadata.CONTROL_AWB_MODE_FLUORESCENT to "FLUORESCENT",
+                        CameraMetadata.CONTROL_AWB_MODE_WARM_FLUORESCENT to "WARM_FLUORESCENT",
+                        CameraMetadata.CONTROL_AWB_MODE_DAYLIGHT to "DAYLIGHT",
+                        CameraMetadata.CONTROL_AWB_MODE_CLOUDY_DAYLIGHT to "CLOUDY_DAYLIGHT",
+                        CameraMetadata.CONTROL_AWB_MODE_TWILIGHT to "TWILIGHT",
+                        CameraMetadata.CONTROL_AWB_MODE_SHADE to "SHADE"
+                    )
+                )
+                val oisModes = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+                val hasOis = oisModes?.contains(
+                    CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
+                ) == true
                 val jpeg = runCatching {
                     streamMap?.getOutputSizes(ImageFormat.JPEG)
                         ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
@@ -175,6 +235,27 @@ object CameraHardwareScanner {
                     sensorSizeMm = sensor?.let {
                         String.format(Locale.US, "%.2f × %.2f mm", it.width, it.height)
                     } ?: "Không công bố",
+                    activeArray = activeArray?.let {
+                        "${it.left},${it.top}–${it.right},${it.bottom} · ${it.width()} × ${it.height()}"
+                    } ?: "Không công bố",
+                    apertures = apertures?.takeIf { it.isNotEmpty() }?.joinToString(" / ") {
+                        String.format(Locale.US, "f/%.1f", it)
+                    } ?: "Không công bố",
+                    isoRange = isoRange?.let { "${it.lower}–${it.upper}" } ?: "Không công bố",
+                    exposureRange = exposureRange?.let {
+                        String.format(Locale.US, "%.6fs–%.3fs", it.lower / 1e9, it.upper / 1e9)
+                    } ?: "Không công bố",
+                    evRange = evRange?.let {
+                        val step = evStep?.toFloat()
+                        if (step != null) "${it.lower}–${it.upper} · bước ${String.format(Locale.US, "%.2f", step)} EV"
+                        else "${it.lower}–${it.upper}"
+                    } ?: "Không công bố",
+                    hasFlash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true,
+                    hasOis = hasOis,
+                    capabilities = capabilities,
+                    autofocusModes = autofocusModes,
+                    autoExposureModes = autoExposureModes,
+                    whiteBalanceModes = whiteBalanceModes,
                     jpegMax = jpeg,
                     rawMax = rawMaxSize,
                     hardwareLevel = hardware,
@@ -263,6 +344,21 @@ object CameraHardwareScanner {
             ratio < 1f -> "Góc rộng phụ"
             else -> "Tele / tiêu cự dài"
         }
+    }
+
+    private fun cameraModeLabels(values: IntArray?, labels: Map<Int, String>): List<String> =
+        values?.mapNotNull { labels[it] }?.distinct().orEmpty()
+
+    private fun cameraCapabilityLabel(value: Int): String? = when (value) {
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE -> "BACKWARD_COMPATIBLE"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR -> "MANUAL_SENSOR"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_POST_PROCESSING -> "MANUAL_POST_PROCESSING"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_RAW -> "RAW"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BURST_CAPTURE -> "BURST_CAPTURE"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_LOGICAL_MULTI_CAMERA -> "LOGICAL_MULTI_CAMERA"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_DEPTH_OUTPUT -> "DEPTH_OUTPUT"
+        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_CONSTRAINED_HIGH_SPEED_VIDEO -> "HIGH_SPEED_VIDEO"
+        else -> null
     }
 
     private fun looksLikeVendorKey(name: String): Boolean {

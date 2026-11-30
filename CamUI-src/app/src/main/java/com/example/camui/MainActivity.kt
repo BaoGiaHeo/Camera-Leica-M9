@@ -263,40 +263,18 @@ class MainActivity : AppCompatActivity() {
             "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=$expectedBuiltInFilterCount valid=$builtInFilterCatalogValid"
         )
         CrashContextDiagnostics.recordUiEvent(
-            "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=46 valid=$builtInFilterCatalogValid"
+            "BUILT_IN_FILTER_CATALOG count=$builtInFilterCount expected=$expectedBuiltInFilterCount valid=$builtInFilterCatalogValid"
         )
         if (!builtInFilterCatalogValid) {
-            android.util.Log.e("FUJI_FILTER", "Built-in film catalog failed the 46-entry integrity check")
+            android.util.Log.e("FUJI_FILTER", "Built-in film catalog failed the 95-entry integrity check")
         }
-        // Validate the real LUT loader away from the UI thread. A catalog definition
-        // alone is not counted as loaded unless its LUT can actually be produced.
-        Thread({
-            // Keep the one-time full LUT integrity scan below camera-preview work.
-            runCatching {
-                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
-            }
-            var loadedCount = 0
-            val failedIds = ArrayList<String>()
-            builtInCameraLookPresetDefinitions.forEach { preset ->
-                val lut = runCatching {
-                    readCameraLookLut(applicationContext, preset.id)
-                }.onFailure {
-                    android.util.Log.e("FUJI_FILTER", "Built-in LUT load failed id=" + preset.id, it)
-                }.getOrNull()
-                if (lut != null) loadedCount++ else failedIds += preset.id
-            }
-            val report = "BUILT_IN_FILTERS_LOADED count=" + loadedCount +
-                " expected=46 failures=" + failedIds.joinToString(",")
-            if (loadedCount == 46 && failedIds.isEmpty()) {
-                android.util.Log.i("FUJI_FILTER", report)
-            } else {
-                android.util.Log.e("FUJI_FILTER", report)
-            }
-            CrashContextDiagnostics.recordUiEvent(report)
-        }, "FujiFilterCatalogValidation").apply {
-            isDaemon = true
-            start()
-        }
+        // Built-in LUTs are loaded lazily when a filter is selected. Parsing all 95
+        // presets on every Activity start competed with CameraX startup for CPU, I/O
+        // and heap; the cache only retains eight entries, so most of that work was
+        // immediately evicted. Asset/catalog integrity belongs in CI tests, not startup.
+        CrashContextDiagnostics.recordUiEvent(
+            "BUILT_IN_LUT_LOADING=lazy count=$builtInFilterCount"
+        )
         android.util.Log.i("FUJI_SCREEN_PROFILE", ScreenProfile.read(this).diagnosticLine())
         val settingsPrefs = getSharedPreferences("fujifilm_settings", MODE_PRIVATE)
         // 3.2.0 resets accidental legacy mode migration before Compose reads camera state.

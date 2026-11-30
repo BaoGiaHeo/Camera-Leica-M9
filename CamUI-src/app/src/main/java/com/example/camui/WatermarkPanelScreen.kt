@@ -197,9 +197,9 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize()
                 .clip(RoundedCornerShape(12.dp))
                 .background(Brush.verticalGradient(listOf(
-                    ComposeColor(0xFF111719), ComposeColor(0xFF090D0F), ComposeColor(0xFF101518)
+                    FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom
                 )))
-                .border(1.dp, ComposeColor(0xFF36454B), RoundedCornerShape(12.dp))
+                .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(12.dp))
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
@@ -208,7 +208,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     .shadow(7.dp, RoundedCornerShape(10.dp))
                     .clip(RoundedCornerShape(9.dp))
                     .background(Brush.horizontalGradient(listOf(
-                        ComposeColor(0xFF273238), ComposeColor(0xFF151D21), ComposeColor(0xFF202A2E)
+                        FujiDepthTokens.keyTop, FujiDepthTokens.bodyBottom, FujiDepthTokens.keyTop
                     )))
                     .border(1.dp, ComposeColor(0xFF4B5B61), RoundedCornerShape(9.dp))
                     .padding(horizontal = 12.dp),
@@ -223,7 +223,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                         letterSpacing = 1.25.sp
                     )
                     Text(
-                        "LIVE PREVIEW  ·  4:3  ·  VERSION 5.0.2",
+                        "LIVE PREVIEW  ·  4:3  ·  VERSION ${BuildConfig.VERSION_NAME}",
                         color = ComposeColor(0xFF91A3A8),
                         fontSize = 8.sp,
                         fontWeight = FontWeight.Bold,
@@ -237,7 +237,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
             Column(
-                Modifier.weight(1.05f).fillMaxHeight(),
+                Modifier.weight(0.92f).fillMaxHeight(),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
@@ -250,9 +250,9 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     Modifier.fillMaxHeight().weight(1f).aspectRatio(4f / 3f)
                         .clip(RoundedCornerShape(12.dp))
                         .background(Brush.verticalGradient(listOf(
-                            ComposeColor(0xFF080A0C), ComposeColor(0xFF15191D), ComposeColor(0xFF090A0C)
+                            FujiDepthTokens.inset, Color(0xFF111315), FujiDepthTokens.inset
                         )))
-                        .border(1.dp, ComposeColor(0xFF465159), RoundedCornerShape(12.dp)),
+                        .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.8f), RoundedCornerShape(12.dp)),
                     contentAlignment = Alignment.Center
                 ) {
                     previewBitmap?.let {
@@ -262,7 +262,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                             modifier = Modifier.fillMaxSize(0.96f)
                                 .shadow(12.dp, RoundedCornerShape(7.dp))
                                 .clip(RoundedCornerShape(7.dp))
-                                .border(1.dp, ComposeColor(0xFF68747B), RoundedCornerShape(7.dp)),
+                                .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(7.dp)),
                             contentScale = ContentScale.Fit
                         )
                     } ?: Text(
@@ -273,11 +273,11 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 }
             }
             Column(
-                Modifier.weight(0.95f).fillMaxHeight()
+                Modifier.weight(1.08f).fillMaxHeight()
                     .shadow(10.dp, RoundedCornerShape(14.dp))
                     .clip(RoundedCornerShape(14.dp))
                     .background(Brush.verticalGradient(listOf(
-                        ComposeColor(0xFF202428), ComposeColor(0xFF15191C), ComposeColor(0xFF0D1012)
+                        FujiDepthTokens.keyTop, FujiDepthTokens.bodyTop, FujiDepthTokens.bodyBottom
                     )))
                     .border(1.dp, ComposeColor(0xFF465159), RoundedCornerShape(14.dp))
                     .verticalScroll(rememberScrollState())
@@ -306,18 +306,11 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     WatermarkLayoutType.values().filterNot { it == WatermarkLayoutType.BLACK }.forEach { item ->
-                        val selected = layout == item
-                        Button(
-                            onClick = { layout = item },
-                            modifier = Modifier.animateContentSize(tween(250)),
-                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = stringResource(item.watermarkLayoutString()),
-                                fontSize = 9.sp,
-                                color = if (selected) ComposeColor.White else ComposeColor(0xFFD0D0D0)
-                            )
-                        }
+                        WatermarkChoice(
+                            selected = layout == item,
+                            label = stringResource(item.watermarkLayoutString()),
+                            onClick = { layout = item }
+                        )
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -382,7 +375,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     colors = TextFieldDefaults.colors(
                         focusedTextColor = ComposeColor.White,
                         unfocusedTextColor = ComposeColor.White,
-                        focusedContainerColor = ComposeColor(0xFF20282A),
+                        focusedContainerColor = FujiDepthTokens.inset,
                         unfocusedContainerColor = ComposeColor(0xFF20282A)
                     )
                 )

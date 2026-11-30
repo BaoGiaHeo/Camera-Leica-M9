@@ -244,6 +244,11 @@ internal object WatermarkStage {
         require(changedSamples >= 8) {
             "Watermark renderer did not change enough pixels in its verification region"
         }
+        Log.i(
+            "FUJI_WATERMARK",
+            "PIXEL_BASELINE region=$safe background=${String.format(Locale.US, "#%08X", backgroundColor)} " +
+                "grid=${WATERMARK_SAMPLE_COLUMNS}x$WATERMARK_SAMPLE_ROWS changedSamples=$changedSamples"
+        )
         val payload = samples.toByteArray()
         payload[0] = ((changedSamples ushr 8) and 0xff).toByte()
         payload[1] = (changedSamples and 0xff).toByte()
@@ -501,6 +506,12 @@ internal object ImageSink {
                             totalSamples++
                         }
                     }
+                    val matchedPercent = if (totalSamples > 0) verifiedSamples * 100 / totalSamples else 0
+                    Log.i(
+                        TAG,
+                        "PIXEL_VERIFY uri=$uri region=$safe decoded=${bitmap.width}x${bitmap.height} " +
+                            "matched=$verifiedSamples/$totalSamples percent=$matchedPercent"
+                    )
                     // Require at least 70% of changed source/render sample points to survive JPEG encode.
                     return totalSamples >= 8 && verifiedSamples * 100 >= totalSamples * 70
                 } finally {

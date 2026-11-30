@@ -243,7 +243,17 @@ class MainActivity : AppCompatActivity() {
             )
             frameMetricsDiagnostics = CameraFrameMetricsDiagnostics.attach(window)
         }
-        LegacyColorAdjustmentCleanup.migrateOnce(this)
+        // This migration synchronously commits across several preference files.
+        // Keep slow storage/emulator I/O off the activity thread so the first camera frame can draw.
+        Thread({
+            runCatching {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND)
+            }
+            LegacyColorAdjustmentCleanup.migrateOnce(applicationContext)
+        }, "fuji-legacy-color-cleanup").apply {
+            isDaemon = true
+            start()
+        }
         val builtInFilterCount = builtInCameraLookPresetDefinitions.size
         val builtInFilterCatalogValid = builtInCameraLookCatalogIsValid()
         android.util.Log.i(

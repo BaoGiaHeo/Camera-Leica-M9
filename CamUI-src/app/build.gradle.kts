@@ -996,7 +996,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         check(source.contains("var dragFraction by remember") && source.contains("var isDragging by remember")) {
             "CameraValueSlider drag state was not generated."
         }
-        val liveFractionAnchor = Regex("""else\\s+fraction(?=\\s*\\)?\\.coerceIn)""")
+        val liveFractionAnchor = Regex("""else\s+fraction(?=\s*\)?\.coerceIn)""")
         check(liveFractionAnchor.containsMatchIn(source)) {
             "CameraValueSlider live fraction draw anchor missing; expected the drag fallback to read the State snapshot."
         }

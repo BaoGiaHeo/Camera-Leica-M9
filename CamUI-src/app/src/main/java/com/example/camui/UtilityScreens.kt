@@ -913,6 +913,10 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
         prefs.edit()
             .putString("watermark_template", layout)
             .putString("watermark_style", appearance)
+            .putBoolean(
+                "watermark_invert",
+                watermarkAppearanceInvert(appearance, prefs.getBoolean("watermark_invert", false))
+            )
             .putString("watermark_logo_size", logoSize)
             .putBoolean("watermark_show_time", showDate)
             .putBoolean("watermark_show_specs", showSpecs)
@@ -1018,6 +1022,10 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                     prefs.edit()
                         .putString("watermark_template", layout)
                         .putString("watermark_style", appearance)
+                        .putBoolean(
+                            "watermark_invert",
+                            watermarkAppearanceInvert(appearance, prefs.getBoolean("watermark_invert", false))
+                        )
                         .putString("watermark_logo_size", logoSize)
                         .putBoolean("watermark_show_time", showDate)
                         .putBoolean("watermark_show_specs", showSpecs)
@@ -3611,7 +3619,10 @@ fun applyCameraWatermark(
     val settings = WatermarkLayoutSettings(
         layout = effectiveWatermarkLayout,
         sizeStep = preferences.getInt("watermark_size_step", 0).coerceIn(-2, 2),
-        invert = preferences.getBoolean("watermark_invert", false),
+        invert = watermarkAppearanceInvert(
+            appearance = preferences.getString("watermark_style", null),
+            legacyInvert = preferences.getBoolean("watermark_invert", false)
+        ),
         fields = fields,
         locationEnabled = preferences.getBoolean("watermark_location_enabled", legacyLocationEnabled),
         locationMode = preferences.getString("watermark_location_mode", "PLACE") ?: "PLACE",

@@ -1850,6 +1850,17 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             source.contains("r(1450f, 462f, 90f, 28f)") &&
             source.contains("items(state.filterRows, key = { row -> row.first })")
         ) { "5.6.0 Package 2 AUTO focus or lazy filter list was not generated." }
+        val kelvinAutoCallAnchor =
+            """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished"""
+        if (source.contains(kelvinAutoCallAnchor) && !source.contains("onAuto = actions.onKelvinAuto")) {
+            source = source.replace(
+                kelvinAutoCallAnchor,
+                """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished, onAuto = actions.onKelvinAuto"""
+            )
+        }
+        check(source.contains("onAuto = actions.onKelvinAuto")) {
+            "Kelvin AUTO button is not connected to the camera white-balance reset action."
+        }
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()
         target.writeText(source, Charsets.UTF_8)

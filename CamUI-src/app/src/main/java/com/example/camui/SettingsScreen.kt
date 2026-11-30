@@ -1220,12 +1220,24 @@ private fun CameraHardwareScannerPanel() {
 
 @Composable
 private fun InfoCard(title: String, subtitle: String, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(10.dp)
     Column(
-        Modifier.fillMaxWidth().padding(bottom = 9.dp).clip(RoundedCornerShape(4.dp))
-            .background(FujiSkin.lcd).border(1.dp, Color(0xFF344247), RoundedCornerShape(4.dp)).padding(12.dp)
+        Modifier.fillMaxWidth()
+            .padding(bottom = 9.dp)
+            .shadow(7.dp, shape)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.inset)))
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.72f), shape)
+            .padding(12.dp)
     ) {
-        Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-        Text(subtitle, color = CamColors.Sub, fontSize = 11.sp, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+        Text(title, color = Color(0xFFEAF2F1), fontWeight = FontWeight.SemiBold, fontSize = 11.sp)
+        Text(
+            subtitle,
+            color = Color(0xFF8FA3A0),
+            fontSize = 9.sp,
+            lineHeight = 12.sp,
+            modifier = Modifier.padding(top = 3.dp, bottom = 8.dp)
+        )
         content()
     }
 }
@@ -1240,15 +1252,35 @@ private fun InfoLine(label: String, value: String) {
 
 @Composable
 private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
     Row(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(4.dp))
-            .background(FujiSkin.lcd).border(1.dp, Color(0xFF344247), RoundedCornerShape(4.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+        Modifier.fillMaxWidth()
+            .padding(top = 7.dp)
+            .shadow(5.dp, shape)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.72f), shape)
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(title, color = Color.White, fontWeight = FontWeight.SemiBold)
-            Text(subtitle, color = CamColors.Sub, fontSize = 11.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title,
+                color = Color(0xFFEAF2F1),
+                fontWeight = FontWeight.SemiBold,
+                fontSize = 10.sp,
+                maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
+            Text(
+                subtitle,
+                color = Color(0xFF8FA3A0),
+                fontSize = 9.sp,
+                lineHeight = 12.sp,
+                maxLines = 3,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            )
         }
         FujiSwitch(checked = checked, onCheckedChange = onChecked)
     }
@@ -1256,16 +1288,35 @@ private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, on
 
 @Composable
 private fun SectionTitle(text: String) {
-    Text(text.uppercase(), color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp, bottom = 3.dp))
+    Row(
+        Modifier.fillMaxWidth().padding(start = 3.dp, top = 10.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(Modifier.width(3.dp).height(13.dp).background(FujiSkin.orange, RoundedCornerShape(2.dp)))
+        Text(
+            text.uppercase(Locale.ROOT),
+            color = Color(0xFFEAF2F1),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.6.sp
+        )
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.width(34.dp).height(1.dp).background(Brush.horizontalGradient(listOf(FujiDepthTokens.highlight, Color.Transparent))))
+    }
 }
 
 @Composable
 private fun SettingCard(item: SettingItem, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(9.dp)
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(4.dp))
-            .background(FujiSkin.lcd).border(1.dp, Color(0xFF344247), RoundedCornerShape(4.dp))
-            .animaTClickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp)
+        Modifier.fillMaxWidth()
+            .shadow(5.dp, shape)
+            .clip(shape)
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
+            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.72f), shape)
+            .animaTClickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(item.title.uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,

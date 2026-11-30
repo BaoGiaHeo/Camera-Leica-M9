@@ -116,6 +116,9 @@ object NightShotProcessor {
         MergeMode.LUNA_DREAM_2_0 -> minOf(6, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
         MergeMode.LUNA_DREAM_2_5 -> 6
         MergeMode.LUNA_DREAM_3_0 -> Tuning.LUNA_DREAM_30_WORKER_COUNT
+        // Night Shot is a long-running high-resolution stack; cap its own merge pool at
+        // three cores to remove the former single-thread bottleneck without saturating the CPU.
+        MergeMode.NIGHT_AVERAGE -> minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
         else -> 1
     }
 
@@ -1166,9 +1169,14 @@ object NightShotProcessor {
             }
             workers.invokeAll(jobs).forEach { it.get() }
             base.setPixels(oldPixels, 0, width, 0, top, width, rowCount)
-            val frameFraction = (frameIndex - 1 + (top + rowCount).toFloat() / height) /
-                totalMergedFrames.toFloat()
-            runCatching { onProgress?.invoke((5 + frameFraction * 90f).toInt()) }
+            val completedRows = top + rowCount
+            val progressRowInterval = (height / 8).coerceAtLeast(rowsPerStripe)
+            val crossedProgressBoundary = completedRows / progressRowInterval != top / progressRowInterval
+            if (top == 0 || completedRows >= height || crossedProgressBoundary) {
+                val frameFraction = (frameIndex - 1 + completedRows.toFloat() / height) /
+                    totalMergedFrames.toFloat()
+                runCatching { onProgress?.invoke((5 + frameFraction * 90f).toInt()) }
+            }
         }
     }
 

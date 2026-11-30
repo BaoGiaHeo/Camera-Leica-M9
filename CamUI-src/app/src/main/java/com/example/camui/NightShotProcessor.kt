@@ -657,7 +657,30 @@ object NightShotProcessor {
                     futures.forEach { it.get() }
                     onProgress(0.35f + 0.55f * (frameIndex + 1f) / totalMergedFrames.coerceAtLeast(1))
                 } else {
-            }
+                    // Other merge modes retain their existing sequential implementation.
+                    val progressRowInterval = (height / 8).coerceAtLeast(1)
+                    for (y in 0 until height) {
+                    if (y % 64 == 0) checkStageWatchdog()
+                    base!!.getPixels(newRow, 0, width, 0, y, width, 1)
+                    if (bestScores != null) {
+                        base!!.getPixels(upperRow, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
+                        base!!.getPixels(lowerRow, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
+                    }
+                    for (x in 0 until width) {
+                        val index = y * width + x
+                        if (bestScores != null) {
+                            bestScores[index] = focusSharpnessScore(newRow, upperRow, lowerRow, x, width).toByte()
+                        }
+                        if (exposureWeights != null) {
+                            exposureWeights[index] = exposureMidtoneScore(luma(newRow[x]))
+                                .coerceAtLeast(1).toShort()
+                        }
+                    }
+                
+                            
+                    }
+                    onProgress(0.35f + 0.55f * (frameIndex + 1f) / totalMergedFrames.coerceAtLeast(1))
+                }}
 
             val totalMergedFrames = (processingFrames.size - 1).coerceAtLeast(1)
             for (frameIndex in 1 until processingFrames.size) {

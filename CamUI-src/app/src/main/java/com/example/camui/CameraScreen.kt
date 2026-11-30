@@ -5056,7 +5056,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             scope.launch {
                 shutterEffectProgress.snapTo(0f)
                 shutterEffectProgress.animateTo(1f, tween(40, easing = FastOutSlowInEasing))
-                val shutterForCurtainNs = if (manualShutterEnabled) manualShutterNs else shutterNs
+                val shutterForCurtainNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
                 if (shutterForCurtainNs > 33_333_333L) delay(60L) else delay(30L)
                 shutterEffectProgress.animateTo(0f, tween(60, easing = FastOutSlowInEasing))
             }
@@ -7075,6 +7075,45 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val shutterRange = if (manualSensorSupported) cameraInfo2?.getCameraCharacteristic(
         CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE
     ) else null
+
+    // These ranges are static per active camera. CaptureResult callbacks read them from
+    // atomic holders so the callback never observes Compose state on a camera thread.
+    androidx.compose.runtime.SideEffect {
+        cameraUiIsoRange.set(isoRange)
+        cameraUiShutterRange.set(shutterRange)
+    }
+    LaunchedEffect(manualIsoEnabled, manualIso, manualShutterEnabled, manualShutterNs, isoRange, shutterRange) {
+        if (manualIsoEnabled) {
+            cameraUiIsoText.value = "ISO $manualIso"
+            val range = isoRange
+            if (range != null) {
+                val low = range.lower.coerceAtLeast(1)
+                val high = range.upper.coerceAtLeast(low)
+                cameraUiIsoFraction.floatValue =
+                    if (high > low) {
+                        (ln(manualIso.coerceIn(low, high).toDouble() / low) /
+                            ln(high.toDouble() / low)).toFloat().coerceIn(0f, 1f)
+                    } else 0.5f
+            }
+        }
+        if (manualShutterEnabled) {
+            val seconds = manualShutterNs / 1_000_000_000.0
+            cameraUiShutterText.value = if (manualShutterNs > 0L) {
+                if (seconds >= 0.5) "%.1f\"".format(Locale.US, seconds)
+                else "1/${(1.0 / seconds).roundToInt()}"
+            } else "AUTO"
+            val range = shutterRange
+            if (range != null) {
+                val low = range.lower.coerceAtLeast(1L)
+                val high = range.upper.coerceAtLeast(low)
+                cameraUiShutterFraction.floatValue =
+                    if (high > low) {
+                        (ln(manualShutterNs.coerceIn(low, high).toDouble() / low) /
+                            ln(high.toDouble() / low)).toFloat().coerceIn(0f, 1f)
+                    } else 0.5f
+            }
+        }
+    }
     val maxFocus = cameraInfo2?.getCameraCharacteristic(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
 
     LaunchedEffect(manualFocus, maxFocus) {
@@ -9484,20 +9523,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 "luna20" -> "2.0"
                 else -> "3.0"
             }
-            val uiShutter01 = shutterRange?.let { range ->
-                val low = range.lower.toDouble().coerceAtLeast(1.0)
-                val high = range.upper.toDouble().coerceAtLeast(low)
-                val liveValue = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
-                val value = (liveValue.takeIf { it > 0L } ?: manualShutterNs).toDouble().coerceIn(low, high)
-                if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
-            } ?: 0.5f
-            val uiIso01 = isoRange?.let { range ->
-                val low = range.lower.toDouble().coerceAtLeast(1.0)
-                val high = range.upper.toDouble().coerceAtLeast(low)
-                val liveValue = if (manualIsoEnabled) manualIso else latestCamera2Iso.get()
-                val value = (liveValue.takeIf { it > 0 } ?: manualIso).toDouble().coerceIn(low, high)
-                if (high > low) (ln(value / low) / ln(high / low)).toFloat().coerceIn(0f, 1f) else 0.5f
-            } ?: 0.5f
             var lastUiDragTickMs by remember { mutableLongStateOf(0L) }
             fun playUiDragTick() {
                 val now = SystemClock.elapsedRealtime()

@@ -828,19 +828,6 @@ class PixelOsdRenderer(context: Context) {
                         (key == "WB" && frame.manualWhiteBalance) -> PixelOsdPalette.BLUE
                     else -> PixelOsdPalette.WHITE
                 }
-                if (selectedThis) {
-                    val scale = pixelScale.coerceAtLeast(1)
-                    drawDashedBorderRect(
-                        canvas,
-                        (element.bounds.left / scale).roundToInt() - 2,
-                        (element.bounds.top / scale).roundToInt() - 2,
-                        (element.bounds.right / scale).roundToInt() + 1,
-                        (element.bounds.bottom / scale).roundToInt() + 2,
-                        PixelOsdPalette.BLUE,
-                        dash = 2,
-                        gap = 2
-                    )
-                }
                 if (element.id == "pro-battery-percent" && frame.batteryPercent in 0 until 20) {
                     if (frame.batteryBlinking && !frame.batteryLowBlinkOn) return@forEach
                     drawPixelOsdText(element, PixelOsdPalette.RED)
@@ -1330,6 +1317,11 @@ class PixelOsdRenderer(context: Context) {
         val textSizePx = metrics.textSizeForCapHeight(capHeightPx.toFloat())
         val baselinePx = topPx + capHeightPx
         val strokeWidth = maxOf(1.5f, capHeightPx * 0.06f)
+        val shadowOffsetPx = pixelScale.coerceAtLeast(1) * 1.5f
+        drawPixelTextPass(
+            target, text, leftPx + shadowOffsetPx, baselinePx + shadowOffsetPx,
+            PixelOsdPalette.SHADOW, Paint.Style.FILL, alpha, textSizePx, 0f
+        )
         drawPixelTextPass(
             target, text, leftPx, baselinePx, PixelOsdPalette.SHADOW,
             Paint.Style.STROKE, alpha, textSizePx, strokeWidth

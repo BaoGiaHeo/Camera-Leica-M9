@@ -23,8 +23,8 @@ internal object Tuning {
     const val SETTINGS_EXIT_MS = 160
     const val SETTINGS_TAB_MS = 160
     const val FILTER_CROSSFADE_MS = 150
-    const val BUTTON_PRESS_MS = 80
-    const val BUTTON_PRESS_SCALE = 0.96f
+    const val BUTTON_PRESS_MS = 70
+    const val BUTTON_PRESS_SCALE = 0.93f
     const val CAMERA_SLIDER_COMMAND_INTERVAL_MS = 67L
     const val CAMERA_THUMBNAIL_TARGET_MS = 400L
     const val CAMERA_BURST_QUEUE_CAPACITY = 6
@@ -41,7 +41,7 @@ internal object Tuning {
     const val CAMERA_RIGHT_COLUMN_WIDTH_DP = 275f
     const val CAMERA_ZOOM_KEY_WIDTH_DP = 49f
     const val CAMERA_ZOOM_KEY_HEIGHT_DP = 54f
-    const val CAMERA_SIDE_KEY_WIDTH_DP = 62f
+    const val CAMERA_SIDE_KEY_WIDTH_DP = 58f
     const val CAMERA_SIDE_KEY_HEIGHT_DP = 86f
     const val CAMERA_TIMER_FLASH_WIDTH_DP = 124f
     const val CAMERA_TIMER_FLASH_HEIGHT_DP = 54f
@@ -56,7 +56,7 @@ internal object Tuning {
     const val CAMERA_HUD_WIDTH_FRACTION = 0.88f
     const val CAMERA_HUD_HEIGHT_FRACTION = 0.12f
     const val CAMERA_BUTTON_RADIUS_DP = 12f
-    const val CAMERA_BUTTON_SHADOW_DP = 6f
+    const val CAMERA_BUTTON_SHADOW_DP = 8f
     const val CAMERA_BUTTON_ICON_DP = 24f
     const val CAMERA_BUTTON_LABEL_SP = 12f
     const val CAMERA_BUTTON_SECONDARY_SP = 10f
@@ -74,8 +74,8 @@ internal object Tuning {
     const val FILM_ROLL_RESET_ICON_SIZE_DP = 24
     const val LUNA_DREAM_30_STACK_MAX_PIXELS = 48_000_000L
     const val LUNA_DREAM_30_WORKER_COUNT = 4
-    const val LUNA_DREAM_30_MAX_OUTPUT_PIXELS = 180_000_000L
-    const val LUNA_DREAM_30_MIN_OUTPUT_PIXELS = 178_200_000L
+    const val LUNA_DREAM_30_MAX_OUTPUT_PIXELS = 200_000_000L
+    const val LUNA_DREAM_30_MIN_OUTPUT_PIXELS = 180_000_000L
     const val LUNA_DREAM_30_STAGE_WATCHDOG_FACTOR = 2L
     const val LUNA_DREAM_30_EXIF_BUDGET_MS = 1_000L
     const val LUNA_DREAM_30_MERGE_WATCHDOG_MS = 60_000L
@@ -86,6 +86,15 @@ internal object Tuning {
     const val LUNA_DREAM_30_ENCODE_BUDGET_MS = 10_000L
     const val LUNA_DREAM_30_PUBLISH_BUDGET_MS = 5_000L
     const val LUNA_DREAM_30_VERIFY_BUDGET_MS = 2_000L
+
+    /** Disable press motion when Android's global animator scale is zero. */
+    fun isMotionEnabled(context: Context): Boolean = runCatching {
+        android.provider.Settings.Global.getFloat(
+            context.contentResolver,
+            android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+            1f
+        ) > 0f
+    }.getOrDefault(true)
 }
 
 /**

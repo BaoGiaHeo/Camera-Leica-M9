@@ -139,6 +139,19 @@ object FujiSkin {
     val manualBlue = FujiCameraDesign.blue
 }
 
+/** Shared depth palette for camera, settings, signature studio, engine and dialogs. */
+internal object FujiDepthTokens {
+    val screenCenter = Color(0xFF17181A)
+    val screenEdge = Color(0xFF070708)
+    val bodyTop = Color(0xFF2A2C2E)
+    val bodyBottom = Color(0xFF151618)
+    val inset = Color(0xFF0D0E10)
+    val keyTop = Color(0xFF3A3D40)
+    val keyBottom = Color(0xFF1B1C1E)
+    val highlight = Color.White.copy(alpha = 0.16f)
+    val deepShadow = Color.Black.copy(alpha = 0.55f)
+}
+
 /**
  * Cached, screen-sized leatherette texture shared by the camera UI.
  * The image is center-cropped by Compose; the translucent radial overlay adds a
@@ -181,7 +194,7 @@ fun FujiLeatherSurface(
             }.getOrNull()
         }
     }
-    Box(modifier.background(if (lightMode) Color(0xFFF1F1F1) else FujiSkin.bodyDeep)) {
+    Box(modifier.background(if (lightMode) Brush.verticalGradient(listOf(Color(0xFFF4F4F2), Color(0xFFE2E3E3))) else Brush.radialGradient(listOf(FujiDepthTokens.screenCenter, FujiDepthTokens.screenEdge)))) {
         val image = leatherBitmap
         if (image != null && !lightMode) {
             Box(
@@ -216,12 +229,12 @@ fun FujiLeatherSurface(
                 }
             )
         }
-        if (!lightMode) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.10f)))
+        if (!lightMode) Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.025f)))
         if (!simpleMode && !lightMode) {
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.radialGradient(
-                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.10f), Color.Black.copy(alpha = 0.15f))
+                        colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.055f), Color.Black.copy(alpha = 0.09f))
                     )
                 )
             )
@@ -589,10 +602,17 @@ fun FujiKey(
     val latestClick by rememberUpdatedState(onClick)
     var rawPressed by remember { mutableStateOf(false) }
     val isPressed = if (hasPressCallbacks) rawPressed else clickPressed
-    val y by animateDpAsState(if (isPressed) 1.dp else 0.dp, tween(Tuning.BUTTON_PRESS_MS), label = "fuji-wide-key")
-    val pressScale by androidx.compose.animation.core.animateFloatAsState(
-        if (isPressed) Tuning.BUTTON_PRESS_SCALE else 1f,
-        tween(Tuning.BUTTON_PRESS_MS),
+    val motionEnabled = remember(view) { Tuning.isMotionEnabled(view.context) }
+    val pressDepth = animateDpAsState(
+        if (isPressed && motionEnabled) 1.dp else 0.dp,
+        if (!motionEnabled) androidx.compose.animation.core.snap() else tween(70),
+        label = "fuji-wide-key-depth"
+    )
+    val pressScale = androidx.compose.animation.core.animateFloatAsState(
+        if (isPressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
+        if (!motionEnabled) androidx.compose.animation.core.snap()
+        else if (isPressed) tween(70)
+        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
         label = "fuji-wide-key-scale"
     )
 
@@ -679,9 +699,14 @@ fun FujiKey(
 
     Box(
         modifier.heightIn(min = 36.dp)
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .shadow(7.dp, RoundedCornerShape(12.dp))
+            .graphicsLayer {
+                scaleX = pressScale.value
+                scaleY = pressScale.value
+                translationY = pressDepth.value.toPx()
+            }
             .clip(RoundedCornerShape(12.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF2A2C2E), Color(0xFF1A1B1D))))
+            .background(Brush.verticalGradient(if (isPressed) listOf(Color(0xFF242729), Color(0xFF141618)) else listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
             .border(1.dp, Color(0xFF5A5D60), RoundedCornerShape(12.dp))
             .then(inputModifier)
             .padding(horizontal = 3.dp, vertical = 1.dp),
@@ -689,8 +714,6 @@ fun FujiKey(
     ) {
         Text(
             label.uppercase(),
-            modifier = Modifier
-                .offset(y = y),
             color = if (enabled) Color(0xFFE8ECE9) else Color(0xFF858B8D),
             fontSize = 9.sp,
             fontWeight = FontWeight.Bold,
@@ -724,7 +747,7 @@ fun FujiScreenScaffold(
         modifier.fillMaxSize()
             .shadow(if (showFrame) 12.dp else 0.dp, scaffoldShape)
             .clip(scaffoldShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF292D30), Color(0xFF1A1D1F), Color(0xFF111416))))
+            .background(Brush.verticalGradient(listOf(FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom)))
             .then(frameModifier)
     ) {
         if (showHeader) {
@@ -861,6 +884,7 @@ fun FujiSwitch(
     ) {
         Box(
             Modifier.size(width = 46.dp, height = 24.dp)
+                .shadow(5.dp, RoundedCornerShape(3.dp))
                 .clip(RoundedCornerShape(3.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF292E30), Color(0xFF07090A))))
                 .border(1.dp, Color(0xFF7C8588), RoundedCornerShape(3.dp))
@@ -892,7 +916,8 @@ fun FujiChip(
 ) {
     val view = LocalView.current
     Column(
-        modifier.clip(RoundedCornerShape(4.dp))
+        modifier.shadow(if (selected) 8.dp else 4.dp, RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(4.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF383D3F), Color(0xFF181B1C))))
             .border(1.dp, if (selected) FujiSkin.orange else Color(0xFF4A5255), RoundedCornerShape(4.dp))
             .combinedClickable(
@@ -924,8 +949,9 @@ fun FujiTile(
 ) {
     val kk7Font = FujiTypography.composeFamily(androidx.compose.ui.platform.LocalContext.current)
     Column(
-        modifier.height(72.dp).clip(RoundedCornerShape(4.dp))
-            .background(Color(0xFF101516))
+        modifier.height(72.dp).shadow(if (selected) 10.dp else 5.dp, RoundedCornerShape(4.dp))
+            .clip(RoundedCornerShape(4.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF252A2C), Color(0xFF0D1112))))
             .border(1.dp, if (selected) FujiSkin.orange else Color(0xFF354247), RoundedCornerShape(4.dp))
             .combinedClickable(onClick = onClick, onLongClick = null)
             .padding(9.dp),
@@ -1111,12 +1137,20 @@ fun FujiShutterButton(
 ) {
     val view = LocalView.current
     var pressed by remember { mutableStateOf(false) }
-    val pressScale by animateFloatAsState(if (pressed) Tuning.BUTTON_PRESS_SCALE else 1f, tween(Tuning.BUTTON_PRESS_MS), label = "fuji-shutter")
+    val motionEnabled = remember(view) { Tuning.isMotionEnabled(view.context) }
+    val pressScale = animateFloatAsState(
+        if (pressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
+        if (!motionEnabled) androidx.compose.animation.core.snap()
+        else if (pressed) tween(70)
+        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "fuji-shutter"
+    )
     Box(
         modifier
-            .graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+            .shadow(13.dp, CircleShape)
+            .graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
             .clip(CircleShape)
-            .background(Brush.radialGradient(listOf(Color(0xFF52585B), Color(0xFF111516))))
+            .background(Brush.radialGradient(if (pressed) listOf(Color(0xFF656B6E), Color(0xFF171B1D)) else listOf(Color(0xFF52585B), Color(0xFF111516))))
             .border(2.dp, Color(0xFF060808), CircleShape)
             .pointerInput(enabled) {
                 detectTapGestures(

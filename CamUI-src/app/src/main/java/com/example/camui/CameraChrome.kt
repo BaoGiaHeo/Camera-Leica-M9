@@ -69,9 +69,16 @@ internal fun FujiCameraKey(
     val holdEnd by rememberUpdatedState(onHoldEnd)
     var pressed by remember { mutableStateOf(false) }
     val holdFired = remember { booleanArrayOf(false) }
-    val pressScale by animateFloatAsState(if (pressed) Tuning.BUTTON_PRESS_SCALE else 1f, tween(Tuning.BUTTON_PRESS_MS), label = "fuji-key-press")
+    val motionEnabled = remember(view) { Tuning.isMotionEnabled(view.context) }
+    val pressScale = animateFloatAsState(
+        if (pressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
+        if (!motionEnabled) androidx.compose.animation.core.snap()
+        else if (pressed) tween(70)
+        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "fuji-key-press"
+    )
     Column(
-        modifier.graphicsLayer { scaleX = pressScale; scaleY = pressScale }
+        modifier.graphicsLayer { scaleX = pressScale.value; scaleY = pressScale.value }
             .shadow(Tuning.CAMERA_BUTTON_SHADOW_DP.dp * safeScale, RoundedCornerShape(Tuning.CAMERA_BUTTON_RADIUS_DP.dp * safeScale))
             .clip(RoundedCornerShape(Tuning.CAMERA_BUTTON_RADIUS_DP.dp * safeScale))
             .background(Brush.verticalGradient(listOf(Color(0xFF2A2C2E), Color(0xFF1A1B1D))))
@@ -85,7 +92,9 @@ internal fun FujiCameraKey(
                     onPress = {
                         pressed = true
                         holdFired[0] = false
-                        view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
+                        if (view.context.getSharedPreferences("fujifilm_settings", android.content.Context.MODE_PRIVATE)
+                                .getBoolean("haptic_feedback_enabled", true)
+                        ) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK)
                         val holdAction = hold
                         val repeatJob = if (holdAction != null) scope.launch {
                             delay(350L)
@@ -141,9 +150,18 @@ internal fun FujiCameraKey(
 internal fun FujiRoundTopKey(icon: String, selected: Boolean, diameter: Dp = 44.dp, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) Tuning.BUTTON_PRESS_SCALE else 1f, tween(Tuning.BUTTON_PRESS_MS), label = "top-key-press")
+    val view = LocalView.current
+    val motionEnabled = remember(view) { Tuning.isMotionEnabled(view.context) }
+    val scale = animateFloatAsState(
+        if (pressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
+        if (!motionEnabled) androidx.compose.animation.core.snap()
+        else if (pressed) tween(70)
+        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        label = "top-key-press"
+    )
     Box(
-        Modifier.size(diameter).graphicsLayer { scaleX = scale; scaleY = scale }.clip(CircleShape)
+        Modifier.size(diameter).shadow(6.dp, CircleShape)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }.clip(CircleShape)
             .background(Brush.verticalGradient(listOf(Color(0xFFE3E5E6), Color(0xFF777D81), Color(0xFF34383B))))
             .border(1.dp, if (selected) FujiCameraDesign.orange else Color(0xFFC7CBCE), CircleShape)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick),

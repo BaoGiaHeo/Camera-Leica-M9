@@ -188,7 +188,7 @@ fun LunaDreamBottomSheet(
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
                                     title = "LunaDream 3.0",
-                                    description = "180MP Chất lượng nét hơn, Hình ảnh tốt hơn",
+                                    description = "200MP · tự giảm tối thiểu 180MP khi thiếu bộ nhớ",
                                     selected = selectedMode == "luna30",
                                     enabled = !nightShotEnabled,
                                     recommended = true,

@@ -5993,17 +5993,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
                                     !selectedLookForCapture.equals("None", ignoreCase = true)
                                 val exportStageDurations = linkedMapOf<String, Long>()
-                                // Stamp the selected look and watermark on the merged working-resolution
-                                // JPEG before 108/150/200MP resampling. The tile encoder remaps its verified
-                                // pixel region and preserves the complete stamped canvas.
+                                // Prepare the merged working-resolution JPEG for tile export without
+                                // drawing the watermark. The finalizer stamps only after the final MP resize.
                                 val highResolutionLunaDream = captureUseLunaDream20 ||
                                     captureUseLunaDream25 || captureUseLunaDream30
-                                val lunaDreamHighResStampNeeded = highResolutionLunaDream &&
-                                    lunaDreamApplied && !captureIsUltraHdr &&
-                                    (WatermarkPreferences.isEnabled(context) || lookRequested)
-                                val lunaDream30TilePreflightReady = if (lunaDreamHighResStampNeeded) {
-                                    val preStampStartedAtMs = SystemClock.elapsedRealtime()
-                                    val preStamped = withContext(Dispatchers.IO) {
+                                val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
+                                    lunaDreamApplied && !captureIsUltraHdr
+                                val lunaDream30TilePreflightReady = if (lunaDreamHighResPreflightNeeded) {
+                                    val preflightStartedAtMs = SystemClock.elapsedRealtime()
+                                    val preflightReady = withContext(Dispatchers.IO) {
                                         runCatching {
                                             applyCameraWatermark(
                                                 context = context,
@@ -6013,36 +6011,35 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 shutter = shutterLabel,
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
                                                 preservePhotoAspectRatio = true,
-                                                applyFilter = true,
+                                                applyFilter = lookRequested,
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
                                                 },
-                                                forceSkipWatermark = false
+                                                forceSkipWatermark = true
                                             )
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            lunaDreamFailureReason = "Chuẩn bị watermark decision trước tile thất bại: $reason"
+                                            lunaDreamFailureReason = "Chuẩn bị ảnh ghép trước tile thất bại: $reason"
                                             CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                         }.getOrDefault(false)
                                     }
-                                    exportStageDurations["Watermark decision"] = maxOf(
-                                        exportStageDurations["Watermark decision"] ?: 0L,
-                                        SystemClock.elapsedRealtime() - preStampStartedAtMs
-                                    )
-                                    if (!preStamped) {
+                                    exportStageDurations["LunaDream preflight"] =
+                                        SystemClock.elapsedRealtime() - preflightStartedAtMs
+                                    if (!preflightReady) {
                                         lunaDreamFailureReason = lunaDreamFailureReason
-                                            ?: "Không xác minh được watermark decision marker trên ảnh ghép trước khi nâng tile."
+                                            ?: "Không xác minh được ảnh ghép trước khi nâng tile."
                                         CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                     }
-                                    preStamped
+                                    preflightReady
                                 } else {
-                                    highResolutionLunaDream && lunaDreamApplied && !captureIsUltraHdr
+                                    false
                                 }
-                                // Preserve the full footer/card canvas only when it was actually stamped.
-                                val lunaDreamHighResCanvasStamped =
-                                    lunaDreamHighResStampNeeded && lunaDream30TilePreflightReady
+                                val lunaDreamHighResLookPreApplied =
+                                    lunaDreamHighResPreflightNeeded && lookRequested && lunaDream30TilePreflightReady
+                                // No watermark/footer is present in the source passed to the tile encoder.
+                                val lunaDreamHighResCanvasStamped = false
 
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 72) }
 
@@ -6188,6 +6185,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         if (actualIso > 0) actualIso.toString() else "AUTO",
                                         onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
                                         captureTimestampMillis = captureTimestampMillis,
+                                        applyFilter = !lunaDreamHighResLookPreApplied
                                     )
                                 }.getOrDefault(false)
                                 val watermarkDurationMs = SystemClock.elapsedRealtime() - watermarkStartedAtMs
@@ -8718,7 +8716,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 if (latest != null) {
                     Image(latest, "Ảnh vừa chụp", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 } else {
-                    FujiIconGlyph("image", Modifier.size(25.dp), Color.White)
+                    FujiIconGlyph("image", Modifier.size(28.dp), Color.White)
                 }
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
@@ -8922,12 +8920,39 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     fontSize = 10.sp * designScale,
                                     fontFamily = Fuji310Font
                                 )
-                                Text(
-                                    "PREVIEW  ${previewFpsMode.uppercase()}",
-                                    color = subForeground,
-                                    fontSize = 10.sp * designScale,
-                                    fontFamily = Fuji310Font
-                                )
+                                val miniOutputQuality = when (lunaDreamMode) {
+                                    "luna30" -> "200MP"
+                                    "luna25" -> "180MP"
+                                    "luna20" -> "108MP"
+                                    "luna15" -> "50MP"
+                                    else -> imageQuality.uppercase(Locale.US)
+                                }
+                                val miniTargetFps = if (previewFpsTarget.isFinite() && previewFpsTarget > 0f) {
+                                    "${previewFpsTarget.roundToInt()}FPS"
+                                } else "--FPS"
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp * designScale),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    listOf("1080P", miniTargetFps, miniOutputQuality).forEach { value ->
+                                        Box(
+                                            Modifier.weight(1f).clip(RoundedCornerShape(4.dp * designScale))
+                                                .background(Brush.verticalGradient(listOf(Color(0xFF34383A), Color(0xFF121517))))
+                                                .border(1.dp * designScale, Color(0xFF586367), RoundedCornerShape(4.dp * designScale))
+                                                .padding(horizontal = 3.dp * designScale, vertical = 3.dp * designScale),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                value,
+                                                color = if (value.endsWith("MP")) Color(0xFF5DE6D9) else Color(0xFFEAF2F1),
+                                                fontSize = 8.sp * designScale,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
                                 Text(
                                     "FPS  ${if (measuredPreviewFps.isFinite()) "%.1f".format(Locale.US, measuredPreviewFps) else "--"}",
                                     color = subForeground,
@@ -9121,17 +9146,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val previewPxPerDp = androidx.compose.ui.platform.LocalDensity.current.density
     val lcdPreviewLayer: @Composable (Modifier) -> Unit = { previewLayerModifier ->
         Box(
-            previewLayerModifier.fillMaxWidth()
+            previewLayerModifier.fillMaxWidth().background(Color.Black)
                 .onSizeChanged {
                     Log.d("LUNA_LAYOUT", "LCD_SLOT ${it.width}px x ${it.height}px (${it.width / previewPxPerDp}dp x ${it.height / previewPxPerDp}dp)")
                 }
         ) {
-            previewContent(Modifier.fillMaxSize())
+            previewContent(Modifier.fillMaxSize().padding(Tuning.CAMERA_PREVIEW_BORDER_DP.dp * designScale))
             if (!hasCam) {
                 Text(localizedUiText(context, "NO SIGNAL"), color = Color(0xFFE8442B),
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
             }
-            BoxWithConstraints(Modifier.fillMaxSize()) {
+            BoxWithConstraints(
+                Modifier.fillMaxSize().padding(Tuning.CAMERA_PREVIEW_BORDER_DP.dp * designScale)
+            ) {
                 AnimatedVisibility(
                     visible = focusReticleVisible && !isProcessing,
                     modifier = Modifier.offset(

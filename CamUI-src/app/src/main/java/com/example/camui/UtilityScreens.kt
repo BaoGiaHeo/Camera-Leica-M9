@@ -3471,7 +3471,18 @@ fun applyCameraWatermark(
     val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     val watermarkEnabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(preferences)
     val filterPreset = preferences.getString("selected_filter", "None") ?: "None"
-    val filterRequested = applyFilter && !filterPreset.equals("None", ignoreCase = true)
+    val nightShotTonePadActive = isNightShotTonePadEnabled(
+        nightShotMode = preferences.getString("nightshot_mode", "off"),
+        storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false)
+    )
+    val toneOnlyRequested = nightShotTonePadActive && run {
+        val recipeIntensity = preferences.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
+        val toneX = preferences.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) * recipeIntensity
+        val toneY = preferences.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) * recipeIntensity
+        kotlin.math.abs(toneX) > 0.001f || kotlin.math.abs(toneY) > 0.001f
+    }
+    val filterRequested = applyFilter &&
+        (!filterPreset.equals("None", ignoreCase = true) || toneOnlyRequested)
     if (!watermarkEnabled && !filterRequested) {
         val sourceExifForSkip = readImageExifAttributes(context, uri)
         val originalBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -3496,7 +3507,11 @@ fun applyCameraWatermark(
         )
         return skipResult.written && skipResult.marker == "FM-WM=0"
     }
-    val filterCube = if (!applyFilter || filterPreset == "None") null else readCameraLookLut(context, filterPreset)
+    val filterCube = if (!applyFilter || filterPreset.equals("None", ignoreCase = true)) {
+        null
+    } else {
+        readCameraLookLut(context, filterPreset)
+    }
     if (applyFilter && customCameraLutId(filterPreset) != null && filterCube == null) {
         android.util.Log.e("FUJI_FILTER", "Missing LUT for final photo export: $filterPreset")
         return false

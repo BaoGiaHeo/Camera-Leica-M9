@@ -1002,12 +1002,14 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
             "CameraValueSlider live fraction draw anchor missing."
         }
         source = source.replace("else fraction).coerceIn(0f, 1f)", "else displayFraction).coerceIn(0f, 1f)")
-        check(source.contains('if (valueText == "AUTO" || valueText == "ISO AUTO")')) {
+        val cameraValueSliderLabelAnchor =
+            """if (valueText == "AUTO" || valueText == "ISO AUTO")"""
+        check(source.contains(cameraValueSliderLabelAnchor)) {
             "CameraValueSlider label draw anchor missing."
         }
         source = source.replace(
-            'if (valueText == "AUTO" || valueText == "ISO AUTO")',
-            'if (displayValueText == "AUTO" || displayValueText == "ISO AUTO")'
+            cameraValueSliderLabelAnchor,
+            """if (displayValueText == "AUTO" || displayValueText == "ISO AUTO")"""
         ).replace(
             "else valueText, fs(14f)",
             "else displayValueText, fs(14f)"

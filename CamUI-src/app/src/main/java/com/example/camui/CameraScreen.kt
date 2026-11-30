@@ -1172,6 +1172,14 @@ fun CameraScreen(
     var manualColorTemp by remember { mutableIntStateOf(appPrefs.getInt("pro_manual_wb_kelvin", 5200).coerceIn(2000, 10000)) }
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
+    var nightShotTonePadVisible by remember { mutableStateOf(false) }
+    var nightShotTonePadPreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    LaunchedEffect(nightShotTonePadVisible) {
+        if (!nightShotTonePadVisible) {
+            delay(260L)
+            nightShotTonePadPreviewBitmap = null
+        }
+    }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
@@ -1786,6 +1794,9 @@ fun CameraScreen(
     var softwareHdrFallback by remember { mutableStateOf(false) }
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
+    }
+    LaunchedEffect(nightShotMode, mode) {
+        if (nightShotMode != "night" || mode != "Pro") nightShotTonePadVisible = false
     }
 
     fun restorePersistedEvToCamera(active: Camera) {
@@ -9863,7 +9874,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     }
                 },
                 onAlbum = { openLatestPhotoInNativeGallery() },
-                onFilter = { filterDialogVisible = !filterDialogVisible },
+                onFilter = {
+                    if (nightShotMode == "night" && mode == "Pro") {
+                        if (!nightShotTonePadVisible) {
+                            nightShotTonePadPreviewBitmap = runCatching { previewView.bitmap }
+                                .getOrNull() ?: filterPreviewSourceBitmap ?: fallbackFilterPreviewBitmap
+                        }
+                        filterDialogVisible = false
+                        nightShotTonePadVisible = !nightShotTonePadVisible
+                    } else {
+                        nightShotTonePadVisible = false
+                        filterDialogVisible = !filterDialogVisible
+                    }
+                },
                 onLuna = {
                     when {
                         livePhotoEnabled -> localizedToast(
@@ -9896,6 +9919,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 leather = bgLeatherPainter,
                 logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
                 preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
+            )
+            NightShotTonePadReview(
+                visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
+                previewSource = nightShotTonePadPreviewBitmap ?: filterPreviewSourceBitmap ?: fallbackFilterPreviewBitmap,
+                activeFilter = activeFilter,
+                modifier = Modifier.fillMaxSize().padding(start = 56.dp)
             )
                 AnimatedVisibility(
             visible = showQuick,
@@ -10945,6 +10974,156 @@ private fun FilterLookDialog(
         }
     }
 
+}
+
+@Composable
+private fun NightShotTonePadReview(
+    visible: Boolean,
+    previewSource: Bitmap,
+    activeFilter: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val settings = remember(context) {
+        context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+    }
+    var point by remember(settings) {
+        mutableStateOf(
+            Offset(
+                ((settings.getFloat("film_custom_temperature", 0f).coerceIn(-1f, 1f) + 1f) / 2f),
+                (0.5f - settings.getFloat("film_custom_tone", 0f).coerceIn(-1f, 1f) / 2f)
+            )
+        )
+    }
+    var intensity by remember(settings) {
+        mutableFloatStateOf(settings.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f))
+    }
+    var previewRevision by remember { mutableIntStateOf(0) }
+
+    fun persistTonePoint(next: Offset) {
+        val clamped = Offset(next.x.coerceIn(0f, 1f), next.y.coerceIn(0f, 1f))
+        point = clamped
+        val toneX = (clamped.x * 2f - 1f).coerceIn(-1f, 1f)
+        val toneY = ((0.5f - clamped.y) * 2f).coerceIn(-1f, 1f)
+        settings.edit()
+            .putFloat("film_custom_temperature", toneX)
+            .putFloat("film_custom_tone", toneY)
+            .apply()
+        previewRevision++
+        CrashContextDiagnostics.recordUiEvent(
+            "NIGHTSHOT_TONE_PAD x=${"%.2f".format(Locale.US, toneX)} y=${"%.2f".format(Locale.US, toneY)}"
+        )
+    }
+
+    fun persistIntensity(next: Float) {
+        intensity = next.coerceIn(0f, 1f)
+        settings.edit().putFloat("film_filter_intensity", intensity).apply()
+        previewRevision++
+    }
+
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+            scaleIn(initialScale = 0.965f, animationSpec = tween(240, easing = FastOutSlowInEasing)),
+        exit = fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+            scaleOut(targetScale = 0.985f, animationSpec = tween(180, easing = FastOutSlowInEasing)),
+        modifier = modifier
+    ) {
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color(0x99030709))
+                .padding(12.dp)
+        ) {
+            Row(
+                Modifier.fillMaxSize()
+                    .shadow(22.dp, RoundedCornerShape(22.dp), clip = false)
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(Color(0xF20D1214))
+                    .border(1.5.dp, Color(0xFF68777C), RoundedCornerShape(22.dp))
+                    .padding(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(
+                    Modifier.weight(1.12f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().height(30.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "NIGHT SHOT · COLOR REVIEW",
+                            color = Color(0xFFE4ECEE),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            activeFilter,
+                            color = FujiSkin.orange,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                    }
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xFF090D0F))
+                            .border(1.dp, Color(0xFF536167), RoundedCornerShape(14.dp))
+                    ) {
+                        FilterLookPreviewImage(
+                            source = previewSource,
+                            preset = activeFilter,
+                            modifier = Modifier.fillMaxSize(),
+                            maxDimension = 640,
+                            previewRevision = previewRevision
+                        )
+                    }
+                    Text(
+                        "Bản xem trước màu · kéo điểm để thay đổi tông ảnh",
+                        color = Color(0xFF9EADB2),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
+                }
+                Column(
+                    Modifier.weight(0.88f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        "TONE PAD",
+                        color = Color(0xFFB8E9ED),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "SÁNG ↕  NHẠT ↔ ĐẬM",
+                        color = Color(0xFF88979C),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FilmTonePad(
+                        activeFilter = activeFilter,
+                        point = point,
+                        intensity = intensity,
+                        valueLabel = "Sáng ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_tone", 0f))} · Đậm ${"%+.2f".format(Locale.US, settings.getFloat("film_custom_temperature", 0f)}",
+                        modifier = Modifier.fillMaxWidth(),
+                        onPointChange = ::persistTonePoint,
+                        onIntensityChange = ::persistIntensity
+                    )
+                    Text(
+                        "Nhấn COLOR lần nữa để đóng",
+                        color = Color(0xFF89999E),
+                        fontSize = 8.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+    }
 }
 
 @Composable

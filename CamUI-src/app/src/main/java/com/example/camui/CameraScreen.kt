@@ -748,11 +748,11 @@ fun CameraScreen(
         mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0)
             .getBoolean("viewfinder_level_enabled", true))
     }
-    var horizonRollDegrees by remember { mutableFloatStateOf(0f) }
+    val horizonRollDegreesState = remember { mutableFloatStateOf(0f) }
     val levelFilter = remember(levelSensor) { OneEuroFilter() }
     DisposableEffect(sensorManager, levelSensor, levelEnabled) {
         if (sensorManager == null || levelSensor == null || !levelEnabled) {
-            if (kotlin.math.abs(horizonRollDegrees) >= 0.02f) horizonRollDegrees = 0f
+            if (kotlin.math.abs(horizonRollDegreesState.floatValue) >= 0.02f) horizonRollDegreesState.floatValue = 0f
             onDispose { }
         } else {
             val rotationMatrix = FloatArray(9)
@@ -793,7 +793,7 @@ fun CameraScreen(
                     )
                     if (HorizonLevelPolicy.isNearFlat(gravityZ, magnitude)) {
                         levelFilter.reset()
-                        if (kotlin.math.abs(horizonRollDegrees) >= 0.02f) horizonRollDegrees = 0f
+                        if (kotlin.math.abs(horizonRollDegreesState.floatValue) >= 0.02f) horizonRollDegreesState.floatValue = 0f
                         return
                     }
 
@@ -811,8 +811,8 @@ fun CameraScreen(
                         screenGravity.second
                     ) ?: return
                     val filtered = levelFilter.filter(error, sample.timestamp)
-                    if (kotlin.math.abs(filtered - horizonRollDegrees) >= 0.02f) {
-                        horizonRollDegrees = filtered
+                    if (kotlin.math.abs(filtered - horizonRollDegreesState.floatValue) >= 0.02f) {
+                        horizonRollDegreesState.floatValue = filtered
                     }
                 }
             }
@@ -8243,8 +8243,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val hasError = listOf("fail", "lỗi", "không thể", "incomplete")
                                     .any(labelLower::contains)
                                 val stability = when {
-                                    kotlin.math.abs(horizonRollDegrees) <= 0.5f -> 3
-                                    kotlin.math.abs(horizonRollDegrees) <= 1.5f -> 2
+                                    kotlin.math.abs(horizonRollDegreesState.floatValue) <= 0.5f -> 3
+                                    kotlin.math.abs(horizonRollDegreesState.floatValue) <= 1.5f -> 2
                                     else -> 1
                                 }
                                 FujiMultiFrameProgressPill(
@@ -9473,7 +9473,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 timerMenuVisible = false,
                 countdown = countdown,
                 levelVisible = levelEnabled,
-                horizonRollDegrees = horizonRollDegrees,
+                horizonRollDegrees = horizonRollDegreesState,
                 batteryLow = batteryWarningState.blinking,
                 batteryBlinkOn = batteryLowBlinkOn,
                 aspect = "4:3",

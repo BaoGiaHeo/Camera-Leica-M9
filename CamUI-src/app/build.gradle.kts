@@ -196,9 +196,11 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val w = size.width; val h = size.height; val bw = w * 0.92f; val sw = h * 0.09f"""
         val batteryCanvasNew = """    Canvas(
         m.graphicsLayer {
-            shadowElevation = 6.dp.toPx()
-            ambientShadowColor = Color.Black.copy(alpha = 0.82f)
-            spotShadowColor = Color.Black.copy(alpha = 0.95f)
+            // A dark shadow disappears on the black live-preview surface. Use a
+            // restrained cool-gray edge glow so the battery glyph remains legible.
+            shadowElevation = 8.dp.toPx()
+            ambientShadowColor = Color(0xFF9DAEB6).copy(alpha = 0.42f)
+            spotShadowColor = Color(0xFFD9E8ED).copy(alpha = 0.52f)
             shape = RoundedCornerShape(4.dp)
             clip = false
         }

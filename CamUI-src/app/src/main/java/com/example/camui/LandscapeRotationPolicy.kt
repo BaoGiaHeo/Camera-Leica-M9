@@ -7,6 +7,9 @@ import android.view.Surface
  * OrientationEventListener degrees are clockwise from the natural portrait posture.
  */
 internal object DeviceRotationPolicy {
+    fun isLandscapeCaptureRotation(rotation: Int): Boolean =
+        rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
+
     fun rotationCandidate(filteredDegrees: Float): Int {
         val degrees = ((filteredDegrees % 360f) + 360f) % 360f
         return when {

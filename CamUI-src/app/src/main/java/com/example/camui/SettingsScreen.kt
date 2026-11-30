@@ -388,14 +388,6 @@ private fun SettingsDetailPage(
     var captureTimerSeconds by remember {
         mutableIntStateOf(prefs.getInt("camera_timer_seconds", 0).coerceIn(0, 10))
     }
-    val supportedFpsModes = remember(context) { discoverSupportedPreviewFpsModes(context) }
-    val defaultFpsMode = remember(supportedFpsModes) { highestSupportedPreviewFpsMode(supportedFpsModes) }
-    var previewFpsMode by remember {
-        mutableStateOf(
-            prefs.getString("preview_fps_mode", defaultFpsMode)
-                ?.takeIf { it in supportedFpsModes } ?: defaultFpsMode
-        )
-    }
 var nightShotMode by remember {
         mutableStateOf(prefs.getString("nightshot_mode", "off") ?: "off")
     }
@@ -950,31 +942,13 @@ var nightShotMode by remember {
                 Spacer(Modifier.height(8.dp))
                 SectionTitle(stringResource(R.string.preview_fps_title))
                 Text(
-                    stringResource(R.string.preview_fps_description),
+                    "Preview camera yêu cầu 30 FPS. Nếu tổ hợp camera/độ phân giải không hỗ trợ, hệ thống dùng mức gần nhất thực sự được công bố; giao diện vẫn yêu cầu Hz màn hình cao nhất.",
                     color = CamColors.Sub,
-                    fontSize = 10.sp,
-                    lineHeight = 14.sp,
+                    fontSize = 11.sp,
+                    lineHeight = 15.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 9.dp)
                 )
-                if (supportedFpsModes.isEmpty()) {
-                    Text(stringResource(R.string.preview_fps_none), color = CamColors.Sub, fontSize = 11.sp)
-                }
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    supportedFpsModes.forEach { option ->
-                        FujiChip(
-                            if (option == "AUTO") option else option + "FPS",
-                            previewFpsMode == option,
-                            {
-                                previewFpsMode = option
-                                prefs.edit().putString("preview_fps_mode", option).apply()
-                            },
-                            Modifier.width(76.dp)
-                        )
-                    }
-                }
+                Text("30 FPS", color = CamColors.TextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
                 SectionTitle("Chất lượng chụp")
                 SettingsSwitch(

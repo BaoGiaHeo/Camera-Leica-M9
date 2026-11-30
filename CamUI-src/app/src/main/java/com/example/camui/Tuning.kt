@@ -24,7 +24,7 @@ internal object Tuning {
     const val SETTINGS_TAB_MS = 160
     const val FILTER_CROSSFADE_MS = 150
     const val BUTTON_PRESS_MS = 70
-    const val BUTTON_PRESS_SCALE = 0.93f
+    const val BUTTON_PRESS_SCALE = 0.96f
     const val CAMERA_SLIDER_COMMAND_INTERVAL_MS = 67L
     const val CAMERA_THUMBNAIL_TARGET_MS = 400L
     const val CAMERA_BURST_QUEUE_CAPACITY = 6

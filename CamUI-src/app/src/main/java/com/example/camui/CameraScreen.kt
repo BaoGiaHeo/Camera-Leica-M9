@@ -642,6 +642,26 @@ fun CameraScreen(
         localView.display?.rotation ?: Surface.ROTATION_0
     }
     var targetRotation by remember { mutableIntStateOf(initialDeviceRotation) }
+    val latestTargetRotation = rememberUpdatedState(targetRotation)
+    val physicalOrientationTracker = remember(localView) { SensorOrientationManager() }
+    DisposableEffect(localView, physicalOrientationTracker) {
+        val orientationListener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(orientation: Int) {
+                val physicalRotation = physicalOrientationTracker.update(orientation) ?: return
+                if (latestTargetRotation.value != physicalRotation) {
+                    targetRotation = physicalRotation
+                    android.util.Log.i(
+                        "FUJI_ORIENTATION",
+                        "PHYSICAL_ROTATION rotation=$physicalRotation captureLandscape=" +
+                            DeviceRotationPolicy.isLandscapeCaptureRotation(physicalRotation)
+                    )
+                }
+            }
+        }
+        if (orientationListener.canDetectOrientation()) orientationListener.enable()
+        else android.util.Log.w("FUJI_ORIENTATION", "Orientation sensor unavailable; keeping display rotation")
+        onDispose { orientationListener.disable() }
+    }
     var cameraBindGeneration by remember { mutableIntStateOf(0) }
     // 3.1.0 is a landscape-only camera surface. Keep UI and preview geometry fixed.
     val isLandscape = true
@@ -692,7 +712,7 @@ fun CameraScreen(
     }
     // Track camera use-case geometry so the shutter waits until the landscape binding is current.
     var boundCameraRotation by remember { mutableIntStateOf(targetRotation) }
-    var boundCameraLandscape by remember { mutableStateOf(isLandscape) }
+    var boundCameraLandscape by remember { mutableStateOf(DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)) }
     val focusPeakingEnabled = rememberUpdatedState(focusPeaking)
     val facePreferences = remember { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
     var faceTrackingMode by remember {
@@ -1055,27 +1075,13 @@ fun CameraScreen(
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     val previewFpsEstimator = remember { PreviewFpsEstimator() }
     var measuredPreviewFps by remember { mutableFloatStateOf(Float.NaN) }
+    var previewFpsTarget by remember { mutableFloatStateOf(Float.NaN) }
     LaunchedEffect(Unit) {
         previewFpsEstimator.reset()
         measuredPreviewFps = Float.NaN
-    }
-    val supportedPreviewFpsModes = remember(context) { discoverSupportedPreviewFpsModes(context) }
-    val defaultPreviewFpsMode = remember(supportedPreviewFpsModes) {
-        highestSupportedPreviewFpsMode(supportedPreviewFpsModes)
-    }
-    var previewFpsMode by remember {
-        mutableStateOf(
-            appPrefs.getString("preview_fps_mode", defaultPreviewFpsMode)
-                ?.takeIf { it in supportedPreviewFpsModes } ?: defaultPreviewFpsMode
-        )
-    }
-    var previewFpsTarget by remember { mutableFloatStateOf(Float.NaN) }
-    LaunchedEffect(supportedPreviewFpsModes, defaultPreviewFpsMode) {
-        val stored = appPrefs.getString("preview_fps_mode", null)
-        val selected = stored?.takeIf { it in supportedPreviewFpsModes } ?: defaultPreviewFpsMode
-        previewFpsMode = selected
-        if (stored != selected) {
-            appPrefs.edit().putString("preview_fps_mode", selected).apply()
+        // Keep the legacy preference aligned with the fixed 30 FPS preview policy.
+        if (appPrefs.getString("preview_fps_mode", null) != "30") {
+            appPrefs.edit().putString("preview_fps_mode", "30").apply()
         }
     }
     var actualZoomRatio by remember { mutableFloatStateOf(zoomSel) }
@@ -1112,8 +1118,6 @@ fun CameraScreen(
             when (key) {
                 "zoom_buttons_mode" -> zoomButtonsSwapped = preferences?.getString(key, "standard") == "swapped"
                 "zoom_bar_position" -> zoomBarPosition = preferences?.getString(key, "top_center")?.let { if (it == "top_left") "middle_left" else it } ?: "top_center"
-                "preview_fps_mode" -> previewFpsMode = preferences?.getString(key, defaultPreviewFpsMode)
-                    ?.takeIf { it in supportedPreviewFpsModes } ?: defaultPreviewFpsMode
             }
         }
         appPrefs.registerOnSharedPreferenceChangeListener(preferenceListener)
@@ -2259,7 +2263,7 @@ fun CameraScreen(
         hasCam, front, ratioIdx, ultraHdr, renderEngine,
         nativeImageProcessingEnabled, livePhotoEnabled, uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        previewFpsMode, deepCameraRebindToken
+        deepCameraRebindToken
     ) {
         if (!hasCam) return@LaunchedEffect
         if (!isProcessing && previewFreezeEffect == "off" &&
@@ -2632,7 +2636,7 @@ fun CameraScreen(
                         CaptureRequest.SHADING_MODE_FAST
                     else -> null
                 }
-                val previewBuilder = Preview.Builder().setTargetRotation(rotation)
+                val previewBuilder = Preview.Builder().setTargetRotation(initialDeviceRotation)
                 val advertisedPreviewFpsRanges = activeFacingId?.let { id ->
                     runCatching {
                         cameraManager.getCameraCharacteristics(id)
@@ -2659,11 +2663,10 @@ fun CameraScreen(
                     }.getOrDefault(emptyList())
                 }.orEmpty()
                 val activeCameraFpsModes = supportedPreviewFpsModes(advertisedPreviewFpsRanges, activeStreamDurations)
-                val activePreviewFpsMode = if (previewFpsMode in activeCameraFpsModes) {
-                    previewFpsMode
-                } else {
-                    highestSupportedPreviewFpsMode(activeCameraFpsModes)
-                }
+                // Prefer an exact 30 FPS preview whenever the active camera stream advertises it.
+                // If unavailable, use the highest real supported mode; never invent a range.
+                val activePreviewFpsMode = if ("30" in activeCameraFpsModes) "30"
+                    else highestSupportedPreviewFpsMode(activeCameraFpsModes)
                 // Do not overwrite the saved request when this camera lacks it.
                 // activePreviewFpsMode is a session-only fallback; another camera can restore the preference.
                 val fpsSelection = selectPreviewFpsRange(activePreviewFpsMode, advertisedPreviewFpsRanges)
@@ -3117,11 +3120,11 @@ fun CameraScreen(
                             )
                         )
                         .build()
-                    VideoCapture.withOutput(recorder).also { it.targetRotation = rotation }
+                    VideoCapture.withOutput(recorder).also { it.targetRotation = initialDeviceRotation }
                 } else null
 
                 val analysis = ImageAnalysis.Builder()
-                    .setTargetRotation(rotation)
+                    .setTargetRotation(initialDeviceRotation)
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             .setResolutionStrategy(
@@ -3532,7 +3535,7 @@ fun CameraScreen(
                         "physicalIds=${activeCameraDetails?.physicalIds ?: emptySet<String>()}"
                 )
                 boundCameraRotation = rotation
-                boundCameraLandscape = isLandscape
+                boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
                 evIndex = appPrefs.getInt("pro_ev_index", 0)
                 val zoomStateOnBind = bound.cameraInfo.zoomState.value
                 val savedZoom = appPrefs.getFloat("camera_zoom_ratio", 1f)
@@ -3886,11 +3889,13 @@ fun CameraScreen(
         }
     }
     LaunchedEffect(targetRotation, imageCapture, previewUseCase, analysisUseCase, videoCaptureUseCase) {
+        // Still-photo output follows the physical grip. Live Preview/Analysis/Video stay
+        // aligned to the Activity's fixed landscape display orientation.
         imageCapture?.targetRotation = targetRotation
-        previewUseCase?.targetRotation = targetRotation
-        analysisUseCase?.targetRotation = targetRotation
-        videoCaptureUseCase?.targetRotation = targetRotation
-        // CameraX updates rotation metadata/crop without rebuilding the UseCaseGroup.
+        previewUseCase?.targetRotation = initialDeviceRotation
+        analysisUseCase?.targetRotation = initialDeviceRotation
+        videoCaptureUseCase?.targetRotation = initialDeviceRotation
+        // CameraX updates still-photo rotation metadata without rotating the viewfinder.
         boundCameraRotation = targetRotation
         boundCameraLandscape = targetRotation == Surface.ROTATION_90 || targetRotation == Surface.ROTATION_270
         CrashContextDiagnostics.recordUiEvent(
@@ -3989,9 +3994,9 @@ fun CameraScreen(
         zoomRecompositionsAtCapture = UiRecompositionCounters.zoomCompositionCount()
         droppedFrameReportsAtCapture = CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount()
         val captureRotation = targetRotation
-        val captureIsLandscape = isLandscape
+        val captureIsLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(captureRotation)
         if (boundCameraRotation != captureRotation ||
-            boundCameraLandscape != isLandscape
+            boundCameraLandscape != captureIsLandscape
         ) {
             targetRotation = captureRotation
             localizedToast(
@@ -4003,8 +4008,8 @@ fun CameraScreen(
         }
         localView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
         activeCapture.targetRotation = captureRotation
-        previewUseCase?.targetRotation = captureRotation
-        analysisUseCase?.targetRotation = captureRotation
+        previewUseCase?.targetRotation = initialDeviceRotation
+        analysisUseCase?.targetRotation = initialDeviceRotation
         if (appPrefs.getBoolean("shutter_sound_enabled", true)) {
             playConfiguredShutterSound(context)
         }
@@ -4991,7 +4996,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // Freeze the physical handset orientation tracked by OrientationEventListener.
             // PreviewView/Display.rotation may remain portrait while the handset is landscape.
             val captureRotation = targetRotation
-            val captureIsLandscape = isLandscape
+            val captureIsLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(captureRotation)
             // One height/width ratio source is shared by the Preview frame and saved-photo crop.
             // Landscape uses the reciprocal height/width ratio; the selected crop still applies.
             val selectedFrameHeightOverWidth =
@@ -5001,7 +5006,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val expectedOrientationAspectRatio = if (captureIsLandscape) 4f / 3f else 3f / 4f
             if (captureRotation != targetRotation ||
                 boundCameraRotation != captureRotation ||
-                boundCameraLandscape != isLandscape
+                boundCameraLandscape != captureIsLandscape
             ) {
                 // Never save a frame with the old orientation/crop after the display rotated.
                 targetRotation = captureRotation
@@ -5009,8 +5014,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 return@launch
             }
             capture.targetRotation = captureRotation
-            previewUseCase?.targetRotation = captureRotation
-            analysisUseCase?.targetRotation = captureRotation
+            previewUseCase?.targetRotation = initialDeviceRotation
+            analysisUseCase?.targetRotation = initialDeviceRotation
             val captureRotationDegrees = runCatching {
                 activeCamera.cameraInfo.getSensorRotationDegrees(captureRotation)
             }.getOrDefault(0)
@@ -6003,13 +6008,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
                                     !selectedLookForCapture.equals("None", ignoreCase = true)
                                 val exportStageDurations = linkedMapOf<String, Long>()
-                                // Prepare the merged working-resolution JPEG for tile export without
-                                // drawing the watermark. The finalizer stamps only after the final MP resize.
+                                // Stamp/filter the merged working-resolution JPEG before large resampling.
+                                // The resize path remaps the verification rectangle so the finalizer can
+                                // verify the stored watermark without decoding another huge output bitmap.
                                 val highResolutionLunaDream = captureUseLunaDream20 ||
                                     captureUseLunaDream25 || captureUseLunaDream30
                                 val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
                                     lunaDreamApplied && !captureIsUltraHdr
-                                val lunaDream30TilePreflightReady = if (lunaDreamHighResPreflightNeeded) {
+                                val nightShotWatermarkPreflightNeeded = captureUseNightShot && nightShotMerged &&
+                                    !captureIsUltraHdr && WatermarkPreferences.isEnabled(appPrefs)
+                                val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
+                                    nightShotWatermarkPreflightNeeded
+                                val lunaDream30TilePreflightReady = if (finalCanvasPreflightNeeded) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     val preflightReady = withContext(Dispatchers.IO) {
                                         runCatching {
@@ -6025,8 +6035,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
-                                                },
-                                                forceSkipWatermark = true
+                                                }
                                             )
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
@@ -6035,7 +6044,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                         }.getOrDefault(false)
                                     }
-                                    exportStageDurations["LunaDream preflight"] =
+                                    exportStageDurations["Final canvas preflight"] =
                                         SystemClock.elapsedRealtime() - preflightStartedAtMs
                                     if (!preflightReady) {
                                         lunaDreamFailureReason = lunaDreamFailureReason
@@ -6046,10 +6055,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 } else {
                                     false
                                 }
-                                val lunaDreamHighResLookPreApplied =
-                                    lunaDreamHighResPreflightNeeded && lookRequested && lunaDream30TilePreflightReady
-                                // No watermark/footer is present in the source passed to the tile encoder.
-                                val lunaDreamHighResCanvasStamped = false
+                                val finalCanvasLookPreApplied =
+                                    finalCanvasPreflightNeeded && lookRequested && lunaDream30TilePreflightReady
+                                val finalCanvasStamped = finalCanvasPreflightNeeded &&
+                                    lunaDream30TilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
 
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 72) }
 
@@ -6091,7 +6100,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     context,
                                                     saved,
                                                     requestedMp,
-                                                    targetHeightOverWidth = if (lunaDreamHighResCanvasStamped) {
+                                                    targetHeightOverWidth = if (finalCanvasStamped) {
                                                         null
                                                     } else outputHeightOverWidth,
                                                     adaptiveMinimumPixels = if (captureUseLunaDream30) {
@@ -6181,11 +6190,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
 
-                                // Apply watermark only after final MP resampling so text,
-                                // logos and spacing are drawn at the final pixel density, not enlarged.
+                                // Verify watermark after resampling; finalization renders only when
+                                // the working-resolution preflight was not used.
                                 withContext(Dispatchers.Main) {
                                     processingProgress = maxOf(processingProgress, 90)
-                                    processingLabel = "Đang đóng watermark ở độ phân giải cuối"
+                                    processingLabel = "Đang xác minh watermark ở độ phân giải cuối"
                                     processingEtaSeconds = -1
                                 }
                                 val watermarkStartedAtMs = SystemClock.elapsedRealtime()
@@ -6195,7 +6204,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         if (actualIso > 0) actualIso.toString() else "AUTO",
                                         onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
                                         captureTimestampMillis = captureTimestampMillis,
-                                        applyFilter = !lunaDreamHighResLookPreApplied
+                                        applyFilter = !finalCanvasLookPreApplied
                                     )
                                 }.getOrDefault(false)
                                 val watermarkDurationMs = SystemClock.elapsedRealtime() - watermarkStartedAtMs

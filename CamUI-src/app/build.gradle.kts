@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 42
-        versionName = "5.6.0"
+        versionCode = 43
+        versionName = "5.7.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -195,7 +195,9 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val w = size.width; val h = size.height; val bw = w * 0.92f; val sw = h * 0.09f"""
         val batteryCanvasNew = """    Canvas(
         m.graphicsLayer {
-            shadowElevation = 3.dp.toPx()
+            shadowElevation = 6.dp.toPx()
+            ambientShadowColor = Color.Black.copy(alpha = 0.82f)
+            spotShadowColor = Color.Black.copy(alpha = 0.95f)
             shape = RoundedCornerShape(4.dp)
             clip = false
         }
@@ -456,7 +458,8 @@ private fun HudText(
     color: Color = C.White,
     align: TextAlign = TextAlign.Center,
     modifier: Modifier = Modifier,
-    family: FontFamily = FontFamily.SansSerif
+    family: FontFamily = FontFamily.SansSerif,
+    shadowEnabled: Boolean = false
 ) {
     val density = androidx.compose.ui.platform.LocalDensity.current
     val outlineWidth = with(density) { 0.6.dp.toPx() }
@@ -465,7 +468,7 @@ private fun HudText(
         offset = Offset(0f, with(density) { 1.5.dp.toPx() }),
         blurRadius = with(density) { 4.dp.toPx() }
     )
-    val numericReadout = text.any { it.isDigit() }
+    val numericReadout = text.any { it.isDigit() } || shadowEnabled
     val fillStyle = TextStyle(
         color = color,
         fontSize = size,
@@ -524,7 +527,7 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
     ) {
         HudText(s.ss, fs(26f), C.White, family = FontFamily.SansSerif)
         HudText(s.iso, fs(26f), C.White, family = FontFamily.SansSerif)
-        HudText(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif, shadowEnabled = true)
         Box(Modifier.width(d(1.5f)).height(d(25f)).background(Color.White.copy(alpha = 0.72f)))
         HudText(dateTime, fs(24f), C.White, family = FontFamily.SansSerif)
     }
@@ -1144,7 +1147,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
             """    val onFullscreenPreview: () -> Unit = {},\n    val onCycleNightShot: () -> Unit = {},\n    val onZoomFinished: () -> Unit = {},"""
         )
         source = source.replace("Offset(px(98f), py(24f)), Size(px(1030f), py(768f)), CornerRadius(px(76f))", "Offset(px(92f), py(24f)), Size(px(1072f), py(785f)), CornerRadius(px(72f))")
-        source = source.replace("Color(0x55FFFFFF), Offset(px(10f), py(75f)), Size(px(1275f), py(715f)),\n            CornerRadius(px(60f)), style = Stroke(px(2f))", "Color(0x99C1C7CA), Offset(px(92f), py(24f)), Size(px(1072f), py(785f)),\n            CornerRadius(px(72f)), style = Stroke(px(3.5f))")
+        source = source.replace("Color(0x55FFFFFF), Offset(px(10f), py(75f)), Size(px(1275f), py(715f)),\n            CornerRadius(px(60f)), style = Stroke(px(2f))", "Color(0x99C1C7CA), Offset(px(92f), py(24f)), Size(px(1072f), py(785f)),\n            CornerRadius(px(72f)), style = Stroke(px(2f))")
         source = source.replace("r(112f, 48f, 913f, 682f).clip(RoundedCornerShape(d(40f)))", "r(129f, 60f, 900f, 680f).clip(RoundedCornerShape(d(97f))).graphicsLayer { scaleX = 1.04f; scaleY = 1.04f }")
 
         // 5.3.0 draws the right chassis in the same cached Chrome background Canvas
@@ -1651,9 +1654,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "Offset(px(1808f), py(114f)), Offset(px(1808f), py(719f))" to
                 "Offset(px(1829f), py(114f)), Offset(px(1829f), py(719f))",
             // Three side keys stay inside the left body and clear the bezel/frame.
-            "r(1068f, 80f, 100f, 180f)" to "r(1052f, 82f, 90f, 115f)",
-            "r(1068f, 274f, 100f, 180f)" to "r(1052f, 216f, 90f, 190f)",
-            "r(1068f, 468f, 100f, 180f)" to "r(1052f, 436f, 90f, 270f)",
+            "r(1068f, 80f, 100f, 180f)" to "r(1058f, 82f, 90f, 115f)",
+            "r(1068f, 274f, 100f, 180f)" to "r(1058f, 216f, 90f, 190f)",
+            "r(1068f, 468f, 100f, 180f)" to "r(1058f, 436f, 90f, 270f)",
             // The SS/ISO/K panel is now the flat-grey overlay inside Leather().
             "r(1525f, 123f, 245f, 250f)" to "r(1535f, 132f, 214f, 241f)",
             // Model chip + Focus bar.
@@ -1702,9 +1705,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             source.contains("r(131f, 62f, 905f, 669f)") &&
             source.contains("(131f + state.afX * 905f)") &&
             source.contains("(62f + state.afY * 669f)") &&
-            source.contains("r(1052f, 82f, 90f, 115f)") &&
-            source.contains("r(1052f, 216f, 90f, 190f)") &&
-            source.contains("r(1052f, 436f, 90f, 270f)") &&
+            source.contains("r(1058f, 82f, 90f, 115f)") &&
+            source.contains("r(1058f, 216f, 90f, 190f)") &&
+            source.contains("r(1058f, 436f, 90f, 270f)") &&
             source.contains("r(1302f, 514f, 250f, 250f)") &&
             !source.contains("scaleX = 1.04f; scaleY = 1.04f")
         ) {

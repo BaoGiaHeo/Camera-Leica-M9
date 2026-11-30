@@ -2,6 +2,8 @@ package com.example.camui
 
 import android.view.Surface
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DeviceRotationPolicyTest {
@@ -19,5 +21,12 @@ class DeviceRotationPolicyTest {
     fun handlesAnglesOutsideOneTurn() {
         assertEquals(Surface.ROTATION_270, DeviceRotationPolicy.rotationCandidate(450f))
         assertEquals(Surface.ROTATION_90, DeviceRotationPolicy.rotationCandidate(-90f))
+    }
+    @Test
+    fun captureAspectFollowsPhysicalGrip() {
+        assertFalse(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_0))
+        assertTrue(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_90))
+        assertFalse(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_180))
+        assertTrue(DeviceRotationPolicy.isLandscapeCaptureRotation(Surface.ROTATION_270))
     }
 }

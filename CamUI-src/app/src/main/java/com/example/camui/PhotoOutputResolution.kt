@@ -242,7 +242,20 @@ object PhotoOutputResolution {
                 stream.fd.sync()
             }
             check(temp.length() > 0L)
-            writeExif(temp, tags)
+            val outputTags = tags[ExifInterface.TAG_IMAGE_DESCRIPTION]?.let { description ->
+                val remapped = remapWatermarkVerificationRect(
+                    description,
+                    geometry.sourceLeft,
+                    geometry.sourceTop,
+                    geometry.sourceWidth,
+                    geometry.sourceHeight,
+                    width,
+                    height
+                )
+                if (remapped.isNotBlank()) tags + (ExifInterface.TAG_IMAGE_DESCRIPTION to remapped)
+                else tags - ExifInterface.TAG_IMAGE_DESCRIPTION
+            } ?: tags
+            writeExif(temp, outputTags)
             stageWatchdog?.checkpoint()
             stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.LUNA_DREAM_30_PUBLISH_BUDGET_MS)
 
@@ -524,7 +537,7 @@ object PhotoOutputResolution {
      * The compact BASE payload stores sample colours in a normalized 64×32 grid, so those
      * samples remain valid when the complete watermarked frame is resampled without cropping.
      */
-    private fun remapWatermarkVerificationRect(
+    internal fun remapWatermarkVerificationRect(
         description: String,
         cropLeft: Int,
         cropTop: Int,

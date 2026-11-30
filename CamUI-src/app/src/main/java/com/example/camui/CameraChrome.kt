@@ -73,8 +73,7 @@ internal fun FujiCameraKey(
     val pressScale = animateFloatAsState(
         if (pressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
         if (!motionEnabled) androidx.compose.animation.core.snap()
-        else if (pressed) tween(70)
-        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 360f),
         label = "fuji-key-press"
     )
     Column(
@@ -155,8 +154,7 @@ internal fun FujiRoundTopKey(icon: String, selected: Boolean, diameter: Dp = 44.
     val scale = animateFloatAsState(
         if (pressed && motionEnabled) Tuning.BUTTON_PRESS_SCALE else 1f,
         if (!motionEnabled) androidx.compose.animation.core.snap()
-        else if (pressed) tween(70)
-        else androidx.compose.animation.core.spring(dampingRatio = 0.45f, stiffness = 500f),
+        else androidx.compose.animation.core.spring(dampingRatio = 0.82f, stiffness = 360f),
         label = "top-key-press"
     )
     Box(

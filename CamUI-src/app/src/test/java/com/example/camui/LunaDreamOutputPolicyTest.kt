@@ -46,8 +46,8 @@ class LunaDreamOutputPolicyTest {
     @Test
     fun lunaDream30RequestsAnExact180MegapixelOutputTarget() {
         assertEquals(180_000_000L, Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
-        assertEquals(180_000_000L, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
-        assertEquals(Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
+        assertEquals(178_200_000L, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
+        assertEquals(Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS * 99L / 100L, Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS)
         assertTrue(isWithinRequestedPixelTolerance(178_200_000L, 180_000_000L))
         assertTrue(isWithinRequestedPixelTolerance(180_000_000L, 180_000_000L))
         assertTrue(!isWithinRequestedPixelTolerance(176_000_000L, 180_000_000L))

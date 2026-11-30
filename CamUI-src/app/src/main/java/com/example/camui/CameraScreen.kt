@@ -2195,7 +2195,7 @@ fun CameraScreen(
                 digitalZoomPreviewEffect.updateCropScale(previewView, safeScale)
             }
     }
-    LaunchedEffect(previewView, activeFilter, nightShotMode) {
+    LaunchedEffect(previewView, activeFilter, nightShotMode, mode, lunaDreamMode) {
         val prepared = withContext(Dispatchers.IO) {
             runCatching { CameraLutPreviewEffect.prepare(context, activeFilter) }
                 .onFailure {

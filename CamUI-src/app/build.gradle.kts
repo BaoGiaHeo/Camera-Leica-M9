@@ -188,7 +188,7 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(
                 "package com.example.camui",
-                "package com.example.camui\\nimport androidx.compose.ui.graphics.graphicsLayer"
+                "package com.example.camui\nimport androidx.compose.ui.graphics.graphicsLayer"
             )
         }
         val batteryCanvasOld = """    Canvas(m) {
@@ -574,7 +574,7 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
         if (!source.contains("import androidx.compose.foundation.lazy.items")) {
             source = source.replace(
                 "package com.example.camui",
-                "package com.example.camui\\nimport androidx.compose.foundation.lazy.items"
+                "package com.example.camui\nimport androidx.compose.foundation.lazy.items"
             )
         }
         val filterPanelOld = """            if (state.filterExpanded) {
@@ -618,9 +618,21 @@ private fun BoxWithConstraintsScope.Hud(s: CameraUiState) {
                         Row(Modifier.fillMaxWidth().padding(bottom = d(4f)), verticalAlignment = Alignment.CenterVertically) {
                             Tx("FUJIFILM", fs(19f), if (state.lightUi) Color.Black else Color.White, align = TextAlign.Start)
                             Spacer(Modifier.weight(1f))
-                            Tx("${'
-        check(source.contains(filterPanelOld)) { "Fuji 3.2 filter panel animation anchor not found." }
-        val filterSwatchHelper = """@Composable
+                            Tx(state.filterCount.toString() + "/" + state.filterCount.toString(), fs(16f), C.White)
+                        }
+                    }
+                    item(key = "filter-original") {
+                        CameraFilterRow("None", "Không (ảnh gốc)", state.activeFilterId == "None", state.lightUi) {
+                            a.onFilterSelect("None")
+                        }
+                    }
+                    items(state.filterRows, key = { row -> row.first }) { row ->
+                        CameraFilterRow(row.first, row.second, state.activeFilterId == row.first, state.lightUi) {
+                            a.onFilterSelect(row.first)
+                        }
+                    }
+                }
+            }"""@Composable
 private fun FilterLookSwatch(id: String, selected: Boolean) {
     val key = id.lowercase()
     val colours = when {
@@ -1593,7 +1605,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         check(source.contains(focusActionOld)) { "CameraUiActions focus action anchor missing." }
         source = source.replace(
             focusActionOld,
-            focusActionOld + "\\n    val onFocusAuto: () -> Unit = {},"
+            focusActionOld + "\n    val onFocusAuto: () -> Unit = {},"
         )
         val focusPanelOld = "Box(r(1503f, 418f, 346f, 48f)"
         check(source.contains(focusPanelOld)) { "Lower focus panel background anchor missing." }
@@ -1612,7 +1624,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         MetalButton(
             r(1559f, 466f, 90f, 28f),
             d(8f),
-            C.Cyan,
+            Color(0xFF5DE6D9),
             onClick = actions.onFocusAuto
         ) {
             Tx("AUTO", fs(14f), C.White)
@@ -1621,7 +1633,8 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         check(source.contains("val onFocusAuto: () -> Unit = {}") &&
             source.contains("onClick = actions.onFocusAuto") &&
             source.contains("r(1559f, 466f, 90f, 28f)") &&
-            source.contains("items(state.filterRows, key = { row -> row.first })")
+            source.contains("items(state.filterRows, key = { row -> row.first })") &&
+            source.contains("shadowElevation = 3.dp.toPx()")
         ) {
             "5.6.0 Package 2 AUTO-focus or lazy filter list was not generated."
         }

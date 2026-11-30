@@ -48,7 +48,19 @@ jobs:
 
       - name: Run unit tests and build an internal emulator APK
         working-directory: CamUI-src
-        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+
+      - name: Package complete modified Package 2 sources
+        if: success()
+        run: |
+          mkdir -p source-artifacts
+          zip -q source-artifacts/FujiFilm-Mode-5.6.0-Package-2-source-files.zip \
+            CamUI-src/app/build.gradle.kts \
+            CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
+            CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
+            CamUI-src/app/src/main/java/com/example/camui/DigitalZoomPreviewEffect.kt \
+            CamUI-src/app/src/androidTest/java/com/example/camui/DigitalZoomPreviewEffectTest.kt \
+            .github/workflows/build-camui.yml
 
       - name: Upload installable APKs
         if: success()
@@ -57,6 +69,7 @@ jobs:
           name: fujifilm-mode-2.8.0-debug-apk
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
+            source-artifacts/FujiFilm-Mode-5.6.0-Package-2-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

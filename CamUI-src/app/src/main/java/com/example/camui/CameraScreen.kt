@@ -5936,62 +5936,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
                                 if (captureUseNightShot && !nightShotMerged && !captureNightShotExtension) {
-                                    val fallbackFinalization = withContext(Dispatchers.IO) {
-                                        val orientationNormalized = if (captureIsUltraHdr) true else runCatching {
-                                            normalizeCapturedImage(context, saved, captureRotationDegrees,
-                                                expectedOrientationAspectRatio, forceCameraXWhenMetadataNeutral = true)
-                                        }.getOrDefault(false)
-                                        val aspectRatioApplied = if (orientationNormalized && !captureIsUltraHdr) runCatching {
-                                            PhotoOutputResolution.applyAspectRatio(context, saved, outputHeightOverWidth) != null
-                                        }.getOrDefault(false) else captureIsUltraHdr
-                                        val watermarkVerified = if (captureIsUltraHdr) true else runCatching {
-                                            WatermarkFinalizer.ensure(
-                                                context = context, uri = saved, focal = focal, aperture = aperture,
-                                                shutter = shutterLabel, iso = if (actualIso > 0) actualIso.toString() else "AUTO",
-                                                captureTimestampMillis = captureTimestampMillis
-                                            )
-                                        }.onFailure { android.util.Log.e("FUJI_NIGHTSHOT", "Fallback watermark finalization failed", it) }
-                                            .getOrDefault(false)
-                                        val metadataPublished = runCatching {
-                                            if (captureIsUltraHdr) publishUltraHdrCapture(context, saved)
-                                            else finalizeCapturedImageMetadata(context, saved)
-                                        }.getOrDefault(false)
-                                        val preserved = runCatching {
-                                            context.contentResolver.update(saved, ContentValues().apply {
-                                                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FujifilmMode/Unprocessed/NightShot")
-                                                put(MediaStore.Images.Media.IS_PENDING, 0)
-                                            }, null, null) > 0
-                                        }.getOrDefault(false)
-                                        listOf(preserved, orientationNormalized, aspectRatioApplied, watermarkVerified && metadataPublished)
-                                    }
-                                    if (fallbackFinalization.any { !it }) {
-                                        rejectSavedCaptureForFailure = true
-                                        rejectedOutputDimensions = withContext(Dispatchers.IO) {
-                                            CaptureDiagnostics.readImageDimensions(context, saved)
-                                        }
-                                        val details = "preserved=${fallbackFinalization[0]}; orientation=${fallbackFinalization[1]}; " +
-                                            "aspectRatio=${fallbackFinalization[2]}; watermarkMetadata=${fallbackFinalization[3]}"
-                                        CaptureDiagnostics.recordWarning(
-                                            context,
-                                            "NightShot gốc bị hủy vì không xác minh được hướng/tỉ lệ/watermark: $details"
-                                        )
-                                        LunaDreamDiagnostics.record(context, "NIGHTSHOT_FALLBACK_REJECTED", details)
-                                        error("NIGHTSHOT_FALLBACK_REJECTED: $details")
-                                    }
-                                    withContext(Dispatchers.Main) {
-                                        if (fallbackFinalization[0]) { lastUri = saved; thumbnailRequestKey++ }
-                                        nightShotCaptureInProgress = false
-                                        multiFrameHoldActive = false
-                                        multiFrameRenderStarted = false
-                                        isProcessing = false
-                                        processingProgress = 0
-                                        processingEtaSeconds = -1
-                                        processingLabel = ""
-                                    }
-                                    android.util.Log.w("FUJI_NIGHTSHOT",
-                                        "Incomplete stack; preserved=${fallbackFinalization[0]} orientation=${fallbackFinalization[1]} " +
-                                            "aspectRatio=${fallbackFinalization[2]} watermarkMetadata=${fallbackFinalization[3]}")
-                                    return@launch
+                                    rejectSavedCaptureForFailure = true
+                                    CrashContextDiagnostics.recordUiEvent(
+                                        "NIGHTSHOT_REJECTED reason=incomplete_stack no_gallery_publish=true"
+                                    )
+                                    error("Night Shot không ghép đủ khung hình; ảnh chưa được lưu. Hãy chụp lại.")
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 30) }
                                 val orientationNormalized = if (captureIsUltraHdr) {
@@ -6419,29 +6368,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
 
                                 if (captureUseLunaDream && !lunaDreamApplied) {
-                                    val reason = lunaDreamFailureReason
-                                        ?.takeIf { it.isNotBlank() }
-                                        ?: "Không thu đủ dữ liệu hoặc engine không trả kết quả ghép"
-                                    runCatching {
-                                        context.contentResolver.update(
-                                            saved,
-                                            ContentValues().apply {
-                                                put(MediaStore.Images.Media.IS_PENDING, 0)
-                                            },
-                                            null,
-                                            null
-                                        )
-                                    }.onFailure {
-                                        android.util.Log.e("FUJI_LUNADREAM", "Could not publish fallback JPEG", it)
-                                    }
-                                    android.util.Log.w(
-                                        "FUJI_LUNADREAM",
-                                        "Original JPEG preserved at capture URI because the selected LunaDream model failed; reason=$reason"
+                                    rejectSavedCaptureForFailure = true
+                                    CrashContextDiagnostics.recordUiEvent(
+                                        "LUNADREAM_REJECTED reason=model_not_applied no_gallery_publish=true"
                                     )
-                                    withContext(Dispatchers.Main) {
-                                        processingLabel = "LunaDream failed · original JPEG preserved: $reason"
-                                        processingProgress = maxOf(processingProgress, 90)
-                                    }
+                                    error("LunaDream không hoàn tất đúng model đã chọn; ảnh đã bị hủy và không được lưu.")
                                 }
 
                                 val metadataPublished = withContext(Dispatchers.IO) {

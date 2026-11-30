@@ -600,7 +600,7 @@ private fun FujifilmBootSplash() {
         Image(
             painter = painterResource(R.drawable.fujifilm_wordmark),
             contentDescription = "FUJIFILM — màn khởi động",
-            modifier = Modifier.fillMaxWidth(0.34f).height(72.dp),
+            modifier = Modifier.fillMaxWidth(0.29f).height(60.dp),
             contentScale = ContentScale.Fit
         )
     }

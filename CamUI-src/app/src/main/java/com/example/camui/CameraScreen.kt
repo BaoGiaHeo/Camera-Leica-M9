@@ -8212,7 +8212,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     effectPosition = previewEffectPosition.asState(),
                                     freezeVisible = previewFreezeVisible,
                                     completionBloom = previewEffectBloom,
-                                    density = density,
+                                    density = LocalDensity.current.density,
                                     interactionSource = previewFreezeBlockInteraction
                                 )
                             }

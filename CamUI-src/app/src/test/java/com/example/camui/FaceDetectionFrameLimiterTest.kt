@@ -18,7 +18,7 @@ class FaceDetectionFrameLimiterTest {
     }
 
     @Test
-    fun slowDevicesCanUseAFifteenFramePerSecondLimit() {
+    fun explicitFifteenFramePerSecondLimitMatchesTheDefault() {
         assertFalse(shouldRunFaceDetectionFrame(1_066L, 1_000L, maxFramesPerSecond = 15))
         assertTrue(shouldRunFaceDetectionFrame(1_067L, 1_000L, maxFramesPerSecond = 15))
     }

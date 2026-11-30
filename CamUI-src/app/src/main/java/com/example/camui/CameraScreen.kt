@@ -2335,6 +2335,17 @@ fun CameraScreen(
                 "FUJI_CAMERA2",
                 "Discovered ${discoveredCamera2.size} logical/physical camera entries"
             )
+            discoveredCamera2.forEach { entry ->
+                android.util.Log.i(
+                    "FUJI_CAMERA2_CAPABILITY",
+                    "id=${entry.id} parent=${entry.parentId ?: "none"} facing=${entry.facing} " +
+                        "jpegMax=${entry.maxJpegSize ?: "?"} rawMax=${entry.maxRawSize ?: "?"} " +
+                        "maximumResolutionJpeg=${entry.maximumResolutionJpegSize ?: "n/a"} " +
+                        "maximumResolutionRaw=${entry.maximumResolutionRawSize ?: "n/a"} " +
+                        "hqNoiseReduction=${entry.supportsHighQualityNoiseReduction} " +
+                        "hqEdge=${entry.supportsHighQualityEdge}"
+                )
+            }
         }
         val bindGeneration = ++cameraBindGeneration
         android.util.Log.i(
@@ -11082,7 +11093,7 @@ private fun NightShotTonePadReview(
                 scaleIn(initialScale = 0.94f, animationSpec = tween(200, easing = FastOutSlowInEasing)),
             exit = fadeOut(tween(150, easing = FastOutSlowInEasing)) +
                 scaleOut(targetScale = 0.97f, animationSpec = tween(150, easing = FastOutSlowInEasing)),
-            modifier = Modifier.align(Alignment.CenterEnd).padding(end = 188.dp)
+            modifier = Modifier.align(Alignment.CenterStart).padding(start = 180.dp)
         ) {
             Column(
                 Modifier.width(174.dp)

@@ -5,7 +5,7 @@ import android.os.SystemClock
 import android.util.Log
 
 /**
- * Cooperative stage watchdog for the 3.0 merge path.
+ * Cooperative stage watchdog for bounded high-resolution image processing.
  *
  * It checks elapsed time at stage transitions and progress checkpoints. Blocking
  * BitmapFactory/Bitmap.compress calls cannot be safely interrupted from another
@@ -57,12 +57,12 @@ internal class LunaDreamStageWatchdog(
         val stageElapsed = now - stageStartedAtMs
         val totalElapsed = now - mergeStartedAtMs
         if (stageElapsed > stageBudgetMs * stageMultiplier) {
-            val reason = "LunaDream 3.0 dừng ở bước $stageName: vượt ngân sách ${stageBudgetMs * stageMultiplier}ms (thực tế ${stageElapsed}ms)"
+            val reason = "$mode dừng ở bước $stageName: vượt ngân sách ${stageBudgetMs * stageMultiplier}ms (thực tế ${stageElapsed}ms)"
             recordOverrun(stageElapsed, totalElapsed, reason)
             throw IllegalStateException(reason)
         }
         if (totalElapsed > totalBudgetMs) {
-            val reason = "LunaDream 3.0 dừng ở bước $stageName: toàn bộ ghép ảnh vượt ngân sách ${totalBudgetMs}ms (thực tế ${totalElapsed}ms)"
+            val reason = "$mode dừng ở bước $stageName: toàn bộ xử lý vượt ngân sách ${totalBudgetMs}ms (thực tế ${totalElapsed}ms)"
             recordOverrun(stageElapsed, totalElapsed, reason)
             throw IllegalStateException(reason)
         }

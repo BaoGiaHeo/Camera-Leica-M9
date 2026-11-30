@@ -9125,52 +9125,98 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     Log.d("LUNA_LAYOUT", "LCD_SLOT ${it.width}px x ${it.height}px (${it.width / previewPxPerDp}dp x ${it.height / previewPxPerDp}dp)")
                 }
         ) {
-            // 5.6.0 Package 1: this slot is already the inner viewfinder opening.
-            // Do not inset PreviewView or its AF overlay; both must use the exact same full window.
-            previewContent(Modifier.fillMaxSize())
-            if (!hasCam) {
-                Text(localizedUiText(context, "NO SIGNAL"), color = Color(0xFFE8442B),
-                    fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.Center))
-            }
+            // The preview frame and its AF reticle share one measured content rectangle.
+            // The default 4:3 mode fills the entire inner bezel; alternate ratios are centered.
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                AnimatedVisibility(
-                    visible = focusReticleVisible && !isProcessing,
-                    modifier = Modifier.offset(
-                        x = maxWidth * focusReticleX - 32.dp,
-                        y = maxHeight * focusReticleY - 32.dp
-                    ),
-                    enter = fadeIn(tween(120)) + scaleIn(
-                        animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f),
-                        initialScale = 1.34f
-                    ),
-                    exit = fadeOut(tween(220)) + scaleOut(
-                        targetScale = 0.82f,
-                        animationSpec = tween(200, easing = FastOutSlowInEasing)
-                    )
-                ) {
-                    Canvas(Modifier.size(64.dp)) {
-                        val stroke = 2.dp.toPx()
-                        val arm = 16.dp.toPx()
-                        val inset = 5.dp.toPx()
-                        val color = when {
-                            centerAfStatus < 0 -> Color(0xFFFF6262)
-                            centerAfStatus > 0 -> Color(0xFF70E69B)
-                            else -> Color(0xFFFFC85A)
-                        }
-                        val left = inset
-                        val top = inset
-                        val right = size.width - inset
-                        val bottom = size.height - inset
-                        drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left + arm, top), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left, top + arm), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, top), androidx.compose.ui.geometry.Offset(right, top), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Offset(right, top + arm), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom - arm), androidx.compose.ui.geometry.Offset(left, bottom), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom), androidx.compose.ui.geometry.Offset(left + arm, bottom), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, bottom), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
-                        drawLine(color, androidx.compose.ui.geometry.Offset(right, bottom - arm), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
-                    }
+                val selectedPortraitHeightOverWidth = aspectRatios[
+                    ratioIdx.coerceIn(0, aspectRatios.lastIndex)
+                ].second
+                val frameWidthOverHeight = if (isLandscape) {
+                    selectedPortraitHeightOverWidth
+                } else {
+                    1f / selectedPortraitHeightOverWidth
                 }
+                val animatedFrameWidthOverHeight by animateFloatAsState(
+                    targetValue = frameWidthOverHeight,
+                    animationSpec = tween(Tuning.ASPECT_RATIO_ANIMATION_MS, easing = FastOutSlowInEasing),
+                    label = "camera-preview-ratio"
+                )
+                val previewMaxWidth = maxWidth.coerceAtLeast(1.dp)
+                val previewMaxHeight = maxHeight.coerceAtLeast(1.dp)
+                val isDefaultFourThree = ratioIdx == 1
+                val contentWidth = if (isDefaultFourThree) {
+                    previewMaxWidth
+                } else {
+                    minOf(previewMaxWidth, previewMaxHeight * animatedFrameWidthOverHeight)
+                }
+                val contentHeight = if (isDefaultFourThree) {
+                    previewMaxHeight
+                } else {
+                    contentWidth / animatedFrameWidthOverHeight
+                }
+                Box(
+                    Modifier
+                        .align(Alignment.Center)
+                        .width(contentWidth)
+                        .height(contentHeight)
+                        .clip(
+                            RoundedCornerShape(
+                                if (isDefaultFourThree) 0.dp
+                                else Tuning.CAMERA_PREVIEW_INNER_RADIUS_DP.dp * designScale
+                            )
+                        )
+                ) {
+                    previewContent(Modifier.fillMaxSize())
+                    BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    AnimatedVisibility(
+                                        visible = focusReticleVisible && !isProcessing,
+                                        modifier = Modifier.offset(
+                                            x = maxWidth * focusReticleX - 32.dp,
+                                            y = maxHeight * focusReticleY - 32.dp
+                                        ),
+                                        enter = fadeIn(tween(120)) + scaleIn(
+                                            animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f),
+                                            initialScale = 1.34f
+                                        ),
+                                        exit = fadeOut(tween(220)) + scaleOut(
+                                            targetScale = 0.82f,
+                                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                                        )
+                                    ) {
+                                        Canvas(Modifier.size(64.dp)) {
+                                            val stroke = 2.dp.toPx()
+                                            val arm = 16.dp.toPx()
+                                            val inset = 5.dp.toPx()
+                                            val color = when {
+                                                centerAfStatus < 0 -> Color(0xFFFF6262)
+                                                centerAfStatus > 0 -> Color(0xFF70E69B)
+                                                else -> Color(0xFFFFC85A)
+                                            }
+                                            val left = inset
+                                            val top = inset
+                                            val right = size.width - inset
+                                            val bottom = size.height - inset
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left + arm, top), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(left, top), androidx.compose.ui.geometry.Offset(left, top + arm), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, top), androidx.compose.ui.geometry.Offset(right, top), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(right, top), androidx.compose.ui.geometry.Offset(right, top + arm), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom - arm), androidx.compose.ui.geometry.Offset(left, bottom), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(left, bottom), androidx.compose.ui.geometry.Offset(left + arm, bottom), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(right - arm, bottom), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
+                                            drawLine(color, androidx.compose.ui.geometry.Offset(right, bottom - arm), androidx.compose.ui.geometry.Offset(right, bottom), stroke)
+                                        }
+                                    }
+                                }
+                }
+            }
+            if (!hasCam) {
+                Text(
+                    localizedUiText(context, "NO SIGNAL"),
+                    color = Color(0xFFE8442B),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                )
             }
         }
     }

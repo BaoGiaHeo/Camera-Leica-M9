@@ -6607,7 +6607,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     return@launch
                 }
                 livePhotoCaptureInProgress = true
-                liveVideoCapture.targetRotation = captureRotation
+                liveVideoCapture.targetRotation = initialDeviceRotation
                 val liveVideoName = "${name}_LIVE"
                 val videoValues = ContentValues().apply {
                     put(MediaStore.Video.Media.DISPLAY_NAME, "$liveVideoName.mp4")

@@ -189,17 +189,28 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         // Keep the horizon sensor state out of CameraScreen composition. Canvas reads the
         // State<Float> during the draw phase, so a 20Hz sensor update invalidates only this
         // overlay instead of recomposing the full camera controls/HUD tree.
-        val horizonStatePropertyOld = """    val horizonRollDegrees: Float = 0f,"""
-        val horizonStatePropertyNew = """    val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"""
-        check(source.contains(horizonStatePropertyOld)) { "Horizon State property anchor missing." }
-        source = source.replace(horizonStatePropertyOld, horizonStatePropertyNew)
-        val horizonCanvasOld = """                rotate(state.horizonRollDegrees, Offset(centerX, centerY)) {
-                    val levelColor = if (kotlin.math.abs(state.horizonRollDegrees) <= 0.5f) C.Green else C.Yellow"""
-        val horizonCanvasNew = """                val horizonRoll = state.horizonRollDegrees.value
+        // Match Kotlin tokens rather than exact indentation: the compressed source can
+        // contain harmless whitespace changes without changing the generated UI contract.
+        val horizonStateProperty = Regex("""val horizonRollDegrees\\s*:\\s*Float\\s*=\\s*0f,""")
+        check(horizonStateProperty.containsMatchIn(source)) {
+            "Horizon State property anchor missing."
+        }
+        source = horizonStateProperty.replaceFirst(
+            source,
+            "val horizonRollDegrees: androidx.compose.runtime.State<Float> = androidx.compose.runtime.mutableStateOf(0f),"
+        )
+        val horizonCanvas = Regex(
+            """rotate\\(state\\.horizonRollDegrees,\\s*Offset\\(centerX,\\s*centerY\\)\\)\\s*\\{\\s*val levelColor = if \\(kotlin\\.math\\.abs\\(state\\.horizonRollDegrees\\) <= 0\\.5f\\) C\\.Green else C\\.Yellow"""
+        )
+        check(horizonCanvas.containsMatchIn(source)) {
+            "Horizon Canvas draw anchor missing."
+        }
+        source = horizonCanvas.replaceFirst(
+            source,
+            """val horizonRoll = state.horizonRollDegrees.value
                 rotate(horizonRoll, Offset(centerX, centerY)) {
                     val levelColor = if (kotlin.math.abs(horizonRoll) <= 0.5f) C.Green else C.Yellow"""
-        check(source.contains(horizonCanvasOld)) { "Horizon Canvas draw anchor missing." }
-        source = source.replace(horizonCanvasOld, horizonCanvasNew)
+        )
         check(source.contains("val horizonRollDegrees: androidx.compose.runtime.State<Float>")) {
             "Horizon state was not isolated from CameraScreen composition."
         }

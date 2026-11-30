@@ -1650,8 +1650,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "r(1068f, 80f, 100f, 180f)" to "r(1052f, 82f, 90f, 115f)",
             "r(1068f, 274f, 100f, 180f)" to "r(1052f, 216f, 90f, 190f)",
             "r(1068f, 468f, 100f, 180f)" to "r(1052f, 436f, 90f, 270f)",
-            // SS/ISO/K panel and its inner information window.
-            "r(1218f, 94f, 570f, 306f)" to "r(1210f, 97f, 578f, 305f)",
+            // The SS/ISO/K panel is now the flat-grey overlay inside Leather().
             "r(1525f, 123f, 245f, 250f)" to "r(1535f, 132f, 214f, 241f)",
             // Model chip + Focus bar.
             "r(1218f, 405f, 150f, 42f)" to "r(1218f, 416f, 150f, 41f)",

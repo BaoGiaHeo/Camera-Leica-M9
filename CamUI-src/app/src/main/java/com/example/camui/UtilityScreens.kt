@@ -942,18 +942,19 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Text(
-                stringResource(R.string.watermark_studio_preview),
-                color = FujiSkin.lcdGreen,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp
-            )
+            UtilitySectionTitle(stringResource(R.string.watermark_studio_preview))
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 300.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(Color(0xFF101719))
-                    .border(1.dp, Color(0xFF596568), RoundedCornerShape(4.dp)),
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 170.dp, max = 300.dp)
+                    .shadow(10.dp, RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(FujiDepthTokens.keyTop, FujiDepthTokens.inset, Color(0xFF070809))
+                        )
+                    )
+                    .border(1.dp, FujiDepthTokens.highlight, RoundedCornerShape(12.dp))
+                    .padding(5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Crossfade(
@@ -965,7 +966,9 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                         Image(
                             image,
                             stringResource(R.string.watermark_studio_preview_content_description),
-                            Modifier.fillMaxWidth().heightIn(min = 170.dp, max = 300.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 285.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.8f), RoundedCornerShape(8.dp)),
                             contentScale = ContentScale.Fit
                         )
                     } else {
@@ -986,7 +989,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
             }
             Text(
                 stringResource(R.string.watermark_studio_preview_note),
-                color = CamColors.Sub, fontSize = 10.sp
+                color = Color(0xFF8FA3A0), fontSize = 9.sp, lineHeight = 12.sp
             )
             AnimatedVisibility(
                 visible = showLocation,
@@ -1033,7 +1036,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                     onBack()
                 }, modifier = Modifier.weight(1f))
             }
-            Text(stringResource(R.string.watermark_studio_layouts), color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            UtilitySectionTitle(stringResource(R.string.watermark_studio_layouts))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1046,7 +1049,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                     )
                 }
             }
-            Text(stringResource(R.string.watermark_studio_appearance), color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            UtilitySectionTitle(stringResource(R.string.watermark_studio_appearance))
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf(
@@ -1058,13 +1061,13 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                     FujiChip(label, appearance == value, { appearance = value })
                 }
             }
-            Text(stringResource(R.string.watermark_studio_logo_size), color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            UtilitySectionTitle(stringResource(R.string.watermark_studio_logo_size))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("S", "M", "L").forEach { value ->
                     FujiChip(value, logoSize == value, { logoSize = value })
                 }
             }
-            Text(stringResource(R.string.watermark_studio_fields), color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            UtilitySectionTitle(stringResource(R.string.watermark_studio_fields))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1141,6 +1144,29 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
                 color = CamColors.Sub, fontSize = 9.sp
             )
         }
+    }
+}
+
+
+@Composable
+private fun UtilitySectionTitle(title: String) {
+    Row(
+        Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(7.dp)
+    ) {
+        Box(Modifier.width(3.dp).height(13.dp).clip(RoundedCornerShape(2.dp)).background(FujiSkin.orange))
+        Text(
+            title.uppercase(),
+            color = Color(0xFFEAF2F1),
+            fontSize = 10.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 0.55.sp,
+            maxLines = 1,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+        )
+        Spacer(Modifier.weight(1f))
+        Box(Modifier.width(34.dp).height(1.dp).background(Brush.horizontalGradient(listOf(FujiDepthTokens.highlight, Color.Transparent))))
     }
 }
 

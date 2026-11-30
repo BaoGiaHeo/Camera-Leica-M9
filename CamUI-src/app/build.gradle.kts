@@ -1481,7 +1481,16 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(source.contains(uiEnd)) { "Fullscreen branch closing point missing." }
         source = source.replace(
             uiEnd,
-            """        }
+            """        if (state.zoomBarVisible) {
+            ZoomBar(
+                r(402f, 115f, 385f, 25f),
+                state.zoom01,
+                state.zoomText,
+                fs(24f),
+                actions.onZoomFraction,
+                actions.onZoomFinished
+            )
+        }
     }
 }
 
@@ -1493,7 +1502,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
                 source.contains("ZoomBar(") &&
                 source.contains("actions.onZoomFraction")
         ) {
-            "5.9.0 temporary zoom bar must remain generated and be driven by press/hold visibility."
+            "5.9.0 transient zoom bar overlay was not generated."
         }
         check(source.contains("state.fullscreenPreview")) { "Fullscreen preview state was not generated." }
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }

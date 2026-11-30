@@ -1764,15 +1764,25 @@ fun normalizeCapturedImage(
         )
 
         val aspectTolerance = 0.06f
-        val useCameraXFallback = CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            forceCameraXWhenMetadataNeutral, hasExifTransform, mediaStoreDegrees, cameraXDegrees
+        val preferCameraXFallback = CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            forceCameraXWhenMetadataNeutral = forceCameraXWhenMetadataNeutral,
+            hasExifTransform = hasExifTransform,
+            mediaStoreDegrees = mediaStoreDegrees,
+            cameraXDegrees = cameraXDegrees,
+            cameraXAspectError = cameraCandidate.aspectError,
+            aspectTolerance = aspectTolerance
         )
-        val selected = when {
-            metadataCandidate != null -> metadataCandidate
-            useCameraXFallback -> cameraCandidate
-            rawCandidate.aspectError <= aspectTolerance -> rawCandidate
-            cameraCandidate.aspectError <= aspectTolerance -> cameraCandidate
-            else -> listOfNotNull(cameraCandidate, rawCandidate).minByOrNull { it.aspectError } ?: rawCandidate
+        val selected = when (CaptureOrientationPolicy.chooseSource(
+            metadataAvailable = metadataCandidate != null,
+            metadataAspectError = metadataCandidate?.aspectError ?: Float.POSITIVE_INFINITY,
+            preferCameraXWhenMetadataNeutral = preferCameraXFallback,
+            cameraXAspectError = cameraCandidate.aspectError,
+            rawAspectError = rawCandidate.aspectError,
+            aspectTolerance = aspectTolerance
+        )) {
+            CaptureOrientationSource.METADATA -> checkNotNull(metadataCandidate)
+            CaptureOrientationSource.CAMERAX -> cameraCandidate
+            CaptureOrientationSource.RAW_PIXELS -> rawCandidate
         }
         android.util.Log.i(
             "FUJI_ORIENTATION",
@@ -2627,7 +2637,7 @@ fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
 }
 // Built-in looks and imported custom looks share the same CubeLut sampler and pixel pipeline.
 
-private data class LegacyCameraLookRecipe(
+internal data class LegacyCameraLookRecipe(
     val saturation: Float = 1f,
     val contrast: Float = 1f,
     val warmth: Float = 0f,
@@ -2643,7 +2653,7 @@ private data class LegacyCameraLookRecipe(
  * compact color recipes, so the selectable catalog does not depend on a missing ZIP.
  * These are creative looks, not claims of pixel-identical camera manufacturer profiles.
  */
-private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition): LegacyCameraLookRecipe {
+internal fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition): LegacyCameraLookRecipe {
     val name = definition.name.lowercase(Locale.ROOT)
     val category = definition.categoryId
     val mono = category == "bw" || name.contains("acros") || name.contains("mono") ||
@@ -2651,6 +2661,29 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
     // App-authored recipes translated from the supplied still-camera filter descriptions.
     // Portra 160 already exists in the catalog; replace its recipe instead of duplicating it.
     val suppliedRecipe = when (name) {
+        "provia" -> LegacyCameraLookRecipe(1.10f, 1.15f, 0.015f, 0f, 0.005f, 0f, 0f, false)
+        "astia" -> LegacyCameraLookRecipe(0.97f, 1.02f, 0.045f, 0.012f, 0.035f, -0.015f, 0.01f, false)
+        "pro neg std" -> LegacyCameraLookRecipe(0.86f, 0.94f, 0.025f, 0.02f, 0.045f, 0.015f, 0.015f, false)
+        "pro neg hi" -> LegacyCameraLookRecipe(1.04f, 1.17f, 0.035f, 0.01f, 0.02f, 0.025f, 0f, false)
+        "reala ace" -> LegacyCameraLookRecipe(1.16f, 1.16f, 0.025f, 0f, 0.005f, 0.035f, 0f, false)
+        "nostalgic neg" -> LegacyCameraLookRecipe(0.96f, 1.04f, 0.17f, 0.065f, 0.08f, 0.025f, 0.035f, false)
+        "portra 400" -> LegacyCameraLookRecipe(0.90f, 0.94f, 0.16f, 0.025f, 0.085f, -0.025f, 0.01f, false)
+        "portra 800" -> LegacyCameraLookRecipe(0.94f, 0.98f, 0.20f, 0.035f, 0.095f, -0.035f, 0.015f, false)
+        "kodak portra 400" -> LegacyCameraLookRecipe(0.92f, 0.96f, 0.19f, 0.03f, 0.075f, -0.03f, 0.01f, false)
+        "gold 200" -> LegacyCameraLookRecipe(1.20f, 1.18f, 0.24f, 0.02f, 0.025f, -0.035f, 0.01f, false)
+        "kodak gold" -> LegacyCameraLookRecipe(1.18f, 1.16f, 0.25f, 0.025f, 0.025f, -0.04f, 0.01f, false)
+        "colorplus 200" -> LegacyCameraLookRecipe(1.12f, 1.10f, 0.13f, 0.015f, 0.04f, -0.01f, 0.005f, false)
+        "vision3 250d" -> LegacyCameraLookRecipe(0.96f, 1.05f, 0.07f, 0.025f, 0.045f, 0.035f, 0.01f, false)
+        "vision3 500t" -> LegacyCameraLookRecipe(0.92f, 1.10f, -0.20f, -0.025f, 0.035f, 0.25f, 0f, false)
+        "leica natural" -> LegacyCameraLookRecipe(1.04f, 1.05f, 0.01f, 0f, 0.005f, 0f, 0f, false)
+        "hasselblad hncs" -> LegacyCameraLookRecipe(1.16f, 1.15f, 0.015f, 0f, 0f, 0.015f, 0f, false)
+        "zeiss cool" -> LegacyCameraLookRecipe(1.00f, 1.12f, -0.20f, -0.025f, 0.02f, 0.24f, 0f, false)
+        "zeiss warm" -> LegacyCameraLookRecipe(1.12f, 1.12f, 0.22f, 0.025f, 0.015f, -0.045f, 0.005f, false)
+        "sony s-cinetone" -> LegacyCameraLookRecipe(0.99f, 1.10f, 0.055f, 0.015f, 0.065f, 0.025f, 0f, false)
+        "sony s-log3" -> LegacyCameraLookRecipe(0.78f, 0.82f, 0.01f, 0.01f, 0.15f, 0.055f, 0f, false)
+        "cine tone" -> LegacyCameraLookRecipe(0.98f, 1.10f, 0.055f, 0.02f, 0.075f, 0.045f, 0f, false)
+        "cinematic log" -> LegacyCameraLookRecipe(0.80f, 0.86f, 0.035f, 0.02f, 0.16f, 0.07f, 0f, false)
+        "fuji 400" -> LegacyCameraLookRecipe(1.08f, 1.08f, 0.12f, 0.025f, 0.035f, -0.01f, 0.01f, false)
         "portra 160" -> LegacyCameraLookRecipe(0.88f, 0.92f, 0.18f, 0.02f, 0.085f, 0.01f, 0f, false)
         "fujifilm cc ii" -> LegacyCameraLookRecipe(0.79f, 1.06f, 0.08f, 0.03f, 0.055f, 0.09f, 0.035f, false)
         "pearl glow" -> LegacyCameraLookRecipe(0.98f, 0.92f, 0.10f, 0.02f, 0.17f, -0.02f, 0f, false)
@@ -2763,7 +2796,7 @@ private fun legacyCameraLookRecipe(definition: BuiltInCameraLookPresetDefinition
 private fun reinforceSubtleLegacyLook(definition: BuiltInCameraLookPresetDefinition, recipe: LegacyCameraLookRecipe): LegacyCameraLookRecipe {
     if (recipe.monochrome) return recipe
     val name = definition.name.lowercase(Locale.ROOT)
-    val intentionallySoftOrNeutral = listOf("portra", "400h", "astia", "eterna", "soft log", "s-log", "pearl glow", "neutral", "natural", "cream", "relaxed", "original portrait", "classic chrome", "classic neg").any { name.contains(it) }
+    val intentionallySoftOrNeutral = listOf("portra", "400h", "astia", "eterna", "soft log", "s-log", "cinematic log", "pearl glow", "neutral", "natural", "cream", "relaxed", "original portrait", "classic chrome", "classic neg").any { name.contains(it) }
     if (intentionallySoftOrNeutral || recipe.saturation !in 0.94f..1.16f || recipe.contrast !in 0.92f..1.13f) return recipe
     return recipe.copy(saturation = (recipe.saturation * 1.12f).coerceIn(0.70f, 1.30f), contrast = (recipe.contrast + 0.12f).coerceIn(0.75f, 1.30f))
 }

@@ -2163,7 +2163,7 @@ fun CameraScreen(
         )
     }
     var previewGapStartedAtMs by remember(previewView) { mutableLongStateOf(0L) }
-    val frozenPreviewAlpha by animateFloatAsState(
+    val frozenPreviewAlpha = animateFloatAsState(
         targetValue = if (
             frozenPreviewBitmap != null && (
                 (isProcessing && previewFreezeEffect != "off") ||
@@ -7802,16 +7802,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 )
                             }
                             frozenPreviewBitmap?.let { frozen ->
-                                if (frozenPreviewAlpha > 0.001f) {
-                                    Image(
-                                        bitmap = frozen,
-                                        contentDescription = null,
-                                        modifier = Modifier.fillMaxSize()
-                                            .blur(if (isProcessing) 10.dp else 0.dp)
-                                            .graphicsLayer { alpha = frozenPreviewAlpha },
-                                        contentScale = ContentScale.FillBounds
-                                    )
-                                }
+                                Image(
+                                    bitmap = frozen,
+                                    contentDescription = null,
+                                    modifier = Modifier.fillMaxSize()
+                                        .blur(if (isProcessing) 10.dp else 0.dp)
+                                        .graphicsLayer { alpha = frozenPreviewAlpha.value },
+                                    contentScale = ContentScale.FillBounds
+                                )
                             }
                             // LCD scanline texture is an optional display-only overlay. It is
                             // drawn above PreviewView and never enters ImageCapture or saved pixels.
@@ -7833,12 +7831,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
                             }
-                            if (shutterEffectProgress.value > 0f) {
-                                Canvas(Modifier.fillMaxSize()) {
-                                    val curtainHeight = size.height * shutterEffectProgress.value.coerceIn(0f, 1f)
-                                    drawRect(Color.Black, Offset(0f, 0f), DrawSize(size.width, curtainHeight))
-                                }
-                            }
+                            CameraShutterCurtain(
+                                progress = shutterEffectProgress.asState(),
+                                modifier = Modifier.fillMaxSize()
+                            )
                             val manualAfReticleOverrideActive =
                                 manualAfOverrideUntilMs > SystemClock.elapsedRealtime()
                             PixelOsdLayer(
@@ -8189,40 +8185,22 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             }
                             val idleLunaEffect = lunaDreamMode != "off" && !isProcessing
                             if ((previewFreezeVisible && previewFreezeEffect != "off") || idleLunaEffect) {
-                                val effectMode = if (previewFreezeVisible) previewFreezeEffect else "luna"
-                                val overlayAlpha = if (previewFreezeVisible) previewFreezeAlpha.value else 0.35f
-                                val position = previewEffectPosition.value
-                                val passSeconds = if (effectMode == "night") 6.5f else 8.5f
-                                val timeSeconds = if (idleLunaEffect) {
-                                    lunaActivationProgress.value * 6.6667f
-                                } else {
-                                    ((position + 0.35f) / 1.70f).coerceIn(0f, 1f) * passSeconds
-                                }
-                                Canvas(Modifier.fillMaxSize().graphicsLayer { alpha = overlayAlpha }) {
-                                    CameraPreviewProcessingEffect.draw(
-                                        canvas = drawContext.canvas.nativeCanvas,
-                                        width = size.width,
-                                        height = size.height,
-                                        mode = effectMode,
-                                        timeSeconds = timeSeconds,
-                                        progressPercent = if (idleLunaEffect) 0 else processingProgress,
-                                        reducedMotion = dispReducedMotion,
-                                        simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false),
-                                        holdSteady = multiFrameHoldActive || nightShotCaptureInProgress,
-                                        idleLunaBorder = idleLunaEffect,
-                                        activationProgress = lunaActivationProgress.value,
-                                        completionBloom = previewEffectBloom,
-                                        density = density
-                                    )
-                                }
-                                if (previewFreezeVisible) {
-                                    Box(
-                                        Modifier.fillMaxSize().clickable(
-                                            interactionSource = previewFreezeBlockInteraction,
-                                            indication = null
-                                        ) {}
-                                    )
-                                }
+                                CameraPreviewProcessingOverlay(
+                                    modifier = Modifier.fillMaxSize(),
+                                    mode = if (previewFreezeVisible) previewFreezeEffect else "luna",
+                                    idleLunaEffect = idleLunaEffect,
+                                    progressPercent = processingProgress,
+                                    reducedMotion = dispReducedMotion,
+                                    simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false),
+                                    holdSteady = multiFrameHoldActive || nightShotCaptureInProgress,
+                                    activationProgress = lunaActivationProgress.asState(),
+                                    freezeAlpha = previewFreezeAlpha.asState(),
+                                    effectPosition = previewEffectPosition.asState(),
+                                    freezeVisible = previewFreezeVisible,
+                                    completionBloom = previewEffectBloom,
+                                    density = density,
+                                    interactionSource = previewFreezeBlockInteraction
+                                )
                             }
                             if (isProcessing && previewFreezeEffect != "off") {
                                 val nightMode = previewFreezeEffect == "night"
@@ -11385,5 +11363,84 @@ private fun RgbHistogram(
         drawSeries(red, Color(0xFFFF5252))
         drawSeries(green, Color(0xFF69F0AE))
         drawSeries(blue, Color(0xFF448AFF))
+    }
+}
+
+
+// These animation layers read Animatable state from the draw/layer phase. They deliberately
+// avoid reading per-frame values in CameraScreen, where such reads would recompose the
+// entire camera control tree for a small preview-only effect.
+@Composable
+private fun CameraShutterCurtain(
+    progress: androidx.compose.runtime.State<Float>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier) {
+        val amount = progress.value.coerceIn(0f, 1f)
+        if (amount > 0f) {
+            drawRect(
+                Color.Black,
+                Offset.Zero,
+                DrawSize(size.width, size.height * amount)
+            )
+        }
+    }
+}
+
+@Composable
+private fun CameraPreviewProcessingOverlay(
+    modifier: Modifier,
+    mode: String,
+    idleLunaEffect: Boolean,
+    progressPercent: Int,
+    reducedMotion: Boolean,
+    simpleMode: Boolean,
+    holdSteady: Boolean,
+    activationProgress: androidx.compose.runtime.State<Float>,
+    freezeAlpha: androidx.compose.runtime.State<Float>,
+    effectPosition: androidx.compose.runtime.State<Float>,
+    freezeVisible: Boolean,
+    completionBloom: Boolean,
+    density: Float,
+    interactionSource: MutableInteractionSource
+) {
+    Box(modifier) {
+        Canvas(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = if (freezeVisible) freezeAlpha.value else 0.35f
+            }
+        ) {
+            val activation = activationProgress.value
+            val position = effectPosition.value
+            val passSeconds = if (mode == "night") 6.5f else 8.5f
+            val timeSeconds = if (idleLunaEffect) {
+                activation * 6.6667f
+            } else {
+                ((position + 0.35f) / 1.70f).coerceIn(0f, 1f) * passSeconds
+            }
+            CameraPreviewProcessingEffect.draw(
+                canvas = drawContext.canvas.nativeCanvas,
+                width = size.width,
+                height = size.height,
+                mode = mode,
+                timeSeconds = timeSeconds,
+                progressPercent = if (idleLunaEffect) 0 else progressPercent,
+                reducedMotion = reducedMotion,
+                simpleMode = simpleMode,
+                holdSteady = holdSteady,
+                idleLunaBorder = idleLunaEffect,
+                activationProgress = activation,
+                completionBloom = completionBloom,
+                density = density
+            )
+        }
+        if (freezeVisible) {
+            Box(
+                Modifier.fillMaxSize().clickable(
+                    interactionSource = interactionSource,
+                    indication = null
+                ) {}
+            )
+        }
     }
 }

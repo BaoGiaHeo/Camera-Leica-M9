@@ -1,7 +1,7 @@
 package com.example.camui
 
 /**
- * Native JPEG stripe encoder used only by LunaDream 3.0.
+ * Native JPEG stripe encoder. The selected resampler is supplied by the mode policy.
  *
  * The input JPEG must already have EXIF Orientation=1. The native side decodes
  * source scanlines, resamples one 64-row output stripe at a time, and streams all
@@ -27,6 +27,7 @@ internal object JpegTileEncoder {
         cropWidth: Int,
         cropHeight: Int,
         quality: Int,
+        resamplerAlgorithm: Int,
         deadlineElapsedRealtimeMs: Long
     ): String?
 }

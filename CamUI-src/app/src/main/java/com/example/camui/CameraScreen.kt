@@ -5880,17 +5880,13 @@ withContext(Dispatchers.Main.immediate) {
                                                     NightShotProcessor.mergeFramesIntoUri(
                                                         context, stackedFrames, saved,
                                                         when {
-                                                            captureUseLunaDream20 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_3_0
-                                                            captureUseLunaDream20 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_2_5
-                                                            captureUseRawDream20 || captureUseLunaDream20 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_2_0
                                                             captureUseLunaDream10 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_1_5
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_10
                                                             captureUseMilkyWayStack ->
                                                                 NightShotProcessor.MergeMode.MILKY_WAY_STACK
-                                                            else -> NightShotProcessor.MergeMode.NIGHT_AVERAGE
+                                                            captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot ->
+                                                                NightShotProcessor.MergeMode.LUNA_DREAM_20
+                                                            else -> NightShotProcessor.MergeMode.LUNA_DREAM_20
                                                         },
                                                         onFailure = { reason, failure ->
                                                             // The merge now runs off-main; defer Compose state writes until
@@ -6075,12 +6071,11 @@ withContext(Dispatchers.Main.immediate) {
                                 val lunaDreamApplied = when {
                                     captureUseLunaDream10 -> lunaDream15Processed
                                     captureUseRawDream20 -> rawDream20Processed
-                                    captureUseLunaDream20 || captureUseLunaDream20 || captureUseLunaDream20 -> nightShotMerged
+                                    captureUseLunaDream20 || captureUseNightShot -> nightShotMerged
                                     else -> false
                                 }
                                 val strictHighResolutionModelSelected =
-                                    captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20 ||
-                                        captureUseLunaDream20 || captureUseLunaDream20
+                                    captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot
                                 if (strictHighResolutionModelSelected &&
                                     (!lunaDreamApplied || lunaDreamStackFallbackApplied)
                                 ) {
@@ -6242,16 +6237,15 @@ withContext(Dispatchers.Main.immediate) {
                                 // Stamp/filter the merged working-resolution JPEG before large resampling.
                                 // The resize path remaps the verification rectangle so the finalizer can
                                 // verify the stored watermark without decoding another huge output bitmap.
-                                val highResolutionLunaDream = captureUseRawDream20 || captureUseLunaDream20 ||
-                                    captureUseLunaDream20 || captureUseLunaDream20
+                                val highResolutionLunaDream = captureUseRawDream20 || captureUseLunaDream20
                                 val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
                                     lunaDreamApplied && !captureIsUltraHdr
-                                val lunaDream15TilePreflightNeeded = captureUseLunaDream10 && lunaDreamApplied && !captureIsUltraHdr
+                                val lunaDream10TilePreflightNeeded = captureUseLunaDream10 && lunaDreamApplied && !captureIsUltraHdr
                                 val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
                                 val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
-                                    lunaDream15TilePreflightNeeded || nightShotTilePreflightNeeded
+                                    lunaDream10TilePreflightNeeded || nightShotTilePreflightNeeded
                                 var filterCommittedDuringPreflight = false
-                                val lunaDream30TilePreflightReady = if (finalCanvasPreflightNeeded) {
+                                val lunaDreamTilePreflightReady = if (finalCanvasPreflightNeeded) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     var preflightFailureReason: String? = null
                                     val preflightReady = withContext(Dispatchers.IO) {
@@ -6303,11 +6297,11 @@ withContext(Dispatchers.Main.immediate) {
                                 android.util.Log.i(
                                     "FUJI_FILTER",
                                     "MERGED_FILTER_PREFLIGHT requested=$lookRequested committed=$filterCommittedDuringPreflight " +
-                                        "preflightReady=$lunaDream30TilePreflightReady finalizerWillApply=" +
+                                        "preflightReady=$lunaDreamTilePreflightReady finalizerWillApply=" +
                                         shouldApplyCameraLookInFinalizer(lookRequested, finalCanvasLookPreApplied)
                                 )
                                 val finalCanvasStamped = finalCanvasPreflightNeeded &&
-                                    lunaDream30TilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
+                                    lunaDreamTilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
 
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 72) }
 
@@ -6316,14 +6310,15 @@ withContext(Dispatchers.Main.immediate) {
                                     !captureIsUltraHdr &&
                                     !captureRawOnly && (!captureRawPlus || captureUseRawDream20)
                                 ) {
-                                    val requestedMp = when {
-                                        captureUseNightShot -> 60_000_000L
-                                        captureUseLunaDream10 && lunaDreamApplied -> lunaDreamOutputTarget("luna10")?.targetPixels
-                                        captureUseLunaDream20Stack && lunaDreamStackFallbackApplied -> null
-                                        captureUseRawDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseLunaDream20 && lunaDreamApplied && lunaDream30TilePreflightReady -> lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseLunaDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseLunaDream20 && lunaDreamApplied -> lunaDreamOutputTarget("luna20")?.targetPixels
+                                                            val requestedMp = when {
+                                        captureUseLunaDream10 && lunaDreamApplied ->
+                                            lunaDreamOutputTarget("luna10")?.targetPixels
+                                        captureUseRawDream20 && lunaDreamApplied ->
+                                            lunaDreamOutputTarget("luna20")?.targetPixels
+                                        captureUseLunaDream20 && lunaDreamApplied ->
+                                            lunaDreamOutputTarget("luna20")?.targetPixels
+                                        captureUseNightShot && nightShotMerged ->
+                                            lunaDreamOutputTarget("luna20")?.targetPixels
                                         else -> null
                                     }
                                     val failureReasonBeforeOutput = lunaDreamFailureReason
@@ -6341,7 +6336,7 @@ withContext(Dispatchers.Main.immediate) {
                                         val result = runCatching {
                                             val tilePreflightRequired = highResolutionLunaDream ||
                                                 captureUseLunaDream10 || (captureUseNightShot && nightShotMerged)
-                                            if (tilePreflightRequired && !lunaDream30TilePreflightReady) {
+                                            if (tilePreflightRequired && !lunaDreamTilePreflightReady) {
                                                 error(
                                                     "High-resolution tile output stopped because the merged JPEG " +
                                                         "could not be verified with its selected look/watermark: " +
@@ -6349,28 +6344,20 @@ withContext(Dispatchers.Main.immediate) {
                                                 )
                                             }
                                             if (requestedMp != null) {
-                                                val selectedUpscaleMode = when {
-                                                    captureUseLunaDream20 -> "luna20"
-                                                    captureUseLunaDream20 -> "luna20"
-                                                    else -> "legacy"
-                                                }
+                                                val selectedUpscaleMode = if (captureUseLunaDream10) "luna10" else "luna20"
                                                 val tileResampler = lunaDreamTileResampler(selectedUpscaleMode)
                                                 val tileModeLabel = when {
-                                                    captureUseNightShot -> "NightShot"
-                                                    captureUseRawDream20 -> "RawDream 2.0"
-                                                    captureUseLunaDream10 -> "LunaDream 1.0"
-                                                    captureUseLunaDream20 -> "HQ"
-                                                    captureUseLunaDream20 -> "Luna UP"
-                                                    captureUseLunaDream20 -> "LunaDream 2.0"
+                                                    captureUseNightShot -> "Night Shot · LunaDream 2.0 · Luna UP"
+                                                    captureUseRawDream20 -> "RawDream 2.0 · Luna UP"
+                                                    captureUseLunaDream10 -> "LunaDream 1.0 · HQ"
+                                                    captureUseLunaDream20 -> "LunaDream 2.0 · Luna UP"
                                                     else -> null
                                                 }
                                                 PhotoOutputResolution.interpolateToMp(
                                                     context, saved, requestedMp,
                                                     targetHeightOverWidth = if (finalCanvasStamped) null else outputHeightOverWidth,
-                                                    adaptiveMinimumPixels = if (captureUseLunaDream20) (Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 990L / 1000L) else null,
-                                                    useNativeTileEncoder = captureUseNightShot || captureUseLunaDream10 ||
-                                                        captureUseRawDream20 || captureUseLunaDream20 ||
-                                                        captureUseLunaDream20 || captureUseLunaDream20,
+                                                    adaptiveMinimumPixels = null,
+                                                    useNativeTileEncoder = captureUseNightShot || captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20,
                                                     tileModeLabel = tileModeLabel,
                                                     tileResampler = tileResampler
                                                 )
@@ -6384,7 +6371,7 @@ withContext(Dispatchers.Main.immediate) {
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            if (captureUseLunaDream20 || captureUseLunaDream20 || captureUseLunaDream20) {
+                                            if (captureUseLunaDream20 || captureUseNightShot || captureUseRawDream20) {
                                                 outputFailureReason = reason
                                                 CaptureDiagnostics.recordWarning(
                                                     context,
@@ -6421,7 +6408,7 @@ withContext(Dispatchers.Main.immediate) {
                                     )
                                     error("LUNADREAM_OUTPUT_MP_REJECTED: $lunaDreamFailureReason")
                                 }
-                                if (captureUseLunaDream20) {
+                                if (captureUseLunaDream20 || captureUseNightShot) {
                                     val actualPixels = outputResolutionResult?.actualPixels ?: runCatching {
                                         val dimensions = CaptureDiagnostics.readImageDimensions(context, saved)
                                         dimensions.first.toLong() * dimensions.second.toLong()
@@ -6529,8 +6516,7 @@ withContext(Dispatchers.Main.immediate) {
                                     finalPhotoContentPixelsFromExif ?: finalJpegPixelsFromHeader
                                 val requestedLunaDreamPixels = when {
                                     captureUseLunaDream10 -> 50_000_000L
-                                    captureUseRawDream20 || captureUseLunaDream20 -> 108_000_000L
-                                    captureUseLunaDream20 || captureUseLunaDream20 -> 180_000_000L
+                                    captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot -> 108_000_000L
                                     else -> null
                                 }
                                 if (requestedLunaDreamPixels != null && lunaDreamApplied) {

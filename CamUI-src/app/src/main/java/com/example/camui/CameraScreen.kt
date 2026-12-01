@@ -3046,7 +3046,7 @@ fun CameraScreen(
                         .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
                     android.util.Log.i("FUJI_CAPTURE", "ZSL enabled for JPEG capture; computationalStack=$lunaDreamRequestedInPrefs")
                 }
-                val softwareStackCaptureRequested = !xPro3ModeEnabled && !rawCaptureActive && !livePhotoEnabled &&
+                val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
                     (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 if (softwareStackCaptureRequested) {
                     val stackCameraCharacteristics = runCatching {

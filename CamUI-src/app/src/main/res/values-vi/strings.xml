@@ -150,6 +150,8 @@
     <string name="watermark_save_only">Ảnh có hình mờ</string>
     <string name="watermark_save_both">Ảnh có hình mờ + ảnh gốc</string>
     <string name="watermark_reset">ĐẶT LẠI</string>
+    <string name="watermark_layout_modern">MỚI</string>
+    <string name="watermark_layout_modern_description">Ảnh giữ nguyên pixel, viền mảnh và chân ảnh riêng cho logo cùng thông số chụp.</string>
     <string name="watermark_layout_bar">THANH</string>
     <string name="watermark_layout_caption">CHÚ THÍCH</string>
     <string name="watermark_layout_gallery">TRIỂN LÃM</string>

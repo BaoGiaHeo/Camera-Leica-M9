@@ -307,8 +307,14 @@ internal fun XPro3ModeUi(
                 drawCircle(Color(0xFF30291B).copy(alpha = 0.92f), radius = 4.1.dp.toPx(), center = center)
                 drawCircle(Color(0xFFE8C96B), radius = 2.35.dp.toPx(), center = center)
             }
-            if (!hudHidden) {
-                val hudTextStyle = TextStyle(shadow = Shadow(
+            AnimatedVisibility(
+                visible = !hudHidden,
+                modifier = Modifier.fillMaxSize(),
+                enter = fadeIn(tween(180)),
+                exit = fadeOut(tween(180))
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    val hudTextStyle = TextStyle(shadow = Shadow(
                     color = Color.Black.copy(alpha = 0.96f), offset = Offset(0f, 1.6f), blurRadius = 3.5f
                 ))
                 Text(
@@ -351,8 +357,8 @@ internal fun XPro3ModeUi(
                         color = Color.White, fontSize = spx(9f), fontWeight = FontWeight.SemiBold,
                         style = hudTextStyle, maxLines = 1
                     )
+                    }
                 }
-
             }
             AnimatedVisibility(
                 visible = focusReticleVisible,
@@ -408,35 +414,62 @@ internal fun XPro3ModeUi(
                 .padding(8.dp)
         ) {
             Box(Modifier.fillMaxSize().padding(2.dp).border(0.8.dp, Color.White.copy(alpha = 0.13f), plateShape))
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                XProFilterDisplay(activeFilter, filterItems, onFilterSelect, Modifier.weight(1.04f).fillMaxHeight())
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                XProFilterDisplay(activeFilter, filterItems, onFilterSelect, Modifier.weight(0.82f).fillMaxHeight())
                 Column(
-                    Modifier.weight(1f).fillMaxHeight().padding(start = 7.dp, end = 4.dp, top = 5.dp, bottom = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                    Modifier.weight(1.50f).fillMaxHeight().padding(start = 2.dp, end = 1.dp, top = 4.dp, bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    if (!hudHidden) {
-                        Column(
-                            Modifier.weight(1f).fillMaxWidth(),
-                            verticalArrangement = Arrangement.SpaceEvenly
-                        ) {
-                            statsLines.take(3).forEachIndexed { index, line ->
-                                Text(
-                                    line,
-                                    color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
-                                    fontSize = 12.sp,
-                                    fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
+                    XProHorizontalControl(
+                        "SS", shutterText, shutterFraction, onShutterFraction, onShutterAuto, onSensorFinished
+                    )
+                    XProHorizontalControl(
+                        "ISO", isoText.removePrefix("ISO "), isoFraction, onIsoFraction, onIsoAuto, onSensorFinished
+                    )
+                    XProHorizontalControl(
+                        "K", kelvinText, kelvinFraction, onKelvinFraction, onKelvinAuto, onKelvinFinished
+                    )
                     XProEvControl(
                         value = evValue, minimum = evMinimum, maximum = evMaximum,
                         focusMode = focusSliderActive, focusFraction = focusFraction, focusText = focusText,
                         onEvChange = onEvChange, onEvFinished = onEvFinished,
                         onFocusChange = onFocusChange, onFocusFinished = onFocusFinished
                     )
+                }
+                AnimatedVisibility(
+                    visible = !hudHidden,
+                    modifier = Modifier.weight(0.85f).fillMaxHeight(),
+                    enter = fadeIn(tween(180)),
+                    exit = fadeOut(tween(180))
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFF242729))
+                            .border(1.dp, Color(0xFF101314), RoundedCornerShape(9.dp))
+                            .padding(horizontal = 7.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        Text(
+                            when (lunaMode) {
+                                "luna20" -> "LunaDream: 2.0"
+                                "luna10" -> "LunaDream: 1.0"
+                                "raw" -> "RAW"
+                                else -> "Original"
+                            },
+                            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
+                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                        statsLines.take(3).forEachIndexed { index, line ->
+                            Text(
+                                line,
+                                color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
+                                fontSize = 8.sp,
+                                fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -547,6 +580,48 @@ private fun XProFilterDisplay(
             }
         }
 }
+}
+
+@Composable
+private fun ColumnScope.XProHorizontalControl(
+    label: String,
+    valueText: String,
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onAuto: () -> Unit,
+    onFinished: () -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().weight(1f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Text(
+            label, color = Color.White, fontSize = 8.5.sp,
+            fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(22.dp)
+        )
+        XProSliderTrack(
+            fraction = fraction,
+            onChange = onChange,
+            onFinished = onFinished,
+            modifier = Modifier.weight(1f).height(23.dp)
+        )
+        Text(
+            valueText, color = Color.White, fontSize = 8.sp,
+            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
+            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.width(37.dp)
+        )
+        Box(
+            Modifier.width(37.dp).height(23.dp).clip(RoundedCornerShape(6.dp))
+                .background(Color(0xFF26343A))
+                .border(1.dp, Color(0xFF55DCE8), RoundedCornerShape(6.dp))
+                .clickable(onClick = onAuto),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("AUTO", color = Color(0xFF7CF4F4), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        }
+    }
 }
 
 @Composable

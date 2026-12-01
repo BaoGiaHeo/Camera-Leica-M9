@@ -406,9 +406,6 @@ var nightShotMode by remember {
     var zoomButtonsMode by remember {
         mutableStateOf(prefs.getString("zoom_buttons_mode", "standard")?.takeIf { it == "standard" || it == "swapped" } ?: "standard")
     }
-    var zoomBarPosition by remember {
-        mutableStateOf(prefs.getString("zoom_bar_position", "top_center")?.let { if (it == "top_left") "middle_left" else it }?.takeIf { it == "top_center" || it == "middle_left" } ?: "top_center")
-    }
     var pixelScaleMode by remember {
         mutableStateOf(prefs.getString("osd_pixel_mode", "fine")?.takeIf { it in setOf("fine", "medium", "chunky") } ?: "fine")
     }
@@ -653,23 +650,6 @@ var nightShotMode by remember {
                         prefs.edit().putString("zoom_buttons_mode", "swapped").apply()
                     })
                 }
-                Text(stringResource(R.string.zoom_bar_position_label), color = CamColors.TextColor, fontSize = 11.sp,
-                    modifier = Modifier.padding(top = 10.dp))
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    FujiChip(stringResource(R.string.zoom_bar_position_top_center), zoomBarPosition == "top_center", {
-                        zoomBarPosition = "top_center"
-                        prefs.edit().putString("zoom_bar_position", "top_center").apply()
-                    })
-                    FujiChip(stringResource(R.string.zoom_bar_position_middle_left), zoomBarPosition == "middle_left", {
-                        zoomBarPosition = "middle_left"
-                        prefs.edit().putString("zoom_bar_position", "middle_left").apply()
-                    })
-                }
-                Text(stringResource(R.string.zoom_bar_description), color = CamColors.Sub, fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 6.dp, bottom = 12.dp))
                 Text(stringResource(R.string.osd_pixel_scale_title), color = FujiSkin.lcdGreen,
                     fontSize = 10.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
                 Row(

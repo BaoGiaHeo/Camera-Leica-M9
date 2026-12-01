@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.4.2 X-Pro 3 and Watermark validation
+name: FujiFilm Mode 6.4.3 UI restore and WebP validation
 # Build and test the watermark-aware photo/canvas pixel budgeting while keeping LunaDream merge and resampler algorithms unchanged.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.3"]
   workflow_dispatch:
 
 permissions:
@@ -61,15 +61,15 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.2 installable APK
+      - name: Run unit tests and build the 6.4.3 installable APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Package complete 6.4.2 application source bundle
+      - name: Package complete 6.4.3 application source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.4.2-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.4.3-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
@@ -135,14 +135,14 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.4.2 APK and source
+      - name: Upload installable 6.4.3 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.4.2-APK-and-source
+          name: FujiFilm-Mode-6.4.3-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.4.2-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.4.3-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

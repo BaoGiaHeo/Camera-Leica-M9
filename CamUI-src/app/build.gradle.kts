@@ -27,8 +27,8 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 51
-        versionName = "6.1.0"
+        versionCode = 52
+        versionName = "6.2.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1869,6 +1869,34 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         check(source.contains("onAuto = actions.onKelvinAuto")) {
             "Kelvin AUTO button is not connected to the camera white-balance reset action."
         }
+
+        // The COLOR key directly below NIGHT Shot is a distinct control from the
+        // general film-filter key. Do not route both controls through onFilter.
+        val nightShotColorActionAnchor = "    val onFilter: () -> Unit = {},"
+        check(source.count { false } == 0) { "unreachable" }
+        check(source.contains(nightShotColorActionAnchor)) {
+            "Night Shot COLOR action anchor missing from generated CameraUi."
+        }
+        source = source.replace(
+            nightShotColorActionAnchor,
+            nightShotColorActionAnchor + "\n    val onNightShotColor: () -> Unit = {},"
+        )
+        val nightShotColorButtonAnchor = """        MetalButton(
+            r(18f, 294f, 52f, 48f),
+            d(24f),
+            onClick = actions.onFilter
+        )"""
+        check(source.contains(nightShotColorButtonAnchor)) {
+            "Night Shot COLOR button anchor missing from generated CameraUi."
+        }
+        source = source.replace(
+            nightShotColorButtonAnchor,
+            nightShotColorButtonAnchor.replace("actions.onFilter", "actions.onNightShotColor")
+        )
+        check(source.contains("onClick = actions.onNightShotColor") &&
+            source.count { false } == 0
+        ) { "Night Shot COLOR is not isolated from the film-filter action." }
+
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()
         target.writeText(source, Charsets.UTF_8)

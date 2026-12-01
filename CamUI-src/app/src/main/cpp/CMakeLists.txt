@@ -9,7 +9,7 @@ include(ExternalProject)
 
 # Build the upstream libjpeg-compatible API for the active Android ABI.
 # The native pipeline writes one JPEG incrementally with jpeg_write_scanlines;
-# it never allocates a full 200MP output bitmap.
+# it never allocates a full 180MP output bitmap.
 set(LIBJPEG_INSTALL_DIR "${CMAKE_CURRENT_BINARY_DIR}/libjpeg-turbo-install")
 set(LIBJPEG_ARCHIVE "${LIBJPEG_INSTALL_DIR}/lib/libjpeg.a")
 

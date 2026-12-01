@@ -1,7 +1,7 @@
 package com.example.camui
 
 /** Native libjpeg tile-resampling algorithms. Mode 0 preserves the legacy result. */
-internal enum class JpegTileResampler(val nativeMode: Int) {
+enum class JpegTileResampler(internal val nativeMode: Int) {
     BILINEAR(0),
     HQ_BICUBIC(1),
     LUNA_UP_LANCZOS2(2)

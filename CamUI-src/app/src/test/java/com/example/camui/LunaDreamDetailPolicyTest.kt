@@ -69,10 +69,10 @@ class LunaDreamDetailPolicyTest {
     }
 
     @Test
-    fun allMultiFrameLunaDreamTiersReceiveFineTextureRecovery() {
-        assertEquals(0.08f, lunaDreamFineTextureStrength("luna20")!!, 0.0001f)
-        assertEquals(0.08f, lunaDreamFineTextureStrength("luna25")!!, 0.0001f)
-        assertEquals(0.18f, lunaDreamFineTextureStrength("luna30")!!, 0.0001f)
+    fun twoLunaDreamVersionsUseTheirBoundedTextureProfiles() {
+        assertEquals(0.08f, lunaDreamFineTextureStrength("luna10")!!, 0.0001f)
+        assertEquals(0.18f, lunaDreamFineTextureStrength("luna20")!!, 0.0001f)
         org.junit.Assert.assertNull(lunaDreamFineTextureStrength("off"))
+        org.junit.Assert.assertNull(lunaDreamFineTextureStrength("luna30"))
     }
 }

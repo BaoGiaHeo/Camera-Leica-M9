@@ -323,17 +323,23 @@ object PhotoOutputResolution {
                     saveAttributes()
                 }
             }
-            if (uri.authority != context.packageName + ".fileprovider") {
-                context.contentResolver.update(
-                    uri,
-                    ContentValues().apply {
-                        put(MediaStore.Images.Media.ORIENTATION, 0)
-                        put(MediaStore.Images.Media.WIDTH, width)
-                        put(MediaStore.Images.Media.HEIGHT, height)
-                    },
-                    null,
-                    null
-                )
+            if (uri.authority == MediaStore.AUTHORITY) {
+                runCatching {
+                    context.contentResolver.update(
+                        uri,
+                        ContentValues().apply {
+                            put(MediaStore.Images.Media.ORIENTATION, 0)
+                            put(MediaStore.Images.Media.WIDTH, width)
+                            put(MediaStore.Images.Media.HEIGHT, height)
+                        },
+                        null,
+                        null
+                    )
+                }.onFailure {
+                    // EXIF dimensions and the encoded JPEG are verified below; cached
+                    // MediaStore columns are best-effort for providers without update support.
+                    Log.w(TAG, "Optional MediaStore dimensions update was rejected uri=$uri", it)
+                }
             }
 
             stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.LUNA_DREAM_30_VERIFY_BUDGET_MS)
@@ -511,17 +517,23 @@ object PhotoOutputResolution {
                 "Watermark trên JPEG tile không vượt qua xác minh pixel sau khi ghi."
             }
 
-            if (uri.authority != context.packageName + ".fileprovider") {
-                context.contentResolver.update(
-                    uri,
-                    ContentValues().apply {
-                        put(MediaStore.Images.Media.ORIENTATION, 0)
-                        put(MediaStore.Images.Media.WIDTH, width)
-                        put(MediaStore.Images.Media.HEIGHT, height)
-                    },
-                    null,
-                    null
-                )
+            if (uri.authority == MediaStore.AUTHORITY) {
+                runCatching {
+                    context.contentResolver.update(
+                        uri,
+                        ContentValues().apply {
+                            put(MediaStore.Images.Media.ORIENTATION, 0)
+                            put(MediaStore.Images.Media.WIDTH, width)
+                            put(MediaStore.Images.Media.HEIGHT, height)
+                        },
+                        null,
+                        null
+                    )
+                }.onFailure {
+                    // EXIF dimensions and the encoded JPEG are verified below; cached
+                    // MediaStore columns are best-effort for providers without update support.
+                    Log.w(TAG, "Optional MediaStore dimensions update was rejected uri=$uri", it)
+                }
             }
             watchdog.beginStage("xác minh JPEG đầu ra đã lưu", 10_000L)
             verifyStoredOutput(context, uri, width, height)

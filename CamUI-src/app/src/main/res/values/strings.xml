@@ -150,6 +150,8 @@
     <string name="watermark_save_only">Watermarked photo</string>
     <string name="watermark_save_both">Watermarked + original</string>
     <string name="watermark_reset">RESET</string>
+    <string name="watermark_layout_modern">Modern</string>
+    <string name="watermark_layout_modern_description">Pixel-native framed photograph with a clean logo and capture-data footer.</string>
     <string name="watermark_layout_bar">BAR</string>
     <string name="watermark_layout_caption">CAPTION</string>
     <string name="watermark_layout_gallery">GALLERY</string>

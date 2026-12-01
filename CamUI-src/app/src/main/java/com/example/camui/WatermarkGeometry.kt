@@ -44,18 +44,9 @@ internal enum class WatermarkLayoutType(val id: String) {
     DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");
 
     companion object {
-        fun fromPreference(value: String?): WatermarkLayoutType = when (value?.lowercase()) {
-            "caption", "b", "center_stack", "minimal_overlay" -> CAPTION
-            "gallery", "d", "film_strip", "polaroid" -> GALLERY
-            "black", "e", "lcd_osd" -> MODERN
-            // Legacy CARD and glass/data-card presets migrate to DOT LIGHT.
-            "card", "c", "data_card", "glass_card", "dot", "dot_light", "dot-light", "f" -> DOT_LIGHT
-            "dot_dark", "dot-dark", "viewfinder", "g" -> DOT_DARK
-            "split", "h", "exposure_dial" -> SPLIT
-            "palette", "i" -> PALETTE
-            "modern", "j", "classic_bar", "corner_stamp", "bar", "a" -> MODERN
-            else -> MODERN
-        }
+        // 6.4.1 replaces the legacy printed-watermark families with one new frame.
+        // Old preference IDs all migrate to the same modern export geometry.
+        fun fromPreference(value: String?): WatermarkLayoutType = MODERN
 
         fun preferenceValue(type: WatermarkLayoutType): String = when (type) {
             MODERN -> "modern"

@@ -139,6 +139,8 @@ internal fun XPro3ModeUi(
         fun py(value: Float): Dp = (value * sy).dp
         val previewContainerWidth = px(748f)
         val previewContainerHeight = py(552f)
+        // The default AF frame is 12% of the LCD height; keep this X-Pro overlay in the same scale.
+        val afReticleSize = py(66f)
         fun spx(value: Float) = (value * ((sx + sy) / 2f)).coerceAtLeast(0.75f).sp
         var zoomHoldDirection by remember { mutableIntStateOf(0) }
         var focusSliderActive by remember { mutableStateOf(false) }
@@ -317,16 +319,16 @@ internal fun XPro3ModeUi(
             AnimatedVisibility(
                 visible = focusReticleVisible,
                 modifier = Modifier.offset(
-                    x = previewContainerWidth * focusReticleX.coerceIn(0f, 1f) - 32.dp,
-                    y = previewContainerHeight * focusReticleY.coerceIn(0f, 1f) - 32.dp
+                    x = previewContainerWidth * focusReticleX.coerceIn(0f, 1f) - afReticleSize / 2,
+                    y = previewContainerHeight * focusReticleY.coerceIn(0f, 1f) - afReticleSize / 2
                 ),
                 enter = fadeIn(tween(120)) + scaleIn(initialScale = 1.34f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f)),
                 exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.82f, animationSpec = tween(200))
             ) {
-                Canvas(Modifier.size(64.dp)) {
-                    val stroke = 2.dp.toPx()
-                    val arm = 16.dp.toPx()
-                    val inset = 5.dp.toPx()
+                Canvas(Modifier.size(afReticleSize)) {
+                    val stroke = size.minDimension * 0.03f
+                    val arm = size.minDimension * 0.24f
+                    val inset = size.minDimension * 0.075f
                     val color = when {
                         focusStatus < 0 -> Color(0xFFFF6262)
                         focusStatus > 0 -> Color(0xFF70E69B)

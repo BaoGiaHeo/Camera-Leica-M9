@@ -67,4 +67,27 @@ class LunaDreamOutputPolicyTest {
         )
     }
 
+    @Test
+    fun lunaDream20SelectsHQWhileLunaDream30SelectsLunaUp() {
+        assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("luna15"))
+        assertEquals(JpegTileResampler.HQ_BICUBIC, lunaDreamTileResampler("luna20"))
+        assertEquals(JpegTileResampler.LUNA_UP_LANCZOS2, lunaDreamTileResampler("luna30"))
+    }
+
+    @Test
+    fun legacyModesDoNotAccidentallyReceiveTheNewUpscalers() {
+        assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("luna25"))
+        assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("off"))
+        assertEquals("HQ", lunaDreamUpscaleEngineName("luna20"))
+        assertEquals("Luna UP", lunaDreamUpscaleEngineName("luna30"))
+        assertEquals("Legacy", lunaDreamUpscaleEngineName("luna15"))
+    }
+
+    @Test
+    fun nativeTileModeIdsMatchTheJniEncoderContract() {
+        assertEquals(0, JpegTileResampler.BILINEAR.nativeMode)
+        assertEquals(1, JpegTileResampler.HQ_BICUBIC.nativeMode)
+        assertEquals(2, JpegTileResampler.LUNA_UP_LANCZOS2.nativeMode)
+    }
+
 }

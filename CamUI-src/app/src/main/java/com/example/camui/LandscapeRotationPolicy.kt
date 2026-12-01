@@ -42,14 +42,17 @@ internal object CaptureOrientationPolicy {
         val cameraRotation = ((cameraXDegrees % 360) + 360) % 360
         // CameraX/HAL implementations differ: some rotate JPEG pixels and neutralize
         // EXIF, while others leave sensor-oriented pixels for CameraX's rotation hint.
-        // Only apply the CameraX fallback when the stored pixels do NOT already match
-        // the required aspect. Otherwise this would rotate a correctly-upright JPEG twice.
-        val rawPixelsAlreadyMatch = matchesExpectedAspect(rawAspectError, aspectTolerance)
+        // Pixel aspect can disambiguate 90/270 degree rotations because they swap axes.
+        // It cannot disambiguate 180 degrees, whose dimensions are unchanged; retain the
+        // CameraX rotation fallback for that case to avoid saving upside-down reverse-grip shots.
+        val rotationSwapsAxes = cameraRotation == 90 || cameraRotation == 270
+        val rawPortraitOrLandscapeAlreadyMatches =
+            rotationSwapsAxes && matchesExpectedAspect(rawAspectError, aspectTolerance)
         return forceCameraXWhenMetadataNeutral &&
             !hasExifTransform &&
             mediaRotation == 0 &&
             cameraRotation != 0 &&
-            !rawPixelsAlreadyMatch &&
+            !rawPortraitOrLandscapeAlreadyMatches &&
             matchesExpectedAspect(cameraXAspectError, aspectTolerance)
     }
 

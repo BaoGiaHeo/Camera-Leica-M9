@@ -60,7 +60,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.awaitPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
@@ -132,6 +131,8 @@ internal fun XPro3ModeUi(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val sx = maxWidth.value / 1536f
         val sy = maxHeight.value / 688f
+        val previewContainerWidth = maxWidth
+        val previewContainerHeight = maxHeight
         fun px(value: Float): Dp = (value * sx).dp
         fun py(value: Float): Dp = (value * sy).dp
         fun spx(value: Float) = (value * ((sx + sy) / 2f)).coerceAtLeast(0.75f).sp
@@ -301,8 +302,8 @@ internal fun XPro3ModeUi(
             AnimatedVisibility(
                 visible = focusReticleVisible,
                 modifier = Modifier.offset(
-                    x = maxWidth * focusReticleX.coerceIn(0f, 1f) - 32.dp,
-                    y = maxHeight * focusReticleY.coerceIn(0f, 1f) - 32.dp
+                    x = previewContainerWidth * focusReticleX.coerceIn(0f, 1f) - 32.dp,
+                    y = previewContainerHeight * focusReticleY.coerceIn(0f, 1f) - 32.dp
                 ),
                 enter = fadeIn(tween(120)) + scaleIn(initialScale = 1.34f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f)),
                 exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.82f, animationSpec = tween(200))

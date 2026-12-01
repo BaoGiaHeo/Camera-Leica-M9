@@ -833,6 +833,15 @@ fun CameraScreen(
     var batteryCharging by remember { mutableStateOf(false) }
     var batterySaverEnabled by remember { mutableStateOf(false) }
     var measuredBatteryTempC by remember { mutableIntStateOf(-1) }
+    var cameraClockText by remember {
+        mutableStateOf(java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date()))
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            cameraClockText = java.text.SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(java.util.Date())
+            delay(1_000L)
+        }
+    }
     var batteryWarningState by remember { mutableStateOf(BatteryWarningState()) }
     var batteryLowBlinkOn by remember { mutableStateOf(true) }
     LaunchedEffect(batteryWarningState.blinking, batteryWarningState.showLowNotice) {
@@ -9562,6 +9571,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 "luna20" -> "2.0"
                 else -> "3.0"
             }
+            var remainingShotsEstimate by remember { mutableIntStateOf(-1) }
+            LaunchedEffect(lunaDreamMode, nightShotMode, rawCaptureMode) {
+                while (true) {
+                    remainingShotsEstimate = withContext(Dispatchers.IO) {
+                        CaptureStorageEstimate.availableShots(
+                            context = context,
+                            lunaDreamMode = lunaDreamMode,
+                            nightShotMode = nightShotMode,
+                            rawCaptureMode = rawCaptureMode
+                        ) ?: -1
+                    }
+                    delay(15_000L)
+                }
+            }
+            val cameraStatusLines = listOf(
+                "NHIỆT PIN: " + (measuredBatteryTempC.takeIf { it >= 0 }?.let { "$it°C" } ?: "--°C"),
+                "GIỜ: $cameraClockText",
+                "CÒN: " + (remainingShotsEstimate.takeIf { it >= 0 }?.let { "~$it ẢNH" } ?: "-- ẢNH")
+            )
             var lastUiDragTickMs by remember { mutableLongStateOf(0L) }
             fun playUiDragTick() {
                 val now = SystemClock.elapsedRealtime()
@@ -9585,11 +9613,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 isProcessing = isProcessing,
                 kelvin01 = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
                 lunaSummary = if (lunaDreamMode == "off") "Original" else "LunaDream: $uiLunaLabel",
-                cameraSummary = listOf(
-                    "BATTERY TEMP: " + (measuredBatteryTempC.takeIf { it > 0 }?.let { it.toString() + "°C" } ?: "--"),
-                    "1080P",
-                    "30FPS"
-                ),
+                cameraSummary = cameraStatusLines,
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
                 iso = cameraUiIsoText,
@@ -9991,6 +10015,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
                     horizonRollDegrees = horizonRollDegreesState,
                     batteryPercent = batteryPercent,
+                    statsLines = cameraUiState.cameraSummary,
                     hudHidden = previewHudHidden,
                     lunaMode = when {
                         rawCaptureMode == "raw" -> "raw"
@@ -10118,6 +10143,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
                 )
             }
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val edgeInset = minOf(maxWidth, maxHeight) * 0.010f
+                val edgeRadius = edgeInset * 2.0f
+                Box(
+                    Modifier.fillMaxSize().padding(edgeInset)
+                        .border(
+                            width = 1.15.dp,
+                            color = Color(0xB59AA2A5),
+                            shape = RoundedCornerShape(edgeRadius)
+                        )
+                )
+            }
             AnimatedVisibility(
                 visible = xPro3TransitionMessage.isNotBlank(),
                 enter = fadeIn(tween(170)),
@@ -10241,7 +10278,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onToolbox = { showQuick = false; onOpenToolbox() },
                 onWatermarkPanel = { showQuick = false; onOpenWatermarkPanel() },
                 watermarkEnabled = WatermarkPreferences.isEnabled(appPrefs),
-                watermarkLayoutLabel = when (WatermarkLayoutType.fromPreference(appPrefs.getString("watermark_template", "bar"))) {
+                watermarkLayoutLabel = when (WatermarkLayoutType.fromPreference(appPrefs.getString("watermark_template", "modern"))) {
+                    WatermarkLayoutType.MODERN -> stringResource(R.string.watermark_layout_modern)
                     WatermarkLayoutType.BAR -> stringResource(R.string.watermark_layout_bar)
                     WatermarkLayoutType.CAPTION -> stringResource(R.string.watermark_layout_caption)
                     WatermarkLayoutType.GALLERY -> stringResource(R.string.watermark_layout_gallery)

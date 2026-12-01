@@ -28,6 +28,8 @@ import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.roundToInt
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -345,15 +347,15 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
     }
 
     private fun previewBlurRadius(fStop: Float): Int =
-        blurRadiusForFStop(fStop, PREVIEW_MAX_BLUR_RADIUS, minimumRadius = 1)
+        blurRadiusForFStop(fStop, PREVIEW_MAX_BLUR_RADIUS, minimumRadius = 0)
 
     private fun savedPhotoBlurRadius(fStop: Float): Int =
-        blurRadiusForFStop(fStop, CAPTURE_MAX_BLUR_RADIUS, minimumRadius = 3)
+        blurRadiusForFStop(fStop, CAPTURE_MAX_BLUR_RADIUS, minimumRadius = 0)
 
     private fun blurRadiusForFStop(fStop: Float, maximumRadius: Int, minimumRadius: Int): Int {
-        val safeFStop = fStop.takeIf { it.isFinite() }?.coerceIn(1.5f, 4.5f) ?: 2.8f
+        val safeFStop = fStop.takeIf { it.isFinite() }?.coerceIn(0.95f, 16f) ?: 2.8f
         // A lower f-number gives stronger simulated background separation.
-        val strength = ((4.5f - safeFStop) / 3f).coerceIn(0f, 1f)
+        val strength = PortraitModeMath.blurStrengthFromFStop(safeFStop)
         return (minimumRadius + (maximumRadius - minimumRadius) * strength)
             .roundToInt().coerceIn(minimumRadius, maximumRadius)
     }
@@ -616,14 +618,42 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
 }
 
 internal object PortraitModeMath {
+    private const val MIN_F_STOP = 0.95f
+    private const val MAX_F_STOP = 16f
+    private const val DEFAULT_F_STOP = 2.8f
+
     fun fStopFromSliderFraction(fraction: Float): Float {
         val normalized = fraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
-        return ((1.5f + normalized * 3f) * 10f).roundToInt() / 10f
+        if (normalized <= 0f) return MIN_F_STOP
+        if (normalized >= 1f) return MAX_F_STOP
+        // Log spacing follows photographic stop progression across the full range.
+        val value = MIN_F_STOP.toDouble() * exp(
+            ln(MAX_F_STOP.toDouble() / MIN_F_STOP.toDouble()) * normalized.toDouble()
+        )
+        return (value * 10.0).roundToInt() / 10f
     }
 
     fun sliderFractionFromFStop(fStop: Float): Float {
-        val safe = fStop.takeIf { it.isFinite() }?.coerceIn(1.5f, 4.5f) ?: 2.8f
-        return ((safe - 1.5f) / 3f).coerceIn(0f, 1f)
+        val safe = fStop.takeIf { it.isFinite() }?.coerceIn(MIN_F_STOP, MAX_F_STOP)
+            ?: DEFAULT_F_STOP
+        return (
+            ln(safe.toDouble() / MIN_F_STOP.toDouble()) /
+                ln(MAX_F_STOP.toDouble() / MIN_F_STOP.toDouble())
+            ).toFloat().coerceIn(0f, 1f)
+    }
+
+    fun blurStrengthFromFStop(fStop: Float): Float =
+        1f - sliderFractionFromFStop(fStop)
+
+    fun formatFStop(fStop: Float): String {
+        val safe = fStop.takeIf { it.isFinite() }?.coerceIn(MIN_F_STOP, MAX_F_STOP)
+            ?: DEFAULT_F_STOP
+        val number = if (safe <= MIN_F_STOP + 0.001f) {
+            "0.95"
+        } else {
+            String.format(java.util.Locale.US, "%.1f", safe)
+        }
+        return "F/$number"
     }
 
     fun foregroundOpacity(confidence: Float): Float {

@@ -184,6 +184,7 @@ internal object WatermarkRenderer {
 
         drawSourceAtNativeSize(canvas, source, geometry.photoRect)
         when (geometry.layout) {
+            WatermarkLayoutType.MODERN -> drawModern(context, canvas, geometry, settings, metadata, fonts, isDark)
             WatermarkLayoutType.BAR -> drawBar(context, canvas, geometry, settings, metadata, fonts, primary, secondary)
             WatermarkLayoutType.CAPTION -> drawCaption(context, canvas, geometry, settings, metadata, fonts, isDark)
             WatermarkLayoutType.GALLERY -> drawGallery(context, canvas, geometry, settings, metadata, fonts)
@@ -300,6 +301,93 @@ internal object WatermarkRenderer {
 
     private fun specs(metadata: WatermarkPhotoMetadata, settings: WatermarkLayoutSettings): String =
         WatermarkGeometry.buildSpecs(metadata, settings)
+
+    /**
+     * Fresh 6.4.1 watermark language. The photograph stays pixel-native inside a slim
+     * double-rule frame; logo and EXIF occupy a separate footer. Preview and export share
+     * this exact drawing path and geometry.
+     */
+    private fun drawModern(
+        context: Context, canvas: Canvas, geometry: WatermarkLayoutGeometry,
+        settings: WatermarkLayoutSettings, metadata: WatermarkPhotoMetadata,
+        fonts: Fonts, dark: Boolean
+    ) {
+        val s = geometry.shortSide * settings.sizeScale
+        val photo = geometry.photoRect
+        val footer = geometry.footerRect ?: return
+        val primary = if (dark) WHITE else BLACK
+        val secondary = if (dark) 0xFFB8B8BC.toInt() else 0xFF626269.toInt()
+        val panel = watermarkVerificationBackgroundColor(WatermarkLayoutType.MODERN, settings.invert)
+
+        val outerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) 0xFFBFC2C5.toInt() else 0xFF303237.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = max(1.2f, s * 0.0022f)
+        }
+        val innerStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (dark) 0xFF62666B.toInt() else 0xFFD3D5D8.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = max(0.8f, s * 0.0009f)
+        }
+        val inset = max(1f, s * 0.004f)
+        canvas.drawRect(RectF(photo.left, photo.top, photo.right, photo.bottom), outerStroke)
+        canvas.drawRect(
+            RectF(photo.left + inset, photo.top + inset, photo.right - inset, photo.bottom - inset),
+            innerStroke
+        )
+        canvas.drawRect(
+            RectF(footer.left, footer.top, footer.right, footer.bottom),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = panel }
+        )
+        val ruleColor = if (dark) 0xFF73777D.toInt() else 0xFFB9BDC2.toInt()
+        canvas.drawLine(
+            footer.left + s * 0.025f, footer.top + s * 0.012f,
+            footer.right - s * 0.025f, footer.top + s * 0.012f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ruleColor
+                strokeWidth = max(1f, s * 0.0012f)
+            }
+        )
+        val logo = geometry.logoRect ?: return
+        drawLogo(context, canvas, logo, dark)
+        val dividerX = logo.right + s * 0.027f
+        canvas.drawLine(
+            dividerX, footer.top + s * 0.035f,
+            dividerX, footer.bottom - s * 0.035f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ruleColor
+                strokeWidth = max(1f, s * 0.0011f)
+            }
+        )
+
+        val metadataRect = geometry.metadataRect ?: return
+        val specsLine = specs(metadata, settings)
+        val cameraLine = metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty()
+        val dateTimeLine = listOf(
+            metadata.date.takeIf { settings.fields.date }.orEmpty(),
+            metadata.time.takeIf { settings.fields.time }.orEmpty()
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+        val locationLine = metadata.visibleLocation(settings)
+        val rows = listOf(
+            specsLine,
+            cameraLine.ifBlank { dateTimeLine },
+            locationLine.ifBlank { if (cameraLine.isNotBlank()) dateTimeLine else "" }
+        ).filter { it.isNotBlank() }
+        val cap = s * 0.0205f
+        val step = s * 0.037f
+        val blockHeight = cap + (rows.size - 1).coerceAtLeast(0) * step
+        val firstCenter = footer.centerY - blockHeight * 0.5f + cap * 0.5f
+        rows.take(3).forEachIndexed { index, line ->
+            drawMeasuredText(
+                canvas, line, metadataRect.right, firstCenter + index * step,
+                metadataRect.width, if (index == 0) cap * 1.08f else cap * 0.88f,
+                if (index == 0) fonts.semibold else fonts.regular,
+                if (index == 0) primary else secondary,
+                if (index == 0) fonts.semiboldCapRatio else fonts.regularCapRatio,
+                Paint.Align.RIGHT, 0.75f
+            )
+        }
+    }
 
     private fun drawBar(
         context: Context, canvas: Canvas, geometry: WatermarkLayoutGeometry,

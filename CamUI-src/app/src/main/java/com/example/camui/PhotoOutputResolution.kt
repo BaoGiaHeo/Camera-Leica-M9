@@ -679,6 +679,31 @@ object PhotoOutputResolution {
      * The compact BASE payload stores sample colours in a normalized 64×32 grid, so those
      * samples remain valid when the complete watermarked frame is resampled without cropping.
      */
+    private fun parsePhotoContentRect(
+        description: String,
+        imageWidth: Int,
+        imageHeight: Int
+    ): Rect? {
+        val match = Regex("FM-WM-PHOTO-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+)")
+            .find(description) ?: return null
+        val values = match.groupValues
+        val left = values[1].toIntOrNull() ?: return null
+        val top = values[2].toIntOrNull() ?: return null
+        val right = values[3].toIntOrNull() ?: return null
+        val bottom = values[4].toIntOrNull() ?: return null
+        return Rect(left, top, right, bottom).takeIf {
+            imageWidth > 0 && imageHeight > 0 &&
+                it.left >= 0 && it.top >= 0 &&
+                it.right <= imageWidth && it.bottom <= imageHeight &&
+                it.width() >= 2 && it.height() >= 2
+        }
+    }
+
+    /**
+     * Remap both the watermark verification region and the original photo rectangle
+     * into the output JPEG coordinate space. The BASE payload remains normalized to
+     * its corresponding region, so its sample colors still match after uniform resize.
+     */
     internal fun remapWatermarkVerificationRect(
         description: String,
         cropLeft: Int,
@@ -688,23 +713,14 @@ object PhotoOutputResolution {
         outputWidth: Int,
         outputHeight: Int
     ): String {
-        val pattern = Regex(
-            "FM-WM-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+);BG=(-?\\d+);BASE=([A-Za-z0-9+/=]+)"
-        )
-        return description.lineSequence().mapNotNull { line ->
-            val match = pattern.matchEntire(line) ?: return@mapNotNull line.takeIf { it.isNotBlank() }
-            val values = match.groupValues
-            val left = values[1].toInt()
-            val top = values[2].toInt()
-            val right = values[3].toInt()
-            val bottom = values[4].toInt()
+        require(cropWidth > 0 && cropHeight > 0 && outputWidth > 0 && outputHeight > 0)
+
+        fun mapRect(left: Int, top: Int, right: Int, bottom: Int): Rect? {
             val clippedLeft = left.coerceIn(cropLeft, cropLeft + cropWidth)
             val clippedTop = top.coerceIn(cropTop, cropTop + cropHeight)
             val clippedRight = right.coerceIn(cropLeft, cropLeft + cropWidth)
             val clippedBottom = bottom.coerceIn(cropTop, cropTop + cropHeight)
-            if (clippedRight - clippedLeft < 2 || clippedBottom - clippedTop < 2) {
-                return@mapNotNull null
-            }
+            if (clippedRight - clippedLeft < 2 || clippedBottom - clippedTop < 2) return null
             val newLeft = kotlin.math.floor(
                 (clippedLeft - cropLeft).toDouble() * outputWidth / cropWidth
             ).toInt().coerceIn(0, outputWidth - 1)
@@ -717,7 +733,31 @@ object PhotoOutputResolution {
             val newBottom = kotlin.math.ceil(
                 (clippedBottom - cropTop).toDouble() * outputHeight / cropHeight
             ).toInt().coerceIn(newTop + 1, outputHeight)
-            "FM-WM-RECT=$newLeft,$newTop,$newRight,$newBottom;BG=${values[5]};BASE=${values[6]}"
+            return Rect(newLeft, newTop, newRight, newBottom)
+        }
+
+        val watermarkPattern = Regex(
+            "FM-WM-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+);BG=(-?\\d+);BASE=([A-Za-z0-9+/=]+)"
+        )
+        val photoPattern = Regex("FM-WM-PHOTO-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+)")
+        return description.lineSequence().mapNotNull { line ->
+            val watermark = watermarkPattern.matchEntire(line)
+            if (watermark != null) {
+                val values = watermark.groupValues
+                val mapped = mapRect(
+                    values[1].toInt(), values[2].toInt(), values[3].toInt(), values[4].toInt()
+                ) ?: return@mapNotNull null
+                return@mapNotNull "FM-WM-RECT=${mapped.left},${mapped.top},${mapped.right},${mapped.bottom};BG=${values[5]};BASE=${values[6]}"
+            }
+            val photo = photoPattern.matchEntire(line)
+            if (photo != null) {
+                val values = photo.groupValues
+                val mapped = mapRect(
+                    values[1].toInt(), values[2].toInt(), values[3].toInt(), values[4].toInt()
+                ) ?: return@mapNotNull null
+                return@mapNotNull "FM-WM-PHOTO-RECT=${mapped.left},${mapped.top},${mapped.right},${mapped.bottom}"
+            }
+            line.takeIf { it.isNotBlank() }
         }.joinToString("\n")
     }
 

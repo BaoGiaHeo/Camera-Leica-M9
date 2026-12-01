@@ -186,13 +186,6 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val output = ByteArrayOutputStream()
         GZIPInputStream(ByteArrayInputStream(packed)).use { it.copyTo(output) }
         var source = output.toString(Charsets.UTF_8.name())
-        if (source.contains("FUJI_CAMERA_UI_6_4_1_STATIC_PATCH")) {
-            val committedUi = fuji320UiGeneratedSource.asFile
-            committedUi.parentFile.mkdirs()
-            committedUi.writeText(source, Charsets.UTF_8)
-            logger.lifecycle("Using committed Fujifilm CameraUi.kt 6.4.1 source")
-            return@doLast
-        }
 
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(
@@ -1933,6 +1926,191 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             source.contains("onFilter: () -> Unit")
         ) {
             "Generated camera UI did not replace the old shortcut with X-Pro 3 mode."
+        }
+
+
+        // 6.4.1: the fullscreen key hides only the HUD. AF brackets and the horizon
+        // remain independent overlays and must stay visible with the fixed X-Pro frame.
+        source = source.replace("if (!state.hideOsd && state.levelVisible) {", "if (state.levelVisible) {")
+        val afOld = """            if (!state.hideOsd || state.afState != AfState.IDLE) {
+                val col = when (state.afState) {
+                    AfState.LOCKED -> C.Green
+                    AfState.FAILED -> C.Red
+                    else -> Color.White
+                }
+                val cx = (131f + state.afX * 905f) * sx
+                val cy = (62f + state.afY * 669f) * sy
+
+            }"""
+        val afNew = """            if (state.afX in 0f..1f && state.afY in 0f..1f) {
+                val col = when (state.afState) {
+                    AfState.LOCKED -> Color(0xFF70E69B)
+                    AfState.FAILED -> Color(0xFFFF6262)
+                    else -> Color(0xFFFFC85A)
+                }
+                val cx = (131f + state.afX * 905f) * sx
+                val cy = (62f + state.afY * 669f) * sy
+                val side = 64f * u
+                val half = side * 0.5f
+                val arm = side * 0.24f
+                val inset = side * 0.075f
+                val left = cx - half + inset
+                val top = cy - half + inset
+                val right = cx + half - inset
+                val bottom = cy + half - inset
+                val stroke = 2f * u
+                drawLine(col, Offset(left, top), Offset(left + arm, top), stroke)
+                drawLine(col, Offset(left, top), Offset(left, top + arm), stroke)
+                drawLine(col, Offset(right - arm, top), Offset(right, top), stroke)
+                drawLine(col, Offset(right, top), Offset(right, top + arm), stroke)
+                drawLine(col, Offset(left, bottom - arm), Offset(left, bottom), stroke)
+                drawLine(col, Offset(left, bottom), Offset(left + arm, bottom), stroke)
+                drawLine(col, Offset(right - arm, bottom), Offset(right, bottom), stroke)
+                drawLine(col, Offset(right, bottom - arm), Offset(right, bottom), stroke)
+            }"""
+        check(source.contains(afOld)) { "6.4.1 AF reticle source anchor missing" }
+        source = source.replace(afOld, afNew)
+
+        val oldCameraControls = """        CameraValueSlider(
+            r(1230f, 145f, 276f, 52f), "SS", state.ss, state.shutter01, "AUTO", actions.onShutterFraction, actions.onSensorFinished,
+            onAuto = actions.onShutterAuto
+        )
+        CameraValueSlider(
+            r(1230f, 205f, 276f, 52f), "ISO", state.iso, state.iso01, "AUTO", actions.onIsoFraction, actions.onSensorFinished,
+            onAuto = actions.onIsoAuto
+        )
+        CameraValueSlider(
+            r(1230f, 265f, 276f, 52f), "K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished,
+            onAuto = actions.onKelvinAuto
+        )
+        Box(r(1535f, 132f, 214f, 241f)
+            .background(if (state.lightUi) Color(0xFFF6F6F6) else Color(0xFF262729), RoundedCornerShape(d(24f)))
+            .border(d(3f), if (state.lightUi) Color(0xFF4A4A4A) else Color.Black, RoundedCornerShape(d(24f)))) {
+            if (!state.filterExpanded) {
+                Column(Modifier.fillMaxSize().padding(d(16f)), verticalArrangement = Arrangement.spacedBy(d(6f))) {
+                    Tx(state.lunaSummary, fs(21f), if (state.lightUi) Color.Black else C.White, align = TextAlign.Start)
+                    state.cameraSummary.take(5).forEach { line ->
+                        Tx(line, fs(18f), if (state.lightUi) Color(0xFF262626) else C.White, align = TextAlign.Start)
+                    }
+                }
+            }"""
+        val newCameraControls = """        // 6.4.1 removes SS/ISO/K sliders and AUTO keys from both camera surfaces.
+        // A shared three-line status panel reports battery temperature, live clock and
+        // a storage/mode-aware remaining-shot estimate. EV remains the manual exposure control.
+        Box(r(1230f, 132f, 519f, 180f)
+            .background(if (state.lightUi) Color(0xFFF6F6F6) else Color(0xFF262729), RoundedCornerShape(d(20f)))
+            .border(d(2f), if (state.lightUi) Color(0xFF4A4A4A) else Color(0xFF111315), RoundedCornerShape(d(20f)))) {
+            if (!state.filterExpanded) {
+                Column(Modifier.fillMaxSize().padding(d(16f)), verticalArrangement = Arrangement.spacedBy(d(7f))) {
+                    Tx(state.lunaSummary, fs(21f), if (state.lightUi) Color.Black else C.White, align = TextAlign.Start)
+                    state.cameraSummary.take(3).forEachIndexed { index, line ->
+                        Tx(
+                            line,
+                            fs(if (index == 2) 19f else 18f),
+                            if (state.lightUi) Color(0xFF262626) else if (index == 2) Color(0xFF79E8E0) else C.White,
+                            align = TextAlign.Start
+                        )
+                    }
+                }
+            }"""
+        check(source.contains(oldCameraControls)) { "6.4.1 normal status-panel anchor missing" }
+        source = source.replace(oldCameraControls, newCameraControls)
+
+        val oldMenu = """        MetalButton(r(1058f, 436f, 90f, 270f), d(22f), onClick = actions.onSetting) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                IconMenu(Modifier.size(d(60f)), C.White)
+            }
+        }"""
+        val newMenu = """        MetalButton(r(1058f, 436f, 90f, 172f), d(22f), onClick = actions.onSetting) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                IconMenu(Modifier.size(d(47f)), C.White)
+            }
+        }
+        MetalButton(r(1058f, 620f, 90f, 86f), d(18f), onClick = actions.onXPro3Mode) {
+            Tx("X-PRO 3", fs(17f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
+        }"""
+        check(source.contains(oldMenu)) { "6.4.1 hamburger/X-Pro 3 placement anchor missing" }
+        source = source.replace(oldMenu, newMenu)
+
+        val oldShutter = """@Composable
+private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions) {
+    var pressed by remember { mutableStateOf(false) }
+    val a by rememberUpdatedState(actions)
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(80), label = "sh")
+    val rot = if (busy) {
+        rememberInfiniteTransition(label = "rot").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "rotA",
+        ).value
+    } else 0f
+    Canvas(
+        modifier
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    val released = withTimeoutOrNull(350L) { tryAwaitRelease() }
+                    when (released) {
+                        true -> a.onShutter()
+                        false -> Unit
+                        null -> {
+                            a.onHoldStart()
+                            tryAwaitRelease()
+                            a.onHoldEnd()
+                        }
+                    }
+                    pressed = false
+                })
+            }
+    ) {"""
+        val newShutter = """@Composable
+private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions) {
+    var pressed by remember { mutableStateOf(false) }
+    val a by rememberUpdatedState(actions)
+    val scale by animateFloatAsState(if (pressed) 0.96f else 1f, tween(80), label = "sh")
+    val rot = if (busy) {
+        rememberInfiniteTransition(label = "rot").animateFloat(
+            0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "rotA",
+        ).value
+    } else 0f
+    Box(
+        modifier.pointerInput(Unit) {
+            detectTapGestures(onPress = {
+                pressed = true
+                val released = withTimeoutOrNull(350L) { tryAwaitRelease() }
+                when (released) {
+                    true -> a.onShutter()
+                    false -> Unit
+                    null -> {
+                        a.onHoldStart()
+                        tryAwaitRelease()
+                        a.onHoldEnd()
+                    }
+                }
+                pressed = false
+            })
+        },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.fillMaxSize(0.88f).graphicsLayer { scaleX = scale; scaleY = scale }) {"""
+        check(source.contains(oldShutter)) { "6.4.1 default shutter hit target anchor missing" }
+        source = source.replace(oldShutter, newShutter)
+        val oldClose = """    }
+}
+
+// ---------------------------------------------------------------------
+// 7. KHUNG NỀN"""
+        val newClose = """        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// 7. KHUNG NỀN"""
+        check(source.contains(oldClose)) { "6.4.1 shutter close anchor missing" }
+        source = source.replace(oldClose, newClose)
+        source = source.replace("Shutter(r(1302f, 514f, 250f, 250f), state.busy, actions)",
+            "Shutter(r(1287f, 499f, 280f, 280f), state.busy, actions)")
+        check(source.contains("Shutter(r(1287f, 499f, 280f, 280f), state.busy, actions)")) {
+            "6.4.1 expanded shutter call was not applied"
         }
 
         val target = fuji320UiGeneratedSource.asFile

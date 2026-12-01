@@ -1102,9 +1102,6 @@ fun CameraScreen(
     var zoomButtonsSwapped by remember {
         mutableStateOf(appPrefs.getString("zoom_buttons_mode", "standard") == "swapped")
     }
-    var zoomBarPosition by remember {
-        mutableStateOf(appPrefs.getString("zoom_bar_position", "top_center")?.let { if (it == "top_left") "middle_left" else it } ?: "top_center")
-    }
     var previewBoundsText by remember { mutableStateOf("unmeasured") }
     val previewBoundsTextState = rememberUpdatedState(previewBoundsText)
     var previewTransformText by remember { mutableStateOf("unmeasured") }
@@ -1113,34 +1110,10 @@ fun CameraScreen(
         val preferenceListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
             when (key) {
                 "zoom_buttons_mode" -> zoomButtonsSwapped = preferences?.getString(key, "standard") == "swapped"
-                "zoom_bar_position" -> zoomBarPosition = preferences?.getString(key, "top_center")?.let { if (it == "top_left") "middle_left" else it } ?: "top_center"
             }
         }
         appPrefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(preferenceListener) }
-    }
-    var zoomOverlayVisible by remember { mutableStateOf(false) }
-    var zoomInteractionGeneration by remember { mutableIntStateOf(0) }
-    // Separate transient zoom-bar visibility from camera-result synchronization.
-    // The W/T hold path uses zoomHoldDirection directly and hides immediately on release.
-    var zoomBarInteractionGeneration by remember { mutableIntStateOf(0) }
-    val zoomOverlayAlpha by animateFloatAsState(
-        targetValue = if (zoomOverlayVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = if (zoomOverlayVisible) 120 else 250),
-        label = "zoom OSD fade"
-    )
-    LaunchedEffect(zoomBarInteractionGeneration) {
-        val observedGeneration = zoomBarInteractionGeneration
-        if (observedGeneration == 0) return@LaunchedEffect
-        if (!zoomOverlayVisible) {
-            android.util.Log.d("FUJI_ZOOM_OSD", "SHOW reason=W_T generation=$observedGeneration")
-        }
-        zoomOverlayVisible = true
-        delay(180L)
-        if (zoomBarInteractionGeneration == observedGeneration) {
-            zoomOverlayVisible = false
-            android.util.Log.d("FUJI_ZOOM_OSD", "HIDE idleMs=180 generation=$observedGeneration")
-        }
     }
     var zoomHoldDirection by remember { mutableIntStateOf(0) }
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
@@ -7049,7 +7022,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
     fun animateZoomTo(targetRatio: Float) {
         val activeCamera = camera ?: return
-        zoomBarInteractionGeneration++
         val state = activeCamera.cameraInfo.zoomState.value ?: return
         val zoomAssessment = Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
         val cameraReportedMaximum = Camera2Info.cameraReportedZoomMax(activeCameraDetails, state.maxZoomRatio)
@@ -7082,8 +7054,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 targetValue = safeTarget,
                 animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
             ) {
-                zoomBarInteractionGeneration++
-                val plan = resolveZoomExecutionPlan(
+                        val plan = resolveZoomExecutionPlan(
                     requestedZoomRatio = value,
                     minimumCameraRatio = state.minZoomRatio,
                     cameraReportedMaximum = cameraReportedMaximum,
@@ -8204,31 +8175,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     showProIso = proHudShowIso,
                                     showProFocus = proHudShowFocus,
                                     showProWhiteBalance = proHudShowWhiteBalance,
-                                    showZoomBar = zoomOverlayVisible || zoomOverlayAlpha > 0.001f,
-                                    zoomRatio = 1f,
-                                    zoomMinimumRatio = camera?.cameraInfo?.zoomState?.value?.minZoomRatio ?: 1f,
-                                    zoomMaximumRatio = camera?.cameraInfo?.zoomState?.value?.let { state ->
-                                        val reportedMax = Camera2Info.cameraReportedZoomMax(activeCameraDetails, state.maxZoomRatio)
-                                        maxTotalSelectableZoom(
-                                            reportedMax,
-                                            Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
-                                        )
-                                    } ?: 2f,
-                                    zoomOpticalBoundaryRatio = camera?.cameraInfo?.zoomState?.value?.let { state ->
-                                        opticalZoomBoundaryRatio(
-                                            Camera2Info.opticalZoomAssessment(
-                                                activeCameraDetails,
-                                                activePhysicalCameraDetails,
-                                                camera2Inventory
-                                            ),
-                                            state.minZoomRatio
-                                        )
-                                    } ?: 1f,
-                                    zoomDigitalBoundaryRatio = camera?.cameraInfo?.zoomState?.value?.let { state ->
-                                        Camera2Info.maxSelectableZoom(activeCameraDetails, activePhysicalCameraDetails, state.maxZoomRatio, camera2Inventory)
-                                    } ?: 2f,
-                                    zoomBarPosition = zoomBarPosition,
-                                    zoomBarAlpha = zoomOverlayAlpha,
                                     pixelScaleMode = appPrefs.getString("osd_pixel_mode", "fine") ?: "fine"
                                 ),
                                 maxRefreshHz = when {
@@ -8238,12 +8184,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 },
                                 performanceMode = performanceMode,
                                 reducedMotion = dispReducedMotion,
-                                zoomRatioState = zoomBarDrawRatio,
-                                onZoomRatioChange = { ratio, finished ->
-                                    zoomBarDrawRatio.floatValue = ratio
-                                    zoomInteractionGeneration++
-                                    zoomBarRequests.trySend(ratio to finished)
-                                },
                                 onProControlTap = { selectedControl ->
                                     if (mode == "Pro") {
                                         proSel = if (proSel == selectedControl) null else selectedControl
@@ -9567,8 +9507,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
                 zoomInteractionGeneration++
-                zoomBarInteractionGeneration++
-                val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
+                        val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
                 // Drag and pinch share one conflated command stream; commit crop/prefs once
                 // after the gesture settles instead of restarting a long animation per sample.
                 zoomBarDrawRatio.floatValue = target
@@ -9593,8 +9532,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val maximumLog = ln(maximum)
                 zoomHoldDirection = if (delta > 0f) 1 else -1
                 if (!continuousZoomActive) {
-                    zoomBarInteractionGeneration++
-                    val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
+                                val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
                     continuousZoomTargetLog = ln(current)
                     continuousZoomFilteredLog = ln(current)
                     continuousZoomActive = true
@@ -9698,7 +9636,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 fullscreenPreview = false,
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
-                zoomBarVisible = zoomOverlayVisible || zoomHoldDirection != 0,
                 filterOn = filterDialogVisible || activeFilter != "None",
                 lunaLabel = uiLunaLabel,
                 busy = isProcessing,

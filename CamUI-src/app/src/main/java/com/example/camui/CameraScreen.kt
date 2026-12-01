@@ -6536,6 +6536,14 @@ withContext(Dispatchers.Main.immediate) {
                                 }
                                 val finalJpegPixelsFromHeader =
                                     finalJpegDimensionsFromHeader.first.toLong() * finalJpegDimensionsFromHeader.second.toLong()
+                                val finalPhotoContentPixelsFromExif = withContext(Dispatchers.IO) {
+                                    PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, saved)
+                                }
+                                // LunaDream's 50/108/180MP contract applies to photographed pixels.
+                                // The separately stored canvas may be larger because a watermark adds
+                                // a real footer/border; it must not consume the model's photo-pixel budget.
+                                val finalLunaDreamPhotoPixels =
+                                    finalPhotoContentPixelsFromExif ?: finalJpegPixelsFromHeader
                                 val requestedLunaDreamPixels = when {
                                     captureUseLunaDream15 -> 50_000_000L
                                     captureUseRawDream20 || captureUseLunaDream20 -> 108_000_000L
@@ -6544,23 +6552,27 @@ withContext(Dispatchers.Main.immediate) {
                                 }
                                 if (requestedLunaDreamPixels != null && lunaDreamApplied) {
                                     val withinOnePercent = isWithinRequestedPixelTolerance(
-                                        finalJpegPixelsFromHeader,
+                                        finalLunaDreamPhotoPixels,
                                         requestedLunaDreamPixels,
                                         tolerancePercent = 1
                                     )
-                                    val report = "mode=$captureLunaDreamModeLabel; requestedPixels=$requestedLunaDreamPixels; " +
-                                        "actualPixels=$finalJpegPixelsFromHeader; actualMP=${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}; " +
+                                    val report = "mode=$captureLunaDreamModeLabel; requestedPhotoPixels=$requestedLunaDreamPixels; " +
+                                        "actualPhotoPixels=$finalLunaDreamPhotoPixels; " +
+                                        "actualPhotoMP=${"%.3f".format(Locale.US, finalLunaDreamPhotoPixels / 1_000_000.0)}; " +
+                                        "canvasPixels=$finalJpegPixelsFromHeader; " +
+                                        "canvasMP=${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}; " +
                                         "width=${finalJpegDimensionsFromHeader.first}; height=${finalJpegDimensionsFromHeader.second}; " +
-                                        "withinOnePercent=$withinOnePercent; source=stored JPEG header"
+                                        "photoRectFromExif=${finalPhotoContentPixelsFromExif != null}; " +
+                                        "withinOnePercent=$withinOnePercent; source=stored JPEG header+EXIF photo rectangle"
                                     android.util.Log.i("FUJI_LUNADREAM_MP", "FINAL_JPEG_MP $report")
                                     LunaDreamDiagnostics.record(context, "FINAL_JPEG_MP", report)
                                     if (!withinOnePercent) {
                                         rejectSavedCaptureForFailure = true
                                         rejectedOutputDimensions = finalJpegDimensionsFromHeader
                                         lunaDreamFailureReason =
-                                            "MP thực ${finalJpegDimensionsFromHeader.first}×${finalJpegDimensionsFromHeader.second} " +
-                                            "(${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}MP) lệch quá ±1% " +
-                                            "so với ${requestedLunaDreamPixels / 1_000_000L}MP."
+                                            "Vùng ảnh chụp thực ${"%.3f".format(Locale.US, finalLunaDreamPhotoPixels / 1_000_000.0)}MP " +
+                                            "(canvas ${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}MP) lệch quá ±1% " +
+                                            "so với mục tiêu ${requestedLunaDreamPixels / 1_000_000L}MP."
                                         error("LUNADREAM_FINAL_JPEG_MP_REJECTED: $lunaDreamFailureReason")
                                     }
                                 }
@@ -6652,7 +6664,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                                 val inspectorOutputSize =
                                     "${finalJpegDimensionsFromHeader.first}×${finalJpegDimensionsFromHeader.second} · " +
-                                        "${(finalJpegPixelsFromHeader + 500_000L) / 1_000_000L}MP · JPEG header"
+                                        "${(finalJpegPixelsFromHeader + 500_000L) / 1_000_000L}MP canvas" +
+                                        (if (finalPhotoContentPixelsFromExif != null) {
+                                            " · ${(finalLunaDreamPhotoPixels + 500_000L) / 1_000_000L}MP photo"
+                                        } else " · JPEG header")
                                 appPrefs.edit()
                                     .putString("photo_lunadream_status:$saved", inspectorLunaDreamStatus)
                                     .putString("photo_camera_id:$saved", activeCameraDetails?.id ?: "Không công bố")

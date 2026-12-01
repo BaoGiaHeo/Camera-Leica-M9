@@ -5,11 +5,9 @@ internal data class LunaDreamOutputTarget(
 )
 
 /** One source of truth for the model picker and the final JPEG output pipeline. */
-internal fun lunaDreamOutputTarget(modeId: String): LunaDreamOutputTarget? = when (modeId) {
-    "luna15" -> LunaDreamOutputTarget(50_000_000L)
-    "luna20" -> LunaDreamOutputTarget(108_000_000L)
-    "luna25" -> LunaDreamOutputTarget(180_000_000L)
-    "luna30" -> LunaDreamOutputTarget(Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS)
+internal fun lunaDreamOutputTarget(modeId: String): LunaDreamOutputTarget? = when (normalizeLunaDreamModeId(modeId)) {
+    "luna10" -> LunaDreamOutputTarget(Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS)
+    "luna20" -> LunaDreamOutputTarget(Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS)
     else -> null
 }
 
@@ -23,7 +21,7 @@ internal fun lunaDreamOutputDimensions(
 ): Pair<Int, Int>? {
     val target = lunaDreamOutputTarget(modeId) ?: return null
     val safeRatio = targetHeightOverWidth.takeIf { it.isFinite() && it > 0f } ?: (3f / 4f)
-    val alignment = if (target.targetPixels >= Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) 16 else 1
+    val alignment = if (target.targetPixels >= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS) 16 else 1
     val geometry = PhotoOutputGeometry.calculate(
         sourceWidth = 65_000,
         sourceHeight = 65_000,

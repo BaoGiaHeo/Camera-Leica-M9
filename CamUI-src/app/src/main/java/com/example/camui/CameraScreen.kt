@@ -1180,7 +1180,7 @@ fun CameraScreen(
     var portraitModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("portrait_mode_enabled", false)) }
     val portraitModeEnabledState = rememberUpdatedState(portraitModeEnabled)
     var portraitFStop by remember {
-        mutableFloatStateOf(appPrefs.getFloat("portrait_fstop", 1.5f).coerceIn(1.5f, 4.5f))
+        mutableFloatStateOf(appPrefs.getFloat("portrait_fstop", 1.5f).coerceIn(0.95f, 16f))
     }
     val portraitFStopState = rememberUpdatedState(portraitFStop)
     var portraitPreviewOverlay by remember { mutableStateOf<ImageBitmap?>(null) }
@@ -9815,7 +9815,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f)
                 },
                 focusText = if (portraitModeEnabled) {
-                    String.format(Locale.US, "F%.1f", portraitFStop)
+                    PortraitModeMath.formatFStop(portraitFStop)
                 } else if (manualFocusDragActive) {
                     String.format(Locale.US, "%.1f", pendingManualFocusValue[0])
                 } else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
@@ -10035,8 +10035,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     }
                 },
                 onFocusAuto = {
-                    // The physical Focus AUTO key becomes a locked Bokeh control in Portrait mode.
-                    if (!portraitModeEnabled) resetManualFocusToAuto()
+                    // AUTO keeps controlling autofocus; only the ruler is repurposed as simulated aperture.
+                    resetManualFocusToAuto()
                 },
                 onFocusChange = { fraction ->
                     playUiDragTick()

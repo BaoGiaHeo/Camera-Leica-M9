@@ -9703,8 +9703,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 lunaLabel = uiLunaLabel,
                 busy = isProcessing,
                 leafOn = uiLeafEnabled,
-                afX = if (focusReticleVisible) uiAfX else -2f,
-                afY = if (focusReticleVisible) uiAfY else -2f,
+                afX = if (focusReticleVisible && !xPro3ModeEnabled) uiAfX else -2f,
+                afY = if (focusReticleVisible && !xPro3ModeEnabled) uiAfY else -2f,
                 afState = when {
                     focusLocked -> AfState.LOCKED
                     centerAfStatus < 0 -> AfState.FAILED

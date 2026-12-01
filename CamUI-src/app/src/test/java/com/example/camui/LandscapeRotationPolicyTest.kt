@@ -31,19 +31,24 @@ class DeviceRotationPolicyTest {
     }
     @Test fun cameraXRotationIsUsedOnlyWhenMetadataIsNeutralAndAspectMatches() {
         assertTrue(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            true, false, 0, 90, cameraXAspectError = 0.02f
+            true, false, 0, 90, cameraXAspectError = 0.02f, rawAspectError = 0.20f
         ))
         assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            true, true, 0, 90, cameraXAspectError = 0.02f
+            true, true, 0, 90, cameraXAspectError = 0.02f, rawAspectError = 0.20f
         ))
         assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            true, false, 270, 90, cameraXAspectError = 0.02f
+            true, false, 270, 90, cameraXAspectError = 0.02f, rawAspectError = 0.20f
         ))
         assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            true, false, 0, 90, cameraXAspectError = 0.20f
+            true, false, 0, 90, cameraXAspectError = 0.20f, rawAspectError = 0.20f
         ))
         assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
-            false, false, 0, 90, cameraXAspectError = 0.02f
+            false, false, 0, 90, cameraXAspectError = 0.02f, rawAspectError = 0.20f
+        ))
+        // Some camera HALs rotate JPEG pixels already but leave orientation metadata neutral.
+        // Never apply the CameraX hint again when those pixels already match portrait geometry.
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, false, 0, 90, cameraXAspectError = 0.02f, rawAspectError = 0.01f
         ))
     }
 

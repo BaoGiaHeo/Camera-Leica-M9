@@ -25,6 +25,6 @@ internal object XPro3ModePolicy {
     /** Shared held-zoom acceleration curve; camera requests are still throttled separately. */
     fun zoomSpeed(heldMillis: Long): Float {
         val normalized = (heldMillis.coerceAtLeast(0L) / 450f).coerceIn(0f, 1f)
-        return 0.95f + 1.15f * normalized
+        return 1.05f + 1.15f * normalized
     }
 }

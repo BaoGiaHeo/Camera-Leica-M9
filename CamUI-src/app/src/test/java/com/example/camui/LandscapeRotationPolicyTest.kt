@@ -50,6 +50,19 @@ class DeviceRotationPolicyTest {
         assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
             true, false, 0, 90, cameraXAspectError = 0.02f, rawAspectError = 0.01f
         ))
+        // A 180-degree correction does not change dimensions, so aspect alone cannot
+        // distinguish an already-upright reverse-portrait JPEG from a raw sensor frame.
+        assertFalse(CaptureOrientationPolicy.shouldUseCameraXRotationWhenMetadataNeutral(
+            true, false, 0, 180, cameraXAspectError = 0.01f, rawAspectError = 0.01f
+        ))
+        assertEquals(CaptureOrientationSource.RAW_PIXELS,
+            CaptureOrientationPolicy.chooseSource(
+                metadataAvailable = false,
+                metadataAspectError = Float.POSITIVE_INFINITY,
+                preferCameraXWhenMetadataNeutral = false,
+                cameraXAspectError = 0.01f,
+                rawAspectError = 0.01f
+            ))
     }
 
     @Test fun explicitMetadataMustMatchTargetGeometryBeforeItWins() {

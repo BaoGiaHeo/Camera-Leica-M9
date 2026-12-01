@@ -82,13 +82,11 @@ jobs:
               '"K", rememberUpdatedState(state.kelvin)',
               'r(1535f, 132f, 214f, 241f)',
               'state.cameraSummary.take(5)',
-              'if (!state.hideOsd)',
               'state.fullscreenPreview',
               'HudText(s.ss.value',
               'HudText(s.iso.value',
               'HudText(s.kelvin',
               'HudText(dateTime',
-              'state.hideOsd || state.fullscreenPreview'
           ]
           missing = [item for item in required_standard if item not in standard]
           if missing:

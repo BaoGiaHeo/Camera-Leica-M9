@@ -425,6 +425,55 @@ var nightShotMode by remember {
             prefs.edit().putString("shutter_button_image_uri", uri.toString()).apply()
         }
     }
+    var bootSoundUri by remember { mutableStateOf(prefs.getString("boot_sound_uri", null)) }
+    var bootSoundName by remember { mutableStateOf(prefs.getString("boot_sound_name", null) ?: "Chưa chọn âm thanh") }
+    var bootSoundDurationMs by remember { mutableIntStateOf(prefs.getInt("boot_sound_duration_ms", 0).coerceIn(0, 5_000)) }
+    val bootSoundPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val durationMs = runCatching {
+                android.media.MediaMetadataRetriever().let { retriever ->
+                    try {
+                        retriever.setDataSource(context, uri)
+                        retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                            ?.toLongOrNull() ?: 0L
+                    } finally {
+                        retriever.release()
+                    }
+                }
+            }.getOrDefault(0L)
+            if (durationMs <= 0L) {
+                android.widget.Toast.makeText(context, "Không đọc được thời lượng âm thanh này.", android.widget.Toast.LENGTH_LONG).show()
+            } else {
+                runCatching {
+                    context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val displayName = runCatching {
+                    context.contentResolver.query(
+                        uri,
+                        arrayOf(android.provider.OpenableColumns.DISPLAY_NAME),
+                        null,
+                        null,
+                        null
+                    )?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                }.getOrNull()?.takeIf { it.isNotBlank() } ?: "Boot sound"
+                bootSoundUri = uri.toString()
+                bootSoundName = displayName
+                bootSoundDurationMs = durationMs.coerceAtMost(5_000L).toInt()
+                prefs.edit()
+                    .putString("boot_sound_uri", uri.toString())
+                    .putString("boot_sound_name", displayName)
+                    .putInt("boot_sound_duration_ms", bootSoundDurationMs)
+                    .apply()
+                android.widget.Toast.makeText(
+                    context,
+                    if (durationMs > 5_000L) "Đã chọn âm thanh; chỉ phát 5 giây đầu." else "Đã chọn âm thanh boot.",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+            }
+        }
+    }
 
     FujiPanel(
         title = title,
@@ -939,6 +988,51 @@ var nightShotMode by remember {
                         )
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                SectionTitle("ÂM THANH BOOT")
+                Text(
+                    "Chọn MP3 hoặc định dạng audio Android hỗ trợ. Âm thanh phát khi mở app; thời lượng boot tối đa 5 giây.",
+                    color = CamColors.Sub,
+                    fontSize = 10.sp,
+                    lineHeight = 14.sp,
+                    modifier = Modifier.padding(bottom = 7.dp)
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FujiChip(
+                        "CHỌN ÂM THANH",
+                        bootSoundUri != null,
+                        { bootSoundPicker.launch(arrayOf("audio/*")) },
+                        Modifier.width(132.dp)
+                    )
+                    if (bootSoundUri != null) {
+                        FujiChip(
+                            "XÓA",
+                            false,
+                            {
+                                bootSoundUri = null
+                                bootSoundName = "Chưa chọn âm thanh"
+                                bootSoundDurationMs = 0
+                                prefs.edit()
+                                    .remove("boot_sound_uri")
+                                    .remove("boot_sound_name")
+                                    .remove("boot_sound_duration_ms")
+                                    .apply()
+                            },
+                            Modifier.width(64.dp)
+                        )
+                    }
+                }
+                Text(
+                    if (bootSoundUri == null) bootSoundName else
+                        bootSoundName + " · " + String.format(Locale.US, "%.1f giây", bootSoundDurationMs / 1_000f),
+                    color = CamColors.TextColor,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 6.dp, bottom = 4.dp)
+                )
                 Spacer(Modifier.height(8.dp))
                 SectionTitle(stringResource(R.string.preview_fps_title))
                 Text(

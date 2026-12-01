@@ -1173,7 +1173,6 @@ fun CameraScreen(
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
     var nightShotTonePadVisible by remember { mutableStateOf(false) }
-    var nightShotTonePadArmed by remember { mutableStateOf(false) }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
@@ -1792,7 +1791,6 @@ fun CameraScreen(
     LaunchedEffect(nightShotMode, mode) {
         if (nightShotMode != "night" || mode != "Pro") {
             nightShotTonePadVisible = false
-            nightShotTonePadArmed = false
         }
     }
 
@@ -9910,46 +9908,45 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onPinch = { /* Pinch-to-zoom is disabled; use W/T or the zoom bar. */ },
                 onTapFocus = { x, y ->
-                    if (nightShotMode == "night" && mode == "Pro" && nightShotTonePadArmed) {
-                        // The first preview tap is reserved for opening the Tone Pad; it must
-                        // not also issue an AF request at the same coordinates.
-                        nightShotTonePadArmed = false
-                        nightShotTonePadVisible = true
-                        CrashContextDiagnostics.recordUiEvent("NIGHTSHOT_TONE_PAD_OPEN source=preview_tap")
-                    } else {
-                        uiAfX = x.coerceIn(0f, 1f)
-                        uiAfY = y.coerceIn(0f, 1f)
-                        showFocusReticle(uiAfX, uiAfY)
-                        camera?.let { active ->
-                            val px = (previewView.width * x).coerceIn(0f, previewView.width.toFloat())
-                            val py = (previewView.height * y).coerceIn(0f, previewView.height.toFloat())
-                            val point = previewView.meteringPointFactory.createPoint(px, py)
-                            val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
-                                .disableAutoCancel().build()
-                            runCatching { active.cameraControl.startFocusAndMetering(action) }
-                            centerAfStatus = 0
-                        }
+                    uiAfX = x.coerceIn(0f, 1f)
+                    uiAfY = y.coerceIn(0f, 1f)
+                    showFocusReticle(uiAfX, uiAfY)
+                    camera?.let { active ->
+                        val px = (previewView.width * x).coerceIn(0f, previewView.width.toFloat())
+                        val py = (previewView.height * y).coerceIn(0f, previewView.height.toFloat())
+                        val point = previewView.meteringPointFactory.createPoint(px, py)
+                        val action = FocusMeteringAction.Builder(point, FocusMeteringAction.FLAG_AF)
+                            .disableAutoCancel().build()
+                        runCatching { active.cameraControl.startFocusAndMetering(action) }
+                        centerAfStatus = 0
                     }
                 },
                 onAlbum = { openLatestPhotoInNativeGallery() },
                 onFilter = {
-                    if (nightShotMode == "night" && mode == "Pro") {
-                        // COLOR only arms the interaction. The compact pad appears after
-                        // the user taps the live preview, matching the requested workflow.
+                    nightShotTonePadVisible = false
+                    activeFilter = appPrefs.getString("selected_filter", activeFilter) ?: activeFilter
+                    filterDialogVisible = !filterDialogVisible
+                    CrashContextDiagnostics.recordUiEvent("FILM_FILTER_PANEL_TOGGLE visible=${filterDialogVisible}")
+                },
+                onNightShotColor = {
+                    if (mode == "Pro" && nightShotMode == "night") {
                         filterDialogVisible = false
-                        if (nightShotTonePadArmed || nightShotTonePadVisible) {
-                            nightShotTonePadArmed = false
-                            nightShotTonePadVisible = false
-                        } else {
-                            nightShotTonePadArmed = true
-                            nightShotTonePadVisible = false
-                            localizedToast(context, "Chạm vào preview để mở Tone Pad.", Toast.LENGTH_SHORT).show()
-                            CrashContextDiagnostics.recordUiEvent("NIGHTSHOT_TONE_PAD_ARMED")
-                        }
+                        nightShotTonePadVisible = !nightShotTonePadVisible
+                        CameraLutPreviewEffect.updateRecipe(
+                            context,
+                            previewView,
+                            activeFilter,
+                            digitalZoomPreviewEffect.currentRenderEffect()
+                        )
+                        CrashContextDiagnostics.recordUiEvent(
+                            "NIGHTSHOT_TONE_PAD_${if (nightShotTonePadVisible) "OPEN" else "CLOSE"} source=color_button"
+                        )
                     } else {
-                        nightShotTonePadArmed = false
-                        nightShotTonePadVisible = false
-                        filterDialogVisible = !filterDialogVisible
+                        localizedToast(
+                            context,
+                            "Bật Night Shot trong Pro Camera trước khi chỉnh COLOR.",
+                            Toast.LENGTH_SHORT
+                        ).show()
                     }
                 },
                 onLuna = {
@@ -9998,7 +9995,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onDismiss = {
                     nightShotTonePadVisible = false
-                    nightShotTonePadArmed = false
                 },
                 modifier = Modifier.fillMaxSize().padding(start = 56.dp)
             )

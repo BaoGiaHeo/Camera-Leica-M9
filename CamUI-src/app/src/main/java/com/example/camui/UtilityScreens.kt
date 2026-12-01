@@ -710,7 +710,7 @@ fun ToolboxScreen(
 
 
 internal val watermarkStudioLayouts = listOf(
-    "bar" to "BAR",
+    "modern" to "MODERN",
     "caption" to "CAPTION",
     "gallery" to "GALLERY",
     "black" to "BLACK",
@@ -723,7 +723,7 @@ internal val watermarkStudioLayouts = listOf(
 private data class WatermarkLayoutResource(val id: String, val title: Int, val description: Int)
 
 private val watermarkStudioLayoutResources = listOf(
-    WatermarkLayoutResource("bar", R.string.watermark_layout_bar, R.string.watermark_layout_bar_description),
+    WatermarkLayoutResource("modern", R.string.watermark_layout_modern, R.string.watermark_layout_modern_description),
     WatermarkLayoutResource("caption", R.string.watermark_layout_caption, R.string.watermark_layout_caption_description),
     WatermarkLayoutResource("gallery", R.string.watermark_layout_gallery, R.string.watermark_layout_gallery_description),
     WatermarkLayoutResource("black", R.string.watermark_layout_black, R.string.watermark_layout_black_description),
@@ -811,7 +811,7 @@ fun WatermarkStudioScreen(onBack: () -> Unit) {
     var layout by remember {
         mutableStateOf(
             WatermarkLayoutType.preferenceValue(
-                WatermarkLayoutType.fromPreference(prefs.getString("watermark_template", "bar"))
+                WatermarkLayoutType.fromPreference(prefs.getString("watermark_template", "modern"))
             )
         )
     }
@@ -3591,11 +3591,11 @@ fun applyCameraWatermark(
         location = preferences.getBoolean("watermark_field_location", legacyLocationEnabled),
         filter = preferences.getBoolean("watermark_field_filter", true)
     )
-    val storedWatermarkLayout = preferences.getString("watermark_template", "bar")
+    val storedWatermarkLayout = preferences.getString("watermark_template", "modern")
     val effectiveWatermarkLayout = WatermarkLayoutType.fromPreference(storedWatermarkLayout)
     if (storedWatermarkLayout?.lowercase() in setOf("black", "e", "lcd_osd")) {
         preferences.edit()
-            .putString("watermark_template", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.BAR))
+            .putString("watermark_template", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.MODERN))
             .apply()
     }
     val settings = WatermarkLayoutSettings(

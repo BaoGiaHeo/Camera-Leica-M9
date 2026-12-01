@@ -110,7 +110,7 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.3.6 APK and source
+      - name: Upload installable 6.4.0 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:

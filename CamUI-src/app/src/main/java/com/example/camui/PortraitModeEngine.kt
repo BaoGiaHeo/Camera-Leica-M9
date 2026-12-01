@@ -55,7 +55,12 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
     private val lastPreviewStartMs = AtomicLong(0L)
     private val closed = AtomicBoolean(false)
 
-    fun analyzePreview(image: ImageProxy, frontCamera: Boolean, onOverlay: (Bitmap?) -> Unit) {
+    fun analyzePreview(
+        image: ImageProxy,
+        frontCamera: Boolean,
+        fStop: Float,
+        onOverlay: (Bitmap?) -> Unit
+    ) {
         if (closed.get()) return
         val now = SystemClock.elapsedRealtime()
         val previous = lastPreviewStartMs.get()
@@ -87,7 +92,14 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             val overlay = runCatching {
                 makeBlurOverlay(
                     previewBitmap,
-                    copyMask(result.foregroundConfidenceMask, previewBitmap.width, previewBitmap.height)
+                    copyMask(
+                        requireNotNull(result.foregroundConfidenceMask) {
+                            "ML Kit did not return a foreground confidence mask"
+                        },
+                        previewBitmap.width,
+                        previewBitmap.height
+                    ),
+                    fStop
                 )
             }.onFailure {
                 Log.w(TAG, "Could not render portrait preview mask", it)
@@ -102,10 +114,10 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
         }
     }
 
-    suspend fun applyToPhoto(uri: Uri): PortraitPhotoResult {
+    suspend fun applyToPhoto(uri: Uri, fStop: Float): PortraitPhotoResult {
         while (!busy.compareAndSet(false, true)) delay(35L)
         return try {
-            withContext(Dispatchers.IO) { applyCapturedJpeg(uri) }
+            withContext(Dispatchers.IO) { applyCapturedJpeg(uri, fStop) }
         } catch (failure: Throwable) {
             Log.e(TAG, "Portrait photo processing failed; original photo is retained", failure)
             PortraitPhotoResult(
@@ -117,7 +129,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
         }
     }
 
-    private suspend fun applyCapturedJpeg(uri: Uri): PortraitPhotoResult {
+    private suspend fun applyCapturedJpeg(uri: Uri, fStop: Float): PortraitPhotoResult {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         appContext.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             ?: return PortraitPhotoResult(false, "Không đọc được ảnh nguồn.")
@@ -133,7 +145,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
         val heapUsed = runtime.totalMemory() - runtime.freeMemory()
         val heapAvailable = (runtime.maxMemory() - heapUsed).coerceAtLeast(0L)
         val estimatedPeak = sourcePixels * 8L + 80L * 1024L * 1024L
-        if (estimatedPeak > heapAvailable * 0.82L) {
+        if (estimatedPeak.toDouble() > heapAvailable.toDouble() * 0.82) {
             return PortraitPhotoResult(
                 false,
                 "Ảnh quá lớn để tạo hiệu ứng chân dung an toàn trên bộ nhớ hiện tại (" +
@@ -170,7 +182,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             val blurSize = scaledSize(decoded.width, decoded.height, MAX_BLUR_DIMENSION)
             val blurInput = Bitmap.createScaledBitmap(decoded, blurSize.first, blurSize.second, true)
             val blurredPixels = try {
-                boxBlur(blurInput, BLUR_RADIUS)
+                boxBlur(blurInput, savedPhotoBlurRadius(fStop))
             } finally {
                 if (blurInput !== decoded && !blurInput.isRecycled) blurInput.recycle()
             }
@@ -212,7 +224,13 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             }
             task.addOnSuccessListener { result ->
                 runCatching {
-                    copyMask(result.foregroundConfidenceMask, bitmap.width, bitmap.height)
+                    copyMask(
+                        requireNotNull(result.foregroundConfidenceMask) {
+                            "ML Kit did not return a foreground confidence mask"
+                        },
+                        bitmap.width,
+                        bitmap.height
+                    )
                 }.onSuccess { values ->
                     if (continuation.isActive) continuation.resume(values)
                 }.onFailure {
@@ -291,12 +309,12 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             .also { if (it !== raw) raw.recycle() }
     }
 
-    private fun makeBlurOverlay(source: Bitmap, mask: FloatArray): Bitmap {
+    private fun makeBlurOverlay(source: Bitmap, mask: FloatArray, fStop: Float): Bitmap {
         val width = source.width
         val height = source.height
         val smallSize = scaledSize(width, height, maxOf(48, maxOf(width, height) / 6))
         val small = Bitmap.createScaledBitmap(source, smallSize.first, smallSize.second, true)
-        val blurredSmall = boxBlur(small, 5)
+        val blurredSmall = boxBlur(small, previewBlurRadius(fStop))
         if (small !== source && !small.isRecycled) small.recycle()
         val blurredBitmap = Bitmap.createBitmap(blurredSmall, smallSize.first, smallSize.second, Bitmap.Config.ARGB_8888)
         val upscaled = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -317,6 +335,20 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             blurredPixels[index] = (alpha shl 24) or (blurredPixels[index] and 0x00FFFFFF)
         }
         return Bitmap.createBitmap(blurredPixels, width, height, Bitmap.Config.ARGB_8888)
+    }
+
+    private fun previewBlurRadius(fStop: Float): Int =
+        blurRadiusForFStop(fStop, PREVIEW_MAX_BLUR_RADIUS, minimumRadius = 1)
+
+    private fun savedPhotoBlurRadius(fStop: Float): Int =
+        blurRadiusForFStop(fStop, CAPTURE_MAX_BLUR_RADIUS, minimumRadius = 3)
+
+    private fun blurRadiusForFStop(fStop: Float, maximumRadius: Int, minimumRadius: Int): Int {
+        val safeFStop = fStop.takeIf { it.isFinite() }?.coerceIn(1.5f, 4.5f) ?: 2.8f
+        // A lower f-number gives stronger simulated background separation.
+        val strength = ((4.5f - safeFStop) / 3f).coerceIn(0f, 1f)
+        return (minimumRadius + (maximumRadius - minimumRadius) * strength)
+            .roundToInt().coerceIn(minimumRadius, maximumRadius)
     }
 
     private fun boxBlur(bitmap: Bitmap, radius: Int): IntArray {
@@ -561,7 +593,8 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
         const val PREVIEW_MAX_DIMENSION = 384
         const val MAX_MASK_DIMENSION = 640
         const val MAX_BLUR_DIMENSION = 768
-        const val BLUR_RADIUS = 9
+        const val PREVIEW_MAX_BLUR_RADIUS = 8
+        const val CAPTURE_MAX_BLUR_RADIUS = 18
     }
 
     override fun close() {

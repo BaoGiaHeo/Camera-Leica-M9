@@ -9988,7 +9988,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusFraction = manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f),
                     focusText = if (manualFocusDragActive) String.format(Locale.US, "%.1f", pendingManualFocusValue[0]) else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
                     zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
-                    horizonRollDegrees = horizonRollDegreesState.floatValue,
+                    horizonRollDegrees = horizonRollDegreesState,
                     batteryPercent = batteryPercent,
                     hudHidden = previewHudHidden,
                     lunaMode = when {

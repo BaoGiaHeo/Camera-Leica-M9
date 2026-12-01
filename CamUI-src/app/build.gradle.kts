@@ -1650,6 +1650,19 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         if (!lightUi) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.07f)))
+            // A low-opacity directional sheen reveals the natural grain while preserving
+            // the source image's charcoal tone and fine pores.
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.055f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.10f)
+                        )
+                    )
+                )
+            )
         }
         // Real texture wins when supplied; otherwise use the generated grain above the dark layer.
         val tile = fallbackTile

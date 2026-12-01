@@ -136,6 +136,25 @@ internal fun XPro3ModeUi(
                 .background(Brush.verticalGradient(listOf(Color(0xFF414344), Color(0xFF222526), Color(0xFF111314))))
                 .border(1.2.dp, Color(0xFF777D80).copy(alpha = 0.70f), bodyShape)
         ) {
+            // Use the supplied 3040×1440 natural-grain leather image on the actual
+            // chassis, not only as an off-screen/page background behind a flat panel.
+            Image(
+                painter = leather,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.12f),
+                            Color.Transparent,
+                            Color.Black.copy(alpha = 0.16f)
+                        )
+                    )
+                )
+            )
             Canvas(Modifier.fillMaxSize()) {
                 drawRoundRect(
                     Color.White.copy(alpha = 0.12f),
@@ -143,6 +162,20 @@ internal fun XPro3ModeUi(
                     size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()),
                     style = Stroke(0.8.dp.toPx())
+                )
+                // Fine top-edge sheen and dark lower seam give the leather body depth
+                // without blurring or tinting the original grain.
+                drawLine(
+                    Color.White.copy(alpha = 0.075f),
+                    Offset(24.dp.toPx(), 2.dp.toPx()),
+                    Offset(size.width - 24.dp.toPx(), 2.dp.toPx()),
+                    1.dp.toPx()
+                )
+                drawLine(
+                    Color.Black.copy(alpha = 0.26f),
+                    Offset(24.dp.toPx(), size.height - 2.dp.toPx()),
+                    Offset(size.width - 24.dp.toPx(), size.height - 2.dp.toPx()),
+                    1.2.dp.toPx()
                 )
             }
         }

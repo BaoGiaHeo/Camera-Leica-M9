@@ -38,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -95,7 +96,7 @@ internal fun XPro3ModeUi(
     focusFraction: Float,
     focusText: String,
     zoomText: String,
-    horizonRollDegrees: Float,
+    horizonRollDegrees: State<Float>,
     batteryPercent: Int,
     hudHidden: Boolean,
     lunaMode: String,
@@ -276,7 +277,7 @@ internal fun XPro3ModeUi(
                 )
                 // Reuse the camera's filtered gravity/rotation-vector level sensor.
                 // The gold bubble stays centered; the line rotates with actual device roll.
-                val safeRoll = horizonRollDegrees.takeIf { it.isFinite() }?.coerceIn(-45f, 45f) ?: 0f
+                val safeRoll = horizonRollDegrees.value.takeIf { it.isFinite() }?.coerceIn(-45f, 45f) ?: 0f
                 val balanced = kotlin.math.abs(safeRoll) <= 0.5f
                 val radians = Math.toRadians(-safeRoll.toDouble())
                 val center = Offset(size.width * 0.5f, size.height * 0.5f)

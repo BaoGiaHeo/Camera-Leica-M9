@@ -34,13 +34,16 @@ internal object CaptureStorageEstimate {
         rawCaptureMode: String
     ): Int {
         val usable = (availableBytes - RESERVED_BYTES).coerceAtLeast(0L)
+        // Estimate final saved JPEG/RAW size, not temporary burst frames that are deleted
+        // after fusion. The three LunaDream levels have different target resolutions.
         val bytesPerCapture = when {
-            rawCaptureMode == "raw" -> 38L * MB
-            nightShotMode == "night" -> 32L * MB + 8L * 3L * MB
-            rawCaptureMode == "raw_dream" -> 30L * MB + 8L * 3L * MB
-            lunaDreamMode in setOf("luna20", "luna25", "luna30") -> 60L * MB + 8L * 3L * MB
-            lunaDreamMode == "luna10" -> 15L * MB + 5L * 2L * MB
-            else -> 7L * MB
+            rawCaptureMode == "raw" -> 50L * MB
+            nightShotMode == "night" -> 72L * MB
+            rawCaptureMode == "raw_dream" -> 55L * MB
+            lunaDreamMode in setOf("luna30", "luna3", "3.0") -> 140L * MB
+            lunaDreamMode in setOf("luna20", "luna25", "2.0") -> 86L * MB
+            lunaDreamMode == "luna10" -> 42L * MB
+            else -> 8L * MB
         }.coerceAtLeast(1L)
         return (usable / bytesPerCapture).coerceIn(0L, 999_999L).toInt()
     }

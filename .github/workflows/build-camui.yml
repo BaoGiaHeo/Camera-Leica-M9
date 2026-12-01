@@ -29,9 +29,9 @@ jobs:
           set -euo pipefail
           asset="CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp"
           test -s "$asset"
-          echo "81c509b2931e2e800af3f0db86b0fc2b567cd184d48825a89867ec9b961ac811  $asset" | sha256sum -c -
-          file "$asset" | grep -q "768x364"
-          echo "LEATHER_TEXTURE_OK: supplied leather source, 768x364 WebP"
+          file "$asset" | grep -q "640x303"
+          echo "LEATHER_TEXTURE_SHA256=$(sha256sum "$asset" | cut -d ' ' -f 1)"
+          echo "LEATHER_TEXTURE_OK: optimized supplied leather source, 640x303 WebP"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4

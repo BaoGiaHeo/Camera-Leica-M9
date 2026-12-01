@@ -8,9 +8,9 @@ enum class JpegTileResampler(internal val nativeMode: Int) {
 }
 
 /** Only the selected LunaDream version controls which output resampler is used. */
-internal fun lunaDreamTileResampler(modeId: String): JpegTileResampler = when (modeId.lowercase()) {
-    "luna20" -> JpegTileResampler.HQ_BICUBIC
-    "luna30" -> JpegTileResampler.LUNA_UP_LANCZOS2
+internal fun lunaDreamTileResampler(modeId: String): JpegTileResampler = when (normalizeLunaDreamModeId(modeId)) {
+    "luna10" -> JpegTileResampler.HQ_BICUBIC
+    "luna20" -> JpegTileResampler.LUNA_UP_LANCZOS2
     else -> JpegTileResampler.BILINEAR
 }
 

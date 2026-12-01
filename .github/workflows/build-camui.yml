@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.2.0 HQ, Luna UP and Night Shot Tone Pad
-# Build and test Fujifilm Mode 6.2.0; validate separate HQ/Luna UP tile paths and direct Night Shot COLOR Tone Pad.
+name: FujiFilm Mode 2.6.1 Watermark-aware LunaDream
+# Build and test the watermark-aware photo/canvas pixel budgeting while keeping LunaDream merge and resampler algorithms unchanged.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1"]
   workflow_dispatch:
 
 permissions:
@@ -49,11 +49,11 @@ jobs:
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Package 6.2.0 camera, Tone Pad and dedicated upscaler source bundle
+      - name: Package 2.6.1 camera and watermark-aware LunaDream source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.2.0-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-2.6.1-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
@@ -65,6 +65,7 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/ImageSink.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkGeometry.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkRenderer.kt \
+            CamUI-src/app/src/main/java/com/example/camui/WatermarkFinalizer.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkPanelScreen.kt \
             CamUI-src/app/src/test/java/com/example/camui/ColorPipelineParamsPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/WatermarkLayoutMigrationTest.kt \
@@ -100,11 +101,11 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable APKs
+      - name: Upload installable 2.6.1 APKs
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.2.0-APK-and-source
+          name: FujiFilm-Mode-2.6.1-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
             source-artifacts/FujiFilm-Mode-6.2.0-source-files.zip

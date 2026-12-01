@@ -109,7 +109,9 @@ object PhotoOutputResolution {
     fun interpolateToMp(
         context: Context, uri: Uri, targetPixels: Long,
         targetHeightOverWidth: Float? = null, adaptiveMinimumPixels: Long? = null,
-        useNativeTileEncoder: Boolean = false, tileModeLabel: String? = null
+        useNativeTileEncoder: Boolean = false,
+        tileModeLabel: String? = null,
+        tileResampler: JpegTileResampler = JpegTileResampler.BILINEAR
     ): PhotoOutputResult? {
         require(targetPixels in MIN_OUTPUT_PIXELS..250_000_000L) {
             "Unsupported output pixel target"
@@ -117,14 +119,40 @@ object PhotoOutputResolution {
         if (adaptiveMinimumPixels != null || useNativeTileEncoder) {
             if (adaptiveMinimumPixels != null) {
                 require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS) {
-                    "LunaDream 3.0 keeps a 180MP target; the minimum floor allows only 1% for 16px dimension alignment"
+                    "LunaDream 3.0 keeps a fixed 180MP output target; the minimum floor allows only 1% for 16px dimension alignment"
+                }
+                require(targetPixels == Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS) {
+                    "Luna UP is restricted to the LunaDream 3.0 180MP target."
+                }
+                require(tileResampler == JpegTileResampler.LUNA_UP_LANCZOS2) {
+                    "LunaDream 3.0 must use the Luna UP resampler."
+                }
+            }
+            when (tileResampler) {
+                JpegTileResampler.HQ_BICUBIC -> {
+                    require(adaptiveMinimumPixels == null && targetPixels == 108_000_000L) {
+                        "HQ is reserved for the LunaDream 2.0 108MP output path."
+                    }
+                }
+                JpegTileResampler.LUNA_UP_LANCZOS2 -> {
+                    require(adaptiveMinimumPixels == Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS &&
+                        targetPixels == Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS
+                    ) { "Luna UP is reserved for the LunaDream 3.0 180MP output path." }
+                }
+                JpegTileResampler.BILINEAR -> {
+                    require(adaptiveMinimumPixels == null) {
+                        "LunaDream 3.0 cannot use the legacy bilinear resampler."
+                    }
                 }
             }
             val minimumPixels = adaptiveMinimumPixels ?: (targetPixels * 990L / 1000L)
-            val modeLabel = tileModeLabel ?: when {
-                adaptiveMinimumPixels != null -> "LunaDream 3.0"
-                targetPixels >= 145_000_000L -> "LunaDream 2.5"
-                else -> "LunaDream 2.0"
+            val modeLabel = tileModeLabel ?: when (tileResampler) {
+                JpegTileResampler.HQ_BICUBIC -> "HQ"
+                JpegTileResampler.LUNA_UP_LANCZOS2 -> "Luna UP"
+                JpegTileResampler.BILINEAR -> when {
+                    targetPixels >= 145_000_000L -> "LunaDream 2.5"
+                    else -> "LunaDream legacy"
+                }
             }
             return interpolateToMpByTiles(
                 context = context,
@@ -132,8 +160,12 @@ object PhotoOutputResolution {
                 targetPixels = targetPixels,
                 targetHeightOverWidth = targetHeightOverWidth,
                 minimumPixels = minimumPixels,
-                modeLabel = modeLabel
+                modeLabel = modeLabel,
+                tileResampler = tileResampler
             )
+        }
+        require(tileResampler == JpegTileResampler.BILINEAR) {
+            "A high-resolution tile resampler requires the native tile encoder."
         }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val temp = File(context.cacheDir, "fuji-lunadream-$stamp.jpg")
@@ -361,7 +393,8 @@ object PhotoOutputResolution {
         targetPixels: Long,
         targetHeightOverWidth: Float?,
         minimumPixels: Long,
-        modeLabel: String
+        modeLabel: String,
+        tileResampler: JpegTileResampler
     ): PhotoOutputResult? {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val filePrefix = modeLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
@@ -435,6 +468,7 @@ object PhotoOutputResolution {
                 cropWidth = geometry.sourceWidth,
                 cropHeight = geometry.sourceHeight,
                 quality = 98,
+                resamplerAlgorithm = tileResampler.nativeMode,
                 deadlineElapsedRealtimeMs = deadlineMs
             )
             check(nativeFailure == null) {
@@ -494,7 +528,7 @@ object PhotoOutputResolution {
             watchdog.finish()
             Log.i(
                 TAG,
-                "LUNADREAM_TILE_SUCCESS mode=$modeLabel requestedMP=${targetPixels / 1_000_000L} " +
+                "LUNADREAM_TILE_SUCCESS mode=$modeLabel resampler=${tileResampler.name} requestedMP=${targetPixels / 1_000_000L} " +
                     "minimumMP=${minimumPixels / 1_000_000L} source=${sourceWidth}x$sourceHeight " +
                     "crop=${geometry.sourceWidth}x${geometry.sourceHeight} " +
                     "output=${width}x$height pixels=$outputPixels tileRows=64 " +

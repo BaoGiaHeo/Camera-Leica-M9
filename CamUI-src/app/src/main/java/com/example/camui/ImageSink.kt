@@ -36,7 +36,8 @@ internal class WatermarkedFrame private constructor(
     internal val intentionalSkip: Boolean,
     internal val verificationRegion: Rect?,
     internal val verificationBackgroundColor: Int,
-    internal val verificationBaseline: String?
+    internal val verificationBaseline: String?,
+    internal val photoContentRegion: Rect?
 ) {
     companion object {
         internal fun fromWatermarkStage(
@@ -50,7 +51,8 @@ internal class WatermarkedFrame private constructor(
             intentionalSkip: Boolean,
             verificationRegion: Rect?,
             verificationBackgroundColor: Int,
-            verificationBaseline: String?
+            verificationBaseline: String?,
+            photoContentRegion: Rect? = null
         ): WatermarkedFrame = WatermarkedFrame(
             uri = uri,
             bitmap = bitmap,
@@ -62,7 +64,8 @@ internal class WatermarkedFrame private constructor(
             intentionalSkip = intentionalSkip,
             verificationRegion = verificationRegion,
             verificationBackgroundColor = verificationBackgroundColor,
-            verificationBaseline = verificationBaseline
+            verificationBaseline = verificationBaseline,
+            photoContentRegion = photoContentRegion
         )
     }
 }
@@ -75,10 +78,17 @@ internal object WatermarkStage {
         sourceExif: Map<String, String>,
         verificationRegion: Rect?,
         verificationBackgroundColor: Int,
-        unwatermarkedBitmap: Bitmap
+        unwatermarkedBitmap: Bitmap,
+        photoContentRegion: Rect? = null
     ): WatermarkedFrame {
         require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0)
         require(!unwatermarkedBitmap.isRecycled && unwatermarkedBitmap.width > 0 && unwatermarkedBitmap.height > 0)
+        photoContentRegion?.let { rect ->
+            require(rect.left >= 0 && rect.top >= 0 && rect.right <= bitmap.width &&
+                rect.bottom <= bitmap.height && rect.width() >= 2 && rect.height() >= 2) {
+                "Watermark photo-content rectangle is outside the rendered canvas"
+            }
+        }
         // The renderer adds an outer frame/footer to many templates. Verification covers
         // that footer, not the original photo rectangle, so the coordinate baseline is
         // the known flat template background rather than a differently-sized photo bitmap.
@@ -92,7 +102,7 @@ internal object WatermarkStage {
         Log.i(
             "FUJI_WATERMARK",
             "BASELINE_READY source=${unwatermarkedBitmap.width}x${unwatermarkedBitmap.height} " +
-                "rendered=${bitmap.width}x${bitmap.height} region=$verificationRegion"
+                "rendered=${bitmap.width}x${bitmap.height} region=$verificationRegion photo=$photoContentRegion"
         )
         return WatermarkedFrame.fromWatermarkStage(
             uri = uri,
@@ -105,7 +115,8 @@ internal object WatermarkStage {
             intentionalSkip = false,
             verificationRegion = verificationRegion,
             verificationBackgroundColor = verificationBackgroundColor,
-            verificationBaseline = baseline
+            verificationBaseline = baseline,
+            photoContentRegion = photoContentRegion
         )
     }
 
@@ -130,6 +141,9 @@ internal object WatermarkStage {
         val match = Regex(
             "FM-WM-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+);BG=(-?\\d+);BASE=([A-Za-z0-9+/=]+)"
         ).find(description)
+        val photoMatch = Regex(
+            "FM-WM-PHOTO-RECT=(-?\\d+),(-?\\d+),(-?\\d+),(-?\\d+)"
+        ).find(description)
         val printed = marker == "FM-WM=1"
         val skipped = marker == "FM-WM=0"
         require(printed || skipped) {
@@ -137,6 +151,17 @@ internal object WatermarkStage {
         }
         if (printed) require(match != null) {
             "Watermark is marked printed but its pixel-verification sample is missing"
+        }
+        val photoValues = photoMatch?.groupValues
+        val photoRect = photoValues?.let {
+            Rect(it[1].toInt(), it[2].toInt(), it[3].toInt(), it[4].toInt())
+        }
+        if (printed) require(photoRect != null &&
+            photoRect.left >= 0 && photoRect.top >= 0 &&
+            photoRect.right <= width && photoRect.bottom <= height &&
+            photoRect.width() >= 2 && photoRect.height() >= 2
+        ) {
+            "Watermarked tile JPEG is missing a valid photo-content rectangle"
         }
         val values = match?.groupValues
         return WatermarkedFrame.fromWatermarkStage(
@@ -153,7 +178,8 @@ internal object WatermarkStage {
             },
             verificationBackgroundColor = values?.get(5)?.toInt()
                 ?: android.graphics.Color.BLACK,
-            verificationBaseline = values?.get(6)
+            verificationBaseline = values?.get(6),
+            photoContentRegion = photoRect
         )
     }
 
@@ -175,7 +201,8 @@ internal object WatermarkStage {
             intentionalSkip = true,
             verificationRegion = null,
             verificationBackgroundColor = android.graphics.Color.BLACK,
-            verificationBaseline = null
+            verificationBaseline = null,
+            photoContentRegion = null
         )
     }
 
@@ -352,7 +379,8 @@ internal object ImageSink {
                 verifiedMarker,
                 frame.verificationRegion.takeIf { regionVerified == true },
                 frame.verificationBackgroundColor,
-                frame.verificationBaseline
+                frame.verificationBaseline,
+                frame.photoContentRegion
             )
             // FileProvider is a private staging/self-test URI, not a MediaStore row.
             // Its provider does not support external metadata updates. The EXIF orientation
@@ -412,7 +440,8 @@ internal object ImageSink {
         marker: String,
         verificationRegion: Rect?,
         verificationBackgroundColor: Int = android.graphics.Color.BLACK,
-        verificationBaseline: String? = null
+        verificationBaseline: String? = null,
+        photoContentRegion: Rect? = null
     ) {
         val descriptor = context.contentResolver.openFileDescriptor(uri, "rw")
             ?: error("Cannot open final image EXIF descriptor")
@@ -430,15 +459,21 @@ internal object ImageSink {
                 setAttribute(ExifInterface.TAG_USER_COMMENT, marker)
                 val originalDescription = sourceExif[ExifInterface.TAG_IMAGE_DESCRIPTION].orEmpty()
                     .lineSequence()
-                    .filterNot { it.startsWith("FM-WM-RECT=") }
+                    .filterNot {
+                        it.startsWith("FM-WM-RECT=") || it.startsWith("FM-WM-PHOTO-RECT=")
+                    }
                     .joinToString("\n")
                 val regionDescription = verificationRegion?.let {
                     val baseline = verificationBaseline ?: error("Watermark verification baseline is missing")
                     "FM-WM-RECT=${it.left},${it.top},${it.right},${it.bottom};BG=$verificationBackgroundColor;BASE=$baseline"
                 }
+                val photoDescription = photoContentRegion?.let {
+                    "FM-WM-PHOTO-RECT=${it.left},${it.top},${it.right},${it.bottom}"
+                }
                 val description = listOfNotNull(
                     originalDescription.takeIf { it.isNotBlank() },
-                    regionDescription
+                    regionDescription,
+                    photoDescription
                 ).joinToString("\n")
                 if (description.isNotBlank()) {
                     setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, description)

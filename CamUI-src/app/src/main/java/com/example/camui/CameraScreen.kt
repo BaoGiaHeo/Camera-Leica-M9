@@ -1386,6 +1386,7 @@ fun CameraScreen(
     var latestAlbumThumbnail by remember {
         mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null)
     }
+    var thumbnailRequestKey by remember { mutableIntStateOf(0) }
     fun queryLatestGalleryPhoto(): Uri? {
         val projection = arrayOf(MediaStore.Images.Media._ID)
         val selection = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -1433,22 +1434,37 @@ fun CameraScreen(
             }
         }
     }
-    LaunchedEffect(isProcessing, lastUri) {
-        if (isProcessing) return@LaunchedEffect
-        delay(180L)
-        val uri = lastUri ?: withContext(Dispatchers.IO) { queryLatestGalleryPhoto() }
-        if (uri != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val thumbnail = runCatching {
-                withContext(Dispatchers.IO) {
-                    context.contentResolver.loadThumbnail(uri, Size(160, 160), null)
-                }
-            }.getOrNull()
-            if (thumbnail != null) {
-                latestAlbumThumbnail = thumbnail.asImageBitmap()
-                if (lastUri == null) lastUri = uri
+    LaunchedEffect(isProcessing, lastUri, thumbnailRequestKey) {
+        if (isProcessing || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@LaunchedEffect
+
+        // Resolve the exact image URI captured by this session; only query MediaStore
+        // when this screen has not published a capture URI yet.
+        val targetUri = lastUri ?: withContext(Dispatchers.IO) { queryLatestGalleryPhoto() }
+        if (targetUri == null) return@LaunchedEffect
+
+        var thumbnail: android.graphics.Bitmap? = null
+        repeat(4) { attempt ->
+            if (thumbnail == null) {
+                thumbnail = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.loadThumbnail(targetUri, Size(160, 160), null)
+                    }
+                }.getOrNull()
             }
+            // MediaStore can take a short moment to expose the final item after IS_PENDING=0.
+            if (thumbnail == null && attempt < 3) delay(110L)
+        }
+
+        val loaded = thumbnail
+        if (loaded != null && !isProcessing && (lastUri == null || lastUri == targetUri)) {
+            latestAlbumThumbnail = loaded.asImageBitmap()
+            if (lastUri == null) lastUri = targetUri
+            android.util.Log.d("FUJI_THUMBNAIL", "Gallery thumbnail refreshed uri=$targetUri")
+        } else if (loaded == null) {
+            android.util.Log.w("FUJI_THUMBNAIL", "Could not load gallery thumbnail uri=$targetUri")
         }
     }
+
     var captureTimestampForThumbnail by remember { mutableLongStateOf(0L) }
     var captureStartedRealtimeForThumbnail by remember { mutableLongStateOf(0L) }
     var thumbnailLatencyRecordedForCapture by remember { mutableLongStateOf(0L) }
@@ -1458,7 +1474,6 @@ fun CameraScreen(
     var zoomRecompositionsAtCapture by remember { mutableLongStateOf(0L) }
     var droppedFrameReportsAtCapture by remember { mutableLongStateOf(0L) }
     var thumb by remember { mutableStateOf<ImageBitmap?>(null) }
-    var thumbnailRequestKey by remember { mutableIntStateOf(0) }
     var camera by remember { mutableStateOf<Camera?>(null) }
 
     fun applyEvCommandNow(index: Int, persist: Boolean) {
@@ -9960,6 +9975,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 XPro3ModeUi(
                     modifier = Modifier.fillMaxSize(),
                     leather = bgLeatherPainter,
+                    logo = painterResource(R.drawable.fujifilm_logo_white),
+                    albumThumbnail = latestAlbumThumbnail,
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
                     shutterFraction = cameraUiShutterFraction.floatValue,
@@ -9980,6 +9997,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     filterItems = xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
+                    onNight = { cameraUiActions.onCycleNightShot() },
                     onHud = { cameraUiActions.onFullscreenPreview() },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },

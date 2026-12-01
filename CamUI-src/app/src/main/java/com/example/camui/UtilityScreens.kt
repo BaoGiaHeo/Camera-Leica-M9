@@ -3602,11 +3602,10 @@ fun applyCameraWatermark(
         ?: aperture.trim().takeIf { it.isNotBlank() }?.let {
             if (it.startsWith("f/", true)) it else "f/" + it.removePrefix("F")
         }.orEmpty()
-    val exposureSeconds = parseWatermarkExifNumber(sourceExif[ExifInterface.TAG_EXPOSURE_TIME])
-    val shutterValue = exposureSeconds?.takeIf { it > 0.0 }?.let { seconds ->
-        if (seconds >= 0.4) String.format(Locale.US, "%.1fs", seconds).replace(".0s", "s")
-        else "1/" + (1.0 / seconds).roundToInt().coerceAtLeast(1) + "s"
-    } ?: shutter.trim().takeIf { it.isNotBlank() }?.let { if (it.endsWith("s", true)) it else it + "s" }.orEmpty()
+    val shutterValue = WatermarkShutterFormatter.format(
+        exifExposureTime = sourceExif[ExifInterface.TAG_EXPOSURE_TIME],
+        cameraShutter = shutter
+    )
     val isoRaw = sourceExif["PhotographicSensitivity"]
         ?: sourceExif[ExifInterface.TAG_ISO_SPEED_RATINGS]
         ?: iso

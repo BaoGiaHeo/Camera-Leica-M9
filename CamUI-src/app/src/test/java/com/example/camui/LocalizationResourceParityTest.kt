@@ -4,6 +4,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.w3c.dom.Element
 
@@ -40,18 +41,30 @@ class LocalizationResourceParityTest {
     }
 
     @Test
-    fun lunaDreamTierNamesAnd180MegapixelDescriptionsStayUnambiguous() {
+    fun onlyTwoLunaDreamTiersAndTheirMegapixelTargetsAreAdvertised() {
         val english = readStringResources(File("src/main/res/values/strings.xml"))
         val vietnamese = readStringResources(File("src/main/res/values-vi/strings.xml"))
 
-        assertEquals("LunaDream 2.5", english.getValue("lunadream_25_title"))
-        assertEquals("LunaDream 2.5", vietnamese.getValue("lunadream_25_title"))
-        assertEquals("LunaDream 3.0", english.getValue("lunadream_30_title"))
-        assertEquals("LunaDream 3.0", vietnamese.getValue("lunadream_30_title"))
-        assertTrue(english.getValue("lunadream_25_subtitle").contains("180 MP"))
-        assertTrue(vietnamese.getValue("lunadream_25_subtitle").contains("180 MP"))
-        assertTrue(english.getValue("lunadream_30_subtitle").contains("180 MP"))
-        assertTrue(vietnamese.getValue("lunadream_30_subtitle").contains("180 MP"))
+        assertEquals("LunaDream 1.0", english.getValue("lunadream_15_title"))
+        assertEquals("LunaDream 1.0", vietnamese.getValue("lunadream_15_title"))
+        assertEquals("LunaDream 2.0", english.getValue("lunadream_20_title"))
+        assertEquals("LunaDream 2.0", vietnamese.getValue("lunadream_20_title"))
+        assertTrue(english.getValue("lunadream_15_subtitle").contains("50 MP"))
+        assertTrue(vietnamese.getValue("lunadream_15_subtitle").contains("50 MP"))
+        assertTrue(english.getValue("lunadream_20_subtitle").contains("108 MP"))
+        assertTrue(vietnamese.getValue("lunadream_20_subtitle").contains("108 MP"))
+
+        // Legacy resource keys are migration aliases, not separately advertised models.
+        for (key in listOf("lunadream_25_title", "lunadream_30_title")) {
+            assertEquals("LunaDream 2.0", english.getValue(key))
+            assertEquals("LunaDream 2.0", vietnamese.getValue(key))
+        }
+        for (key in listOf("lunadream_25_subtitle", "lunadream_30_subtitle")) {
+            assertTrue(english.getValue(key).contains("108 MP"))
+            assertTrue(vietnamese.getValue(key).contains("108 MP"))
+            assertFalse(english.getValue(key).contains("180 MP"))
+            assertFalse(vietnamese.getValue(key).contains("180 MP"))
+        }
     }
 
     @Test

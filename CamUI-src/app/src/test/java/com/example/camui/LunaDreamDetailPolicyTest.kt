@@ -63,16 +63,18 @@ class LunaDreamDetailPolicyTest {
     }
 
     @Test
-    fun onlyLunaDream30UsesTheEnhancedMicroTextureProfile() {
+    fun enhancedMicroTextureProfileIsBoundedForLunaDream20() {
         assertEquals(0.18f, lunaDreamFineTextureStrength(enhancedProfile = true), 0.0001f)
         assertEquals(0.08f, lunaDreamFineTextureStrength(enhancedProfile = false), 0.0001f)
     }
 
     @Test
-    fun twoLunaDreamVersionsUseTheirBoundedTextureProfiles() {
+    fun currentAndLegacyIdsResolveToTheTwoBoundedTextureProfiles() {
         assertEquals(0.08f, lunaDreamFineTextureStrength("luna10")!!, 0.0001f)
+        assertEquals(0.08f, lunaDreamFineTextureStrength("luna15")!!, 0.0001f)
         assertEquals(0.18f, lunaDreamFineTextureStrength("luna20")!!, 0.0001f)
+        assertEquals(0.18f, lunaDreamFineTextureStrength("luna25")!!, 0.0001f)
+        assertEquals(0.18f, lunaDreamFineTextureStrength("luna30")!!, 0.0001f)
         org.junit.Assert.assertNull(lunaDreamFineTextureStrength("off"))
-        org.junit.Assert.assertNull(lunaDreamFineTextureStrength("luna30"))
     }
 }

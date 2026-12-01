@@ -715,7 +715,7 @@ object PhotoOutputResolution {
     ): String {
         require(cropWidth > 0 && cropHeight > 0 && outputWidth > 0 && outputHeight > 0)
 
-        fun mapRect(left: Int, top: Int, right: Int, bottom: Int): Rect? {
+        fun mapRect(left: Int, top: Int, right: Int, bottom: Int): IntArray? {
             val clippedLeft = left.coerceIn(cropLeft, cropLeft + cropWidth)
             val clippedTop = top.coerceIn(cropTop, cropTop + cropHeight)
             val clippedRight = right.coerceIn(cropLeft, cropLeft + cropWidth)
@@ -733,7 +733,7 @@ object PhotoOutputResolution {
             val newBottom = kotlin.math.ceil(
                 (clippedBottom - cropTop).toDouble() * outputHeight / cropHeight
             ).toInt().coerceIn(newTop + 1, outputHeight)
-            return Rect(newLeft, newTop, newRight, newBottom)
+            return intArrayOf(newLeft, newTop, newRight, newBottom)
         }
 
         val watermarkPattern = Regex(
@@ -747,7 +747,7 @@ object PhotoOutputResolution {
                 val mapped = mapRect(
                     values[1].toInt(), values[2].toInt(), values[3].toInt(), values[4].toInt()
                 ) ?: return@mapNotNull null
-                return@mapNotNull "FM-WM-RECT=${mapped.left},${mapped.top},${mapped.right},${mapped.bottom};BG=${values[5]};BASE=${values[6]}"
+                return@mapNotNull "FM-WM-RECT=${mapped[0]},${mapped[1]},${mapped[2]},${mapped[3]};BG=${values[5]};BASE=${values[6]}"
             }
             val photo = photoPattern.matchEntire(line)
             if (photo != null) {
@@ -755,7 +755,7 @@ object PhotoOutputResolution {
                 val mapped = mapRect(
                     values[1].toInt(), values[2].toInt(), values[3].toInt(), values[4].toInt()
                 ) ?: return@mapNotNull null
-                return@mapNotNull "FM-WM-PHOTO-RECT=${mapped.left},${mapped.top},${mapped.right},${mapped.bottom}"
+                return@mapNotNull "FM-WM-PHOTO-RECT=${mapped[0]},${mapped[1]},${mapped[2]},${mapped[3]}"
             }
             line.takeIf { it.isNotBlank() }
         }.joinToString("\n")

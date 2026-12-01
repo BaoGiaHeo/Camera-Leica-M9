@@ -131,8 +131,8 @@ internal fun XPro3ModeUi(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val sx = maxWidth.value / 1536f
         val sy = maxHeight.value / 688f
-        val previewContainerWidth = maxWidth
-        val previewContainerHeight = maxHeight
+        val previewContainerWidth = px(748f)
+        val previewContainerHeight = py(552f)
         fun px(value: Float): Dp = (value * sx).dp
         fun py(value: Float): Dp = (value * sy).dp
         fun spx(value: Float) = (value * ((sx + sy) / 2f)).coerceAtLeast(0.75f).sp

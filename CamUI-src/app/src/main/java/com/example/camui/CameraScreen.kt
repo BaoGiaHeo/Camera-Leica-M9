@@ -569,7 +569,7 @@ private fun rememberFujiLeatherPainter(): Painter {
     return remember(context) {
         val bitmap = runCatching {
             context.resources.openRawResource(R.drawable.fuji_leather_texture).use { stream ->
-                BitmapFactory.decodeStream(stream)
+                requireNotNull(BitmapFactory.decodeStream(stream)) { "fuji_leather_texture.webp returned no bitmap" }
             }
         }.onFailure {
             Log.w("FujiLeather", "Leather texture could not be decoded; using safe fallback.", it)

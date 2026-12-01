@@ -354,12 +354,19 @@ internal object ImageSink {
                 frame.verificationBackgroundColor,
                 frame.verificationBaseline
             )
-            context.contentResolver.update(
-                frame.uri,
-                ContentValues().apply { put(MediaStore.Images.Media.ORIENTATION, 0) },
-                null,
-                null
-            )
+            // FileProvider is a private staging/self-test URI, not a MediaStore row.
+            // Its provider does not support external metadata updates. The EXIF orientation
+            // was already written through the file descriptor above.
+            if (frame.uri.authority == MediaStore.AUTHORITY) {
+                context.contentResolver.update(
+                    frame.uri,
+                    ContentValues().apply { put(MediaStore.Images.Media.ORIENTATION, 0) },
+                    null,
+                    null
+                )
+            } else {
+                Log.d(TAG, "Skipping MediaStore metadata update for non-MediaStore URI=${frame.uri}")
+            }
             writeMs = android.os.SystemClock.elapsedRealtime() - writeStarted
             onStageDuration?.invoke("Ghi file", writeMs)
 

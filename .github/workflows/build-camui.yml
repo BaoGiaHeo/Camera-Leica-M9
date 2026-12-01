@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.4.1 X-Pro 3 and Watermark validation
+name: FujiFilm Mode 6.4.2 X-Pro 3 and Watermark validation
 # Build and test the watermark-aware photo/canvas pixel budgeting while keeping LunaDream merge and resampler algorithms unchanged.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.1"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2"]
   workflow_dispatch:
 
 permissions:
@@ -30,9 +30,16 @@ jobs:
           asset="CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp"
           test -s "$asset"
           file "$asset" | grep -q "640x303"
+          python3 - "$asset" <<'PY'
+          import pathlib, sys
+          data = pathlib.Path(sys.argv[1]).read_bytes()
+          assert data[:4] == b"RIFF" and data[8:12] == b"WEBP", "Invalid WebP signature"
+          assert int.from_bytes(data[4:8], "little") + 8 == len(data), "Truncated WebP payload"
+          assert data[12:16] in (b"VP8 ", b"VP8L", b"VP8X"), "Unsupported WebP chunk"
+          print(f"WEBP_PAYLOAD_VALID: {len(data)} bytes")
+          PY
           echo "LEATHER_TEXTURE_SHA256=$(sha256sum "$asset" | cut -d ' ' -f 1)"
-          echo "LEATHER_TEXTURE_OK: optimized supplied leather source, 640x303 WebP"
-
+          echo "LEATHER_TEXTURE_OK: 640x303 WebP"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -54,15 +61,15 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.1 APK and instrumentation package
+      - name: Run unit tests and build the 6.4.2 APK and instrumentation package
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Package complete 6.4.1 application source bundle
+      - name: Package complete 6.4.2 application source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.4.1-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.4.2-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
@@ -122,14 +129,14 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.4.1 APK and source
+      - name: Upload installable 6.4.2 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.4.1-APK-and-source
+          name: FujiFilm-Mode-6.4.2-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.4.1-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.4.2-source-files.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -139,57 +146,60 @@ jobs:
           sdkmanager --install "cmdline-tools;latest" --channel=3
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
-      - name: Cold-start smoke test on Android 15 emulator
-        timeout-minutes: 25
+      - name: Quick app cold-start smoke test on Android 15 emulator
+        timeout-minutes: 7
         env:
-          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "60"
+          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "30"
         run: |
           set -euo pipefail
           mkdir -p emulator-artifacts
           sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
-
-          # Start the AVD directly instead of using android-emulator-runner.
-          # That action sends KEYCODE_MENU immediately after sys.boot_completed;
-          # on this runner the input Binder was still unavailable and adb returned
-          # "Failure calling service input: Broken pipe" before our app test began.
-          echo no | avdmanager create avd --force \
-            --name camui_api35 \
-            --package "system-images;android-35;google_apis;x86_64" \
-            --device "pixel_2"
-
-          "$ANDROID_HOME/emulator/emulator" \
-            -avd camui_api35 \
-            -no-window -no-audio -no-snapshot -no-boot-anim \
-            -memory 4096 -cores 2 -gpu swiftshader_indirect -wipe-data \
-            > emulator-artifacts/emulator.log 2>&1 &
+          echo no | avdmanager create avd --force --name camui_api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          "$ANDROID_HOME/emulator/emulator" -avd camui_api35 -no-window -no-audio -no-snapshot -no-boot-anim -memory 4096 -cores 2 -gpu swiftshader_indirect -wipe-data > emulator-artifacts/emulator.log 2>&1 &
           echo $! > emulator-artifacts/emulator.pid
-
           adb start-server
-          timeout 60s adb wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
+          timeout 35s adb wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
           ready=0
-          for i in $(seq 1 180); do
-            boot="$(adb shell getprop sys.boot_completed 2>&1 | tr -d '\\r' || true)"
-            package_service="$(adb shell service check package 2>&1 | tr -d '\\r' || true)"
-            activity_service="$(adb shell service check activity 2>&1 | tr -d '\\r' || true)"
-            printf 'attempt=%s boot=%s package=%s activity=%s\\n' "$i" "$boot" "$package_service" "$activity_service" >> emulator-artifacts/runner-readiness.txt
-            if [ "$boot" = "1" ] && printf "%s" "$package_service" | grep -q found && printf "%s" "$activity_service" | grep -q found; then
-              ready=1
-              break
-            fi
-            sleep 5
+          for i in $(seq 1 45); do
+            boot="$(adb shell getprop sys.boot_completed 2>&1 | tr -d '\r' || true)"
+            if [ "$boot" = "1" ]; then ready=1; break; fi
+            sleep 2
           done
-          adb shell getprop > emulator-artifacts/runner-getprop.txt 2>&1 || true
-          adb shell service list > emulator-artifacts/runner-services.txt 2>&1 || true
           if [ "$ready" -ne 1 ]; then
-            adb logcat -b all -d -v threadtime -t 16000 > emulator-artifacts/runner-boot-failure-logcat.txt 2>&1 || true
-            echo "emulator_framework_not_ready=1" >> emulator-artifacts/command-status.txt
+            adb logcat -b all -d -v threadtime -t 8000 > emulator-artifacts/boot-logcat.txt 2>&1 || true
+            echo "emulator_boot_timeout=1" > emulator-artifacts/result.txt
             exit 21
           fi
-
-          # Dismiss a non-secure emulator keyguard only after system services respond.
-          adb shell wm dismiss-keyguard > emulator-artifacts/dismiss-keyguard.txt 2>&1 || true
-          bash .github/scripts/camui-emulator-smoke-test.sh
-
+          package_ready=0
+          for i in $(seq 1 12); do
+            if adb shell service check package 2>&1 | grep -q found; then package_ready=1; break; fi
+            sleep 1
+          done
+          if [ "$package_ready" -ne 1 ]; then
+            adb logcat -b all -d -v threadtime -t 8000 > emulator-artifacts/package-service-logcat.txt 2>&1 || true
+            echo "package_manager_not_ready=1" > emulator-artifacts/result.txt
+            exit 22
+          fi
+          timeout 60s adb install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > emulator-artifacts/install.txt 2>&1
+          adb logcat -c
+          timeout 45s adb shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emulator-artifacts/start-result.txt 2>&1
+          launched=0
+          for i in $(seq 1 20); do
+            if adb logcat -d -v brief -s ActivityTaskManager:I 2>/dev/null | grep -q "Displayed com.fujiflim.mode/com.example.camui.MainActivity"; then launched=1; break; fi
+            sleep 1
+          done
+          adb shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
+          adb exec-out screencap -p > emulator-artifacts/camera-startup.png 2> emulator-artifacts/screencap-error.txt || true
+          adb logcat -d -v threadtime -t 10000 > emulator-artifacts/logcat-startup.txt 2>&1 || true
+          if [ "$launched" -ne 1 ] || [ ! -s emulator-artifacts/app-pid.txt ]; then
+            echo "activity_not_confirmed=1" > emulator-artifacts/result.txt
+            exit 23
+          fi
+          if grep -Eq "FATAL EXCEPTION|Fatal signal" emulator-artifacts/logcat-startup.txt; then
+            echo "fatal_startup_exception=1" > emulator-artifacts/result.txt
+            exit 24
+          fi
+          echo "PASS: app installed, MainActivity displayed and process remained alive" > emulator-artifacts/result.txt
       - name: Upload emulator inspection
         if: always()
         uses: actions/upload-artifact@v4

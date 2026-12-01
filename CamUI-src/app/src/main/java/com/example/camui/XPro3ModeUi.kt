@@ -333,18 +333,6 @@ internal fun XPro3ModeUi(
                             spotShadowColor = Color.Black
                         }
                 )
-                Row(
-                    Modifier.align(Alignment.BottomCenter).padding(bottom = py(55f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(px(7f))
-                ) {
-                    Text(shutterText, color = Color.White, fontSize = spx(12f),
-                        fontWeight = FontWeight.Bold, style = hudTextStyle)
-                    Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
-                        fontSize = spx(12f), fontWeight = FontWeight.Bold, style = hudTextStyle)
-                    Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
-                        fontSize = spx(12f), fontWeight = FontWeight.Bold, style = hudTextStyle)
-                }
             }
             AnimatedVisibility(
                 visible = focusReticleVisible,
@@ -542,23 +530,6 @@ private fun XProFilterDisplay(
 }
 
 @Composable
-private fun ColumnScope.XProHorizontalControl(
-    label: String,
-    value: String,
-    fraction: Float,
-    onChange: (Float) -> Unit,
-    onAuto: () -> Unit,
-    onFinished: () -> Unit
-) {
-    Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(27.dp))
-        XProSliderTrack(fraction, onChange, onFinished, Modifier.weight(1f).height(29.dp))
-        Text(value.removePrefix("ISO ").take(5), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(35.dp))
-        XProAutoKey(onAuto, Modifier.width(46.dp).height(25.dp))
-    }
-}
-
-@Composable
 private fun ColumnScope.XProEvControl(
     value: Float, minimum: Float, maximum: Float,
     focusMode: Boolean, focusFraction: Float, focusText: String,
@@ -650,12 +621,6 @@ private fun XProSliderTrack(
     }
 }
 
-@Composable
-private fun XProAutoKey(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier.clip(RoundedCornerShape(7.dp)).background(Color(0xFF23343A)).border(1.dp, Color(0xFF50777D), RoundedCornerShape(7.dp)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Text("AUTO", color = Color(0xFF97E8E7), fontSize = 8.sp, fontWeight = FontWeight.Bold)
-    }
-}
 
 @Composable
 private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () -> Unit) {

@@ -11,6 +11,7 @@ import android.content.ContextWrapper
 import android.content.pm.ActivityInfo
 import android.graphics.Point
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.ImageFormat
 import android.media.AudioAttributes
 import android.media.MediaPlayer
@@ -182,6 +183,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.TextStyle
@@ -557,6 +561,22 @@ private fun preferredPhotoRawSize(
             kotlin.math.abs(it.width.toFloat() / it.height.toFloat() - targetAspectRatio)
         }
     )
+}
+
+@Composable
+private fun rememberFujiLeatherPainter(): Painter {
+    val context = LocalContext.current
+    return remember(context) {
+        val bitmap = runCatching {
+            context.resources.openRawResource(R.drawable.fuji_leather_texture).use { stream ->
+                BitmapFactory.decodeStream(stream)
+            }
+        }.onFailure {
+            Log.w("FujiLeather", "Leather texture could not be decoded; using safe fallback.", it)
+        }.getOrNull()
+        bitmap?.asImageBitmap()?.let { BitmapPainter(it) }
+            ?: ColorPainter(Color(0xFF25211D))
+    }
 }
 
 @Composable
@@ -9968,7 +9988,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // Load the real bundled leather material. The old lookup searched for
             // "bg_leather", while the drawable in this project is
             // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.
-            val bgLeatherPainter = painterResource(R.drawable.fuji_leather_texture)
+            val bgLeatherPainter = rememberFujiLeatherPainter()
             LaunchedEffect(xPro3TransitionTarget) {
                 val targetMode = xPro3TransitionTarget ?: return@LaunchedEffect
                 // The overlay fades fully to black first, then the springing label appears.

@@ -28,8 +28,8 @@ android {
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
         // 6.4.1 continues the monotonic install version-code sequence.
-        versionCode = 58
-        versionName = "6.4.1"
+        versionCode = 59
+        versionName = "6.4.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1079,6 +1079,21 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         )
         source = source.replace("HudText(s.ss,", "HudText(s.ss.value,")
         source = source.replace("HudText(s.iso,", "HudText(s.iso.value,")
+        // 6.4.2 removes the obsolete SS/ISO/K/date strip. The live three-line status
+        // panel now owns temperature, wall clock and storage-aware remaining shots.
+        val oldLegacyStatusStrip = """    Row(
+        r(184f, 650f, 790f, 32f),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(d(20f))
+    ) {
+        HudText(s.ss.value, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.iso.value, fs(26f), C.White, family = FontFamily.SansSerif)
+        HudText(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif, shadowEnabled = true)
+        Box(Modifier.width(d(1.5f)).height(d(25f)).background(Color.White.copy(alpha = 0.72f)))
+        HudText(dateTime, fs(24f), C.White, family = FontFamily.SansSerif)
+    }"""
+        check(source.contains(oldLegacyStatusStrip)) { "6.4.2 legacy SS/ISO/K HUD strip anchor missing" }
+        source = source.replace(oldLegacyStatusStrip, "")
         source = source.replace(
             """"K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished""",
             """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished,

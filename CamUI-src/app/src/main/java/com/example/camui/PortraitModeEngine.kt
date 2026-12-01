@@ -26,6 +26,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -608,6 +609,16 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
 }
 
 internal object PortraitModeMath {
+    fun fStopFromSliderFraction(fraction: Float): Float {
+        val normalized = fraction.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
+        return ((1.5f + normalized * 3f) * 10f).roundToInt() / 10f
+    }
+
+    fun sliderFractionFromFStop(fStop: Float): Float {
+        val safe = fStop.takeIf { it.isFinite() }?.coerceIn(1.5f, 4.5f) ?: 2.8f
+        return ((safe - 1.5f) / 3f).coerceIn(0f, 1f)
+    }
+
     fun foregroundOpacity(confidence: Float): Float {
         val value = confidence.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0f
         val t = ((value - 0.30f) / 0.46f).coerceIn(0f, 1f)

@@ -72,20 +72,20 @@ internal object Tuning {
     const val FILM_ROLL_TONE_PAD_HEIGHT_DP = 60
     const val FILM_ROLL_RESET_TOUCH_TARGET_DP = 48
     const val FILM_ROLL_RESET_ICON_SIZE_DP = 24
-    const val LUNA_DREAM_30_STACK_MAX_PIXELS = 48_000_000L
-    const val LUNA_DREAM_30_WORKER_COUNT = 4
-    const val LUNA_DREAM_30_MAX_OUTPUT_PIXELS = 180_000_000L
-    const val LUNA_DREAM_30_MIN_OUTPUT_PIXELS = 178_200_000L
-    const val LUNA_DREAM_30_STAGE_WATCHDOG_FACTOR = 2L
-    const val LUNA_DREAM_30_EXIF_BUDGET_MS = 1_000L
-    const val LUNA_DREAM_30_MERGE_WATCHDOG_MS = 60_000L
-    const val LUNA_DREAM_30_DECODE_BUDGET_MS = 4_000L
-    const val LUNA_DREAM_30_ALIGN_BUDGET_MS = 3_000L
-    const val LUNA_DREAM_30_FUSION_BUDGET_MS = 5_000L
-    const val LUNA_DREAM_30_DETAIL_BUDGET_MS = 10_000L
-    const val LUNA_DREAM_30_ENCODE_BUDGET_MS = 10_000L
-    const val LUNA_DREAM_30_PUBLISH_BUDGET_MS = 5_000L
-    const val LUNA_DREAM_30_VERIFY_BUDGET_MS = 2_000L
+    const val LUNA_DREAM_STACK_MAX_PIXELS = 48_000_000L
+    const val LUNA_DREAM_WORKER_COUNT = 4
+    const val LUNA_DREAM_10_MAX_OUTPUT_PIXELS = 50_000_000L
+    const val LUNA_DREAM_20_MAX_OUTPUT_PIXELS = 108_000_000L
+    const val LUNA_DREAM_STAGE_WATCHDOG_FACTOR = 2L
+    const val LUNA_DREAM_EXIF_BUDGET_MS = 1_000L
+    const val LUNA_DREAM_MERGE_WATCHDOG_MS = 60_000L
+    const val LUNA_DREAM_DECODE_BUDGET_MS = 4_000L
+    const val LUNA_DREAM_ALIGN_BUDGET_MS = 3_000L
+    const val LUNA_DREAM_FUSION_BUDGET_MS = 5_000L
+    const val LUNA_DREAM_DETAIL_BUDGET_MS = 10_000L
+    const val LUNA_DREAM_ENCODE_BUDGET_MS = 10_000L
+    const val LUNA_DREAM_PUBLISH_BUDGET_MS = 5_000L
+    const val LUNA_DREAM_VERIFY_BUDGET_MS = 2_000L
 
     /** Disable press motion when Android's global animator scale is zero. */
     fun isMotionEnabled(context: Context): Boolean = runCatching {

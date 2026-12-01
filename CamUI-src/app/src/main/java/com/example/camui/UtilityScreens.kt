@@ -3793,6 +3793,18 @@ fun applyCameraWatermark(
                 settings.layout,
                 settings.invert
             )
+            // The final JPEG may include a footer or outer margin. Persist the exact
+            // source-photo rectangle so LunaDream can budget model megapixels for the
+            // photograph itself while accounting separately for the added watermark canvas.
+            val photoContentRect = android.graphics.Rect(
+                geometry.photoRect.left.roundToInt().coerceIn(0, outWidth - 1),
+                geometry.photoRect.top.roundToInt().coerceIn(0, outHeight - 1),
+                geometry.photoRect.right.roundToInt().coerceIn(1, outWidth),
+                geometry.photoRect.bottom.roundToInt().coerceIn(1, outHeight)
+            )
+            check(photoContentRect.width() >= 2 && photoContentRect.height() >= 2) {
+                "Watermark photo-content rectangle is invalid"
+            }
             val frame = if (watermarkEnabled) {
                 WatermarkStage.printed(
                     uri,
@@ -3800,7 +3812,8 @@ fun applyCameraWatermark(
                     sourceExif,
                     verificationRect,
                     watermarkBackgroundColor,
-                    unwatermarkedBitmap = sourceBitmap
+                    unwatermarkedBitmap = sourceBitmap,
+                    photoContentRegion = photoContentRect
                 )
             } else {
                 WatermarkStage.filteredWithoutWatermark(uri, finalBitmap, sourceExif)

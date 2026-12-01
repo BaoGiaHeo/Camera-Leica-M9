@@ -96,12 +96,6 @@ object PhotoOutputResolution {
     private const val RESERVED_HEAP_BYTES = 64L * 1024L * 1024L
 
     /**
-     * Center-crop the upright JPEG to the selected frame ratio while preserving the
-     * source pixel density. The crop must not be upscaled back to the uncropped pixel
-     * count: that wastes heap and can cause high-resolution captures to silently keep
-     * their original 4:3 frame.
-     */
-    /**
      * Returns the persisted photo-content area in pixels when a watermark rectangle is
      * present. A null result means the JPEG has no photo/canvas marker and its full area
      * remains the effective image area.
@@ -121,6 +115,12 @@ object PhotoOutputResolution {
         }
     }.getOrNull()
 
+    /**
+     * Center-crop the upright JPEG to the selected frame ratio while preserving the
+     * source pixel density. The crop must not be upscaled back to the uncropped pixel
+     * count: that wastes heap and can cause high-resolution captures to silently keep
+     * their original 4:3 frame.
+     */
     fun applyAspectRatio(
         context: Context,
         uri: Uri,

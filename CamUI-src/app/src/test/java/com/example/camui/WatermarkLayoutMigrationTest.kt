@@ -7,12 +7,16 @@ import org.junit.Test
 
 class WatermarkLayoutMigrationTest {
     @Test
-    fun exposesExactlyEightSupportedWatermarkLayouts() {
+    fun exposesTheNewModernLayoutAlongsideLegacyTemplates() {
         assertEquals(
-            setOf("A", "B", "D", "E", "F", "G", "H", "I"),
+            setOf("A", "B", "D", "E", "F", "G", "H", "I", "J"),
             WatermarkLayoutType.values().map { it.id }.toSet()
         )
-        assertEquals(8, WatermarkLayoutType.values().size)
+        assertEquals(9, WatermarkLayoutType.values().size)
+        assertEquals(WatermarkLayoutType.MODERN, WatermarkLayoutType.fromPreference(null))
+        assertEquals(WatermarkLayoutType.MODERN, WatermarkLayoutType.fromPreference("bar"))
+        assertEquals(WatermarkLayoutType.MODERN, WatermarkLayoutType.fromPreference("modern"))
+        assertEquals("modern", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.MODERN))
         assertFalse(WatermarkLayoutType.values().any { it.name == "CARD" })
     }
 
@@ -43,6 +47,22 @@ class WatermarkLayoutMigrationTest {
     }
 
     @Test
+    fun modernTemplateAddsAnInsetFrameAndSeparateFooterWithoutResizingThePhoto() {
+        val geometry = WatermarkGeometry.build(
+            1920, 1280,
+            WatermarkLayoutSettings(layout = WatermarkLayoutType.MODERN),
+            WatermarkPhotoMetadata(cameraName = "FUJIFILM X-Pro 3", focal35mm = "23mm")
+        )
+        assertEquals(1920f, geometry.photoRect.width, 0.001f)
+        assertEquals(1280f, geometry.photoRect.height, 0.001f)
+        assertTrue(geometry.photoRect.left > 0f)
+        assertTrue(geometry.photoRect.top > 0f)
+        assertTrue(geometry.footerRect!!.top > geometry.photoRect.bottom)
+        assertTrue(geometry.logoRect != null)
+        assertTrue(geometry.metadataRect != null)
+    }
+
+    @Test
     fun dotStylesUseTheRequestedShortSideFooterFraction() {
         val metadata = WatermarkPhotoMetadata(cameraName = "Camera X")
         val light = WatermarkGeometry.build(1920, 1280, WatermarkLayoutSettings(layout = WatermarkLayoutType.DOT_LIGHT), metadata)
@@ -66,6 +86,8 @@ class WatermarkLayoutMigrationTest {
             white,
             watermarkVerificationBackgroundColor(WatermarkLayoutType.BAR, invert = false)
         )
+        assertEquals(dark, watermarkVerificationBackgroundColor(WatermarkLayoutType.MODERN, invert = true))
+        assertEquals(white, watermarkVerificationBackgroundColor(WatermarkLayoutType.MODERN, invert = false))
         assertEquals(
             dark,
             watermarkVerificationBackgroundColor(WatermarkLayoutType.CAPTION, invert = true)

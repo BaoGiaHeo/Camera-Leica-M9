@@ -6069,6 +6069,19 @@ withContext(Dispatchers.Main.immediate) {
                                         android.util.Log.e("FUJI_ORIENTATION", "Capture normalization failed", it)
                                     }.getOrDefault(false)
                                 }
+                                if (!orientationNormalized) {
+                                    rejectSavedCaptureForFailure = true
+                                    rejectedOutputDimensions = withContext(Dispatchers.IO) {
+                                        CaptureDiagnostics.readImageDimensions(context, saved)
+                                    }
+                                    val reason = "Không xác minh được pixel/EXIF sau chuẩn hóa hướng ảnh; từ chối xuất ảnh để tránh lưu nội dung xoay sai."
+                                    CaptureDiagnostics.recordWarning(context, reason)
+                                    CrashContextDiagnostics.recordUiEvent(
+                                        "CAPTURE_ORIENTATION_REJECTED rotation=$captureRotation degrees=$captureRotationDegrees " +
+                                            "expectedWidthOverHeight=$expectedOrientationAspectRatio"
+                                    )
+                                    error(reason)
+                                }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
                                 // RawDream preserves the first sensor DNG as the true RAW master. Its JPEG
                                 // companion is fused from eight JPEG frames using LunaDream 2.0.

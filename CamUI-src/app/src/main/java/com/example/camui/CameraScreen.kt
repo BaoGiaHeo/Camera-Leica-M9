@@ -1768,10 +1768,14 @@ fun CameraScreen(
     var analysisUseCase by remember { mutableStateOf<ImageAnalysis?>(null) }
     var analysisFrameAnalyzer by remember { mutableStateOf<ImageAnalysis.Analyzer?>(null)}
     val imageQuality = appPrefs.getString("image_quality", "Best") ?: "Best"
-    val rawCaptureMode = when (appPrefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
-        "raw_plus", "raw_dream" -> "raw_dream"
-        "raw" -> "raw"
-        else -> "jpeg"
+    var rawCaptureMode by remember {
+        mutableStateOf(
+            when (appPrefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
+                "raw_plus", "raw_dream" -> "raw_dream"
+                "raw" -> "raw"
+                else -> "jpeg"
+            }
+        )
     }
     var uhdCaptureEnabled by remember { mutableStateOf(false) }
     var fhdCaptureEnabled by remember { mutableStateOf(false) }
@@ -1784,18 +1788,12 @@ fun CameraScreen(
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
-    LaunchedEffect(xPro3ModeEnabled, lunaDreamMode, nightShotMode) {
-        if (xPro3ModeEnabled) {
-            val editor = appPrefs.edit()
-            if (lunaDreamMode != "off") {
-                lunaDreamMode = "off"
-                editor.putString("lunadream_mode", "off")
-            }
-            if (nightShotMode != "off") {
-                nightShotMode = "off"
-                editor.putString("nightshot_mode", "off")
-            }
-            editor.apply()
+    LaunchedEffect(xPro3ModeEnabled, nightShotMode) {
+        // Night Shot has no dedicated X-Pro 3 control; keep it off in this surface.
+        // LunaDream is intentionally preserved and can be selected from its new mode key.
+        if (xPro3ModeEnabled && nightShotMode != "off") {
+            nightShotMode = "off"
+            appPrefs.edit().putString("nightshot_mode", "off").apply()
         }
     }
     LaunchedEffect(nightShotMode, mode) {
@@ -5040,7 +5038,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureRawPlus = capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
             val captureUseRawDream20 = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && rawCaptureMode == "raw_dream"
-            val lunaDreamSelected = !xPro3ModeEnabled && !nativeImageProcessingEnabled && !livePhotoEnabled &&
+            val lunaDreamSelected = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 (mode == "Photo" || mode == "Pro") &&
                 (lunaDreamMode != "off" || captureUseRawDream20)
             val lunaDreamJpegCaptureAllowed = LunaDreamCapturePolicy.supportsStackedJpegCapture(
@@ -9942,11 +9940,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         filterDialogVisible = false
                         nightShotTonePadVisible = false
                         if (enable) {
-                            lunaDreamMode = "off"
+                            // Keep the chosen LunaDream 1.0/2.0 mode when entering this UI.
                             nightShotMode = "off"
                             showLunaDream = false
                             appPrefs.edit()
-                                .putString("lunadream_mode", "off")
                                 .putString("nightshot_mode", "off")
                                 .apply()
                             if (xPro3FilterPresets.none { it.first == activeFilter }) {
@@ -9991,17 +9988,24 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusText = if (manualFocusDragActive) String.format(Locale.US, "%.1f", pendingManualFocusValue[0]) else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
                     zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
                     batteryPercent = batteryPercent,
-                    afLocked = focusLocked,
                     hudHidden = previewHudHidden,
+                    lunaMode = when {
+                        rawCaptureMode == "raw" -> "raw"
+                        lunaDreamMode == "luna10" -> "luna10"
+                        lunaDreamMode == "luna20" -> "luna20"
+                        else -> "off"
+                    },
+                    focusReticleX = focusReticleX,
+                    focusReticleY = focusReticleY,
+                    focusReticleVisible = focusReticleVisible && !isProcessing,
+                    focusStatus = centerAfStatus,
                     activeFilter = activeFilter,
                     filterItems = xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
-                    onNight = { cameraUiActions.onCycleNightShot() },
                     onHud = { cameraUiActions.onFullscreenPreview() },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
-                    onAfLock = { cameraUiActions.onAfL(0.5f, 0.5f) },
                     onReturnToStandard = {
                         xPro3ModeEnabled = false
                         appPrefs.edit().putBoolean("xpro3_mode_enabled", false).apply()
@@ -10020,8 +10024,81 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onEvChange = { cameraUiActions.onEvChange(it) },
                     onEvFinished = { commitEvCommand() },
                     onFocusChange = { cameraUiActions.onFocusChange(it) },
-                    onFocusAuto = { cameraUiActions.onFocusAuto() },
                     onFocusFinished = { commitManualFocusCommand() },
+                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
+                    onKelvinFinished = {
+                        appPrefs.edit()
+                            .putBoolean("pro_manual_wb_enabled", manualColorTempEnabled)
+                            .putInt("pro_manual_wb_kelvin", manualColorTemp)
+                            .apply()
+                        camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
+                    },
+                    onLunaModeSelect = { selected ->
+                        when (selected) {
+                            "off" -> {
+                                lunaDreamMode = "off"
+                                rawCaptureMode = "jpeg"
+                                appPrefs.edit()
+                                    .putString("lunadream_mode", "off")
+                                    .putString("raw_capture_mode", "jpeg")
+                                    .apply()
+                                modeActivationMessage = null
+                            }
+                            "luna10", "luna20" -> {
+                                when {
+                                    mode !in setOf("Photo", "Pro") ->
+                                        localizedToast(context, "LunaDream cần chế độ Photo hoặc Pro.", Toast.LENGTH_LONG).show()
+                                    nightShotMode != "off" ->
+                                        localizedToast(context, "Hãy tắt Night Shot trước khi chọn LunaDream.", Toast.LENGTH_LONG).show()
+                                    else -> {
+                                        if (livePhotoEnabled) {
+                                            livePhotoEnabled = false
+                                            appPrefs.edit().putBoolean("live_photo_enabled", false).apply()
+                                        }
+                                        if (nativeImageProcessingEnabled) {
+                                            nativeImageProcessingEnabled = false
+                                            appPrefs.edit().putBoolean("native_image_processing_enabled", false).apply()
+                                        }
+                                        rawCaptureMode = "jpeg"
+                                        lunaDreamMode = selected
+                                        appPrefs.edit()
+                                            .putString("raw_capture_mode", "jpeg")
+                                            .putString("lunadream_mode", selected)
+                                            .apply()
+                                        modeActivationMessage = "LunaDream ${if (selected == "luna10") "1.0" else "2.0"} ĐÃ KÍCH HOẠT"
+                                    }
+                                }
+                            }
+                            "raw" -> {
+                                val activeCamera = camera
+                                val rawSupported = activeCamera?.let { active ->
+                                    runCatching {
+                                        ImageCapture.getImageCaptureCapabilities(active.cameraInfo)
+                                            .supportedOutputFormats.contains(ImageCapture.OUTPUT_FORMAT_RAW)
+                                    }.getOrDefault(false)
+                                } ?: false
+                                when {
+                                    mode != "Pro" ->
+                                        localizedToast(context, "RAW cần chế độ Pro trên camera này.", Toast.LENGTH_LONG).show()
+                                    !rawSupported ->
+                                        localizedToast(context, "Thiết bị/camera hiện tại không hỗ trợ RAW.", Toast.LENGTH_LONG).show()
+                                    nativeImageProcessingEnabled || livePhotoEnabled || nightShotMode != "off" ||
+                                        uhdCaptureEnabled || fhdCaptureEnabled || uhdPlusCaptureEnabled ||
+                                        burstMode || hdrBracketMode || focusBracketMode ->
+                                        localizedToast(context, "RAW không kết hợp với xử lý ảnh, Live Photo, Night Shot, Burst hoặc Bracketing. Hãy tắt các chế độ đó trước.", Toast.LENGTH_LONG).show()
+                                    else -> {
+                                        lunaDreamMode = "off"
+                                        rawCaptureMode = "raw"
+                                        appPrefs.edit()
+                                            .putString("lunadream_mode", "off")
+                                            .putString("raw_capture_mode", "raw")
+                                            .apply()
+                                        modeActivationMessage = "RAW ĐÃ ĐƯỢC CHỌN"
+                                    }
+                                }
+                            }
+                        }
+                    },
                     onZoomFrame = { direction -> queueZoomHoldFrame(direction, uiMinZoom, uiMaxZoom) },
                     onZoomFinished = { finishZoomHold() },
                     onFilterSelect = { selected -> cameraUiActions.onFilterSelect(selected) }

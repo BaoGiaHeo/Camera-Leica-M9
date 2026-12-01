@@ -27,8 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        versionCode = 52
-        versionName = "6.2.0"
+        // Keep the Android versionCode monotonic from the 6.2.0 baseline.
+        versionCode = 53
+        versionName = "2.6.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

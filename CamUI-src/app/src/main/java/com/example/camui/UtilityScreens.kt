@@ -1831,18 +1831,44 @@ fun normalizeCapturedImage(
             )
             setMediaStoreOrientationUpright(context, uri)
 
+            // Do not trust the in-memory dimensions or a successful EXIF write alone.
+            // Reopen the exact saved JPEG that the gallery will read and prove that its
+            // pixel geometry matches the requested physical capture orientation.
+            val storedBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            val storedReadable = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    BitmapFactory.decodeStream(input, null, storedBounds)
+                }
+                storedBounds.outWidth > 0 && storedBounds.outHeight > 0
+            }.getOrDefault(false)
+            val storedOrientation = readExifOrientation(context, uri)
             val finalAspect = finalBitmap.width.toFloat() / finalBitmap.height.coerceAtLeast(1)
-            android.util.Log.d(
+            val storedOrientationVerified = storedReadable &&
+                CaptureOrientationPolicy.isVerifiedUprightOutput(
+                    width = storedBounds.outWidth,
+                    height = storedBounds.outHeight,
+                    orientationIsNormal = storedOrientation == ExifInterface.ORIENTATION_NORMAL,
+                    expectedWidthOverHeight = safeExpectedAspect,
+                    aspectTolerance = aspectTolerance
+                )
+            val orientationVerified = exifWritten && storedOrientationVerified &&
+                storedBounds.outWidth == finalBitmap.width &&
+                storedBounds.outHeight == finalBitmap.height
+            android.util.Log.i(
                 "FUJI_ORIENTATION",
-                "source=" + selected.source + ", degrees=" + selected.degrees +
+                "NORMALIZE_VERIFY source=" + selected.source + ", degrees=" + selected.degrees +
                     ", raw=" + rawBitmap.width + "x" + rawBitmap.height +
                     ", oriented=" + orientedBitmap.width + "x" + orientedBitmap.height +
-                    ", final=" + finalBitmap.width + "x" + finalBitmap.height +
-                    ", expectedAspect=" + safeExpectedAspect +
-                    ", finalAspect=" + finalAspect +
-                    ", orientationError=" + selected.aspectError + ", exifWritten=" + exifWritten
+                    ", memoryFinal=" + finalBitmap.width + "x" + finalBitmap.height +
+                    ", stored=" + storedBounds.outWidth + "x" + storedBounds.outHeight +
+                    ", expectedWidthOverHeight=" + safeExpectedAspect +
+                    ", memoryAspect=" + finalAspect +
+                    ", exif=" + storedOrientation +
+                    ", exifWritten=" + exifWritten +
+                    ", storedReadable=" + storedReadable +
+                    ", verified=" + orientationVerified
             )
-            exifWritten
+            orientationVerified
         } finally {
             if (finalBitmap !== orientedBitmap && !finalBitmap.isRecycled) finalBitmap.recycle()
             if (orientedBitmap !== rawBitmap && !orientedBitmap.isRecycled) orientedBitmap.recycle()

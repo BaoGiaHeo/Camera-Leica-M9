@@ -74,13 +74,11 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/Camera2StillCaptureQualityPolicy.kt \
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/Camera2StillCaptureQualityPolicyTest.kt \
-            CamUI-src/app/src/test/java/com/example/camui/NightShotFusionTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \
             CamUI-src/app/src/main/java/com/example/camui/JpegTileEncoder.kt \
-            CamUI-src/app/src/main/java/com/example/camui/JpegTileResampler.kt \
             CamUI-src/app/src/main/cpp/JpegTileEncoder.cpp \
             CamUI-src/app/src/main/cpp/CMakeLists.txt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamSelfTest.kt \
@@ -93,14 +91,12 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/JpegTileResampler.kt \
             CamUI-src/app/src/test/java/com/example/camui/LunaDreamOutputPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamCapturePolicy.kt \
-            CamUI-src/app/src/main/java/com/example/camui/LunaDreamCapturePolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputGeometry.kt \
             CamUI-src/app/src/test/java/com/example/camui/LunaDreamOutputPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/UtilityScreens.kt \
             CamUI-src/app/src/main/java/com/example/camui/MainActivity.kt \
             CamUI-src/app/src/main/java/com/example/camui/LegacyColorAdjustmentCleanup.kt \
             CamUI-src/app/src/main/java/com/example/camui/NightShotProcessor.kt \
-            CamUI-src/app/src/main/java/com/example/camui/NightShotFusion.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamStageWatchdog.kt \
             CamUI-src/app/src/main/java/com/example/camui/FaceDetectionFrameLimiter.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraLookCatalog.kt \

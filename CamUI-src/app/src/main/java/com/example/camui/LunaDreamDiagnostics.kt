@@ -91,7 +91,7 @@ internal object LunaDreamDiagnostics {
             ).filter { it.isFile && it.length() > 0L }
             if (files.isEmpty()) {
                 "Chưa có lỗi hoặc sự kiện LunaDream nào được ghi nhận.\n\n" +
-                    "Hãy thử chụp bằng LunaDream 1.5 hoặc 2.0. Nếu xử lý thất bại, log nguyên nhân sẽ xuất hiện tại đây."
+                    "Hãy thử chụp bằng LunaDream 1.0 hoặc 2.0. Nếu xử lý thất bại, log nguyên nhân sẽ xuất hiện tại đây."
             } else {
                 files.joinToString(separator = "\n") { it.readText(Charsets.UTF_8) }
             }

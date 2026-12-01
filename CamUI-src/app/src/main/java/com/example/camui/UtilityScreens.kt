@@ -1787,6 +1787,7 @@ fun normalizeCapturedImage(
             mediaStoreDegrees = mediaStoreDegrees,
             cameraXDegrees = cameraXDegrees,
             cameraXAspectError = cameraCandidate.aspectError,
+            rawAspectError = rawCandidate.aspectError,
             aspectTolerance = aspectTolerance
         )
         val selected = when (CaptureOrientationPolicy.chooseSource(

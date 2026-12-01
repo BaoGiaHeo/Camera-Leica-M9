@@ -325,9 +325,16 @@ class MainActivity : AppCompatActivity() {
                 var bootSplashVisible by remember { mutableStateOf(true) }
                 val bootSplashAlpha = remember { Animatable(1f) }
                 LaunchedEffect(Unit) {
-                    // Keep the camera binding alive behind the exact white Fujifilm boot frame.
-                    delay(1_000L)
-                    bootSplashAlpha.animateTo(0f, tween(260, easing = FastOutSlowInEasing))
+                    // Keep the camera/preview bound while an optional user-selected boot sound plays.
+                    val bootPrefs = getSharedPreferences("fujifilm_settings", MODE_PRIVATE)
+                    val bootUri = bootPrefs.getString("boot_sound_uri", null)
+                    if (bootUri.isNullOrBlank()) {
+                        delay(1_000L)
+                    } else {
+                        val played = BootSoundEngine.play(this@MainActivity, bootUri)
+                        if (!played) delay(1_000L)
+                    }
+                    bootSplashAlpha.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
                     bootSplashVisible = false
                 }
                 var page by remember { mutableStateOf("camera") }

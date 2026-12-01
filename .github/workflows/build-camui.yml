@@ -140,20 +140,55 @@ jobs:
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
 
       - name: Cold-start smoke test on Android 15 emulator
-        timeout-minutes: 20
-        uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 25
         env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          # Android 15 stable image is used for repeatable cold-start checks.
-          api-level: "35"
-          target: google_apis
-          channel: stable
-          arch: x86_64
-          profile: pixel_2
-          emulator-options: -no-window -no-audio -no-snapshot -no-boot-anim -memory 4096 -cores 4 -gpu swiftshader_indirect
-          emulator-boot-timeout: 900
-          script: bash .github/scripts/camui-emulator-smoke-test.sh
+          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "60"
+        run: |
+          set -euo pipefail
+          mkdir -p emulator-artifacts
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+
+          # Start the AVD directly instead of using android-emulator-runner.
+          # That action sends KEYCODE_MENU immediately after sys.boot_completed;
+          # on this runner the input Binder was still unavailable and adb returned
+          # "Failure calling service input: Broken pipe" before our app test began.
+          echo no | avdmanager create avd --force \
+            --name camui_api35 \
+            --package "system-images;android-35;google_apis;x86_64" \
+            --device "pixel_2"
+
+          "$ANDROID_HOME/emulator/emulator" \
+            -avd camui_api35 \
+            -no-window -no-audio -no-snapshot -no-boot-anim \
+            -memory 4096 -cores 2 -gpu swiftshader_indirect -wipe-data \
+            > emulator-artifacts/emulator.log 2>&1 &
+          echo $! > emulator-artifacts/emulator.pid
+
+          adb start-server
+          timeout 60s adb wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
+          ready=0
+          for i in $(seq 1 180); do
+            boot="$(adb shell getprop sys.boot_completed 2>&1 | tr -d '\\r' || true)"
+            package_service="$(adb shell service check package 2>&1 | tr -d '\\r' || true)"
+            activity_service="$(adb shell service check activity 2>&1 | tr -d '\\r' || true)"
+            printf 'attempt=%s boot=%s package=%s activity=%s\\n' "$i" "$boot" "$package_service" "$activity_service" >> emulator-artifacts/runner-readiness.txt
+            if [ "$boot" = "1" ] && printf "%s" "$package_service" | grep -q found && printf "%s" "$activity_service" | grep -q found; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          adb shell getprop > emulator-artifacts/runner-getprop.txt 2>&1 || true
+          adb shell service list > emulator-artifacts/runner-services.txt 2>&1 || true
+          if [ "$ready" -ne 1 ]; then
+            adb logcat -b all -d -v threadtime -t 16000 > emulator-artifacts/runner-boot-failure-logcat.txt 2>&1 || true
+            echo "emulator_framework_not_ready=1" >> emulator-artifacts/command-status.txt
+            exit 21
+          fi
+
+          # Dismiss a non-secure emulator keyguard only after system services respond.
+          adb shell wm dismiss-keyguard > emulator-artifacts/dismiss-keyguard.txt 2>&1 || true
+          bash .github/scripts/camui-emulator-smoke-test.sh
 
       - name: Upload emulator inspection
         if: always()

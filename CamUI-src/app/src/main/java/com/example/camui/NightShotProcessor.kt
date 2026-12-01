@@ -908,19 +908,17 @@ object NightShotProcessor {
                 }
             }
 
-            if (mode == MergeMode.MILKY_WAY_STACK) {            } else if (mode == MergeMode.MILKY_WAY_STACK) {
+            if (mode == MergeMode.MILKY_WAY_STACK) {
                 beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 enhanceNightStarPeaks(base!!)
             } else if (mode == MergeMode.LUNA_DREAM_10) {
                 beginStage("khử nhiễu cạnh và phục hồi nét 1.0", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 val detailStartedAt = SystemClock.elapsedRealtime()
-                // 1.0 denoises colour first, then adds a capped luma-only edge residual.
                 applyLunaDream10FinishingPass(base!!) { stageProgress ->
                     runCatching { onProgress?.invoke(stageProgress) }
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             } else if (mode == MergeMode.LUNA_DREAM_20) {
-                val detailStartedAt            ) {
                 val detailStartedAt = SystemClock.elapsedRealtime()
                 beginStage("khử nhiễu sau ghép thời gian", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 applyLunaDreamNoiseReduction(
@@ -939,11 +937,10 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(92 + (stageProgress / 2)) }
                 }
-                val fineTextureModeId = "luna20"
-                val fineTextureStrength = lunaDreamFineTextureStrength(fineTextureModeId)
+                val fineTextureStrength = lunaDreamFineTextureStrength("luna20")
                 if (fineTextureStrength != null) {
                     beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
-                    Log.i(TAG, "LunaDream fine texture recovery: mode=$mode strength=$fineTextureStrength")
+                    Log.i(TAG, "LunaDream 2.0 fine texture recovery: strength=$fineTextureStrength")
                     applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
@@ -1075,84 +1072,6 @@ object NightShotProcessor {
         }
     }
 
-    /**
-     * Night Shot-only parallel implementation of the existing NIGHT_AVERAGE pixel equation.
-     * Each worker owns a disjoint range of one 64-row stripe. The base image is read once and
-     * written once per stripe, keeping the original frame order and per-pixel blend unchanged.
-     */
-    private fun fuseNightAverageFrameParallel(
-        base: Bitmap,
-        current: Bitmap,
-        width: Int,
-        height: Int,
-        shiftX: Int,
-        shiftY: Int,
-        frameIndex: Int,
-        totalMergedFrames: Int,
-        workers: ExecutorService,
-        onProgress: ((Int) -> Unit)? = null
-    ) {
-        check(!base.isRecycled && base.isMutable) {
-            "Night Shot running-average base bitmap must be mutable"
-        }
-        check(!current.isRecycled && current.width == width && current.height == height) {
-            "Night Shot source frame dimensions do not match the reference"
-        }
-        val workerCount = activeWorkerCount(workers)
-        val rowsPerStripe = 64
-        for (top in 0 until height step rowsPerStripe) {
-            val rowCount = min(rowsPerStripe, height - top)
-            val pixelCount = rowCount * width
-            val oldPixels = IntArray(pixelCount)
-            base.getPixels(oldPixels, 0, width, 0, top, width, rowCount)
-
-            val mappedTop = (top + shiftY).coerceIn(0, height - 1)
-            val mappedBottom = (top + rowCount - 1 + shiftY).coerceIn(0, height - 1)
-            val sourceTop = min(mappedTop, mappedBottom)
-            val sourceBottom = max(mappedTop, mappedBottom)
-            val sourceRows = sourceBottom - sourceTop + 1
-            val sourcePixels = IntArray(sourceRows * width)
-            for (row in 0 until sourceRows) {
-                current.getPixels(sourcePixels, row * width, width, 0, sourceTop + row, width, 1)
-            }
-
-            val jobs = (0 until workerCount).map { worker ->
-                Callable {
-                    val from = pixelCount * worker / workerCount
-                    val until = pixelCount * (worker + 1) / workerCount
-                    for (index in from until until) {
-                        val localY = index / width
-                        val x = index % width
-                        val y = top + localY
-                        val sourceX = (x + shiftX).coerceIn(0, width - 1)
-                        val sourceY = (y + shiftY).coerceIn(sourceTop, sourceBottom)
-                        val next = sourcePixels[(sourceY - sourceTop) * width + sourceX]
-                        oldPixels[index] = NightShotFusion.blendPixel(
-                            referenceColor = oldPixels[index],
-                            nextColor = next,
-                            frameIndex = frameIndex
-                        )
-                    }
-                }
-            }
-            workers.invokeAll(jobs).forEach { it.get() }
-            base.setPixels(oldPixels, 0, width, 0, top, width, rowCount)
-            val completedRows = top + rowCount
-            val progressRowInterval = (height / 8).coerceAtLeast(rowsPerStripe)
-            val crossedProgressBoundary = completedRows / progressRowInterval != top / progressRowInterval
-            if (top == 0 || completedRows >= height || crossedProgressBoundary) {
-                val frameFraction = (frameIndex - 1 + completedRows.toFloat() / height) /
-                    totalMergedFrames.toFloat()
-                runCatching { onProgress?.invoke((5 + frameFraction * 90f).toInt()) }
-            }
-        }
-    }
-
-    /**
-     * Multi-core temporal fusion for LunaDream. Each stripe is read before worker threads
-     * process disjoint pixel ranges, then written back once complete. The per-pixel blend
-     * equations intentionally match the serial implementation.
-     */
     private fun fuseLunaDreamFrameParallel(
         base: Bitmap,
         current: Bitmap,

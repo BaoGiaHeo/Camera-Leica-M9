@@ -89,7 +89,6 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/ProcessingModeController.kt \
             CamUI-src/app/src/test/java/com/example/camui/ProcessingModeLunaDreamVersionsTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/JpegTileResampler.kt \
-            CamUI-src/app/src/test/java/com/example/camui/LunaDreamOutputPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamCapturePolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputGeometry.kt \
             CamUI-src/app/src/test/java/com/example/camui/LunaDreamOutputPolicyTest.kt \

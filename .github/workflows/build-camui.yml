@@ -63,7 +63,7 @@ jobs:
 
       - name: Run unit tests and build the 6.4.2 installable APK
         working-directory: CamUI-src
-        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
       - name: Package complete 6.4.2 application source bundle
         if: success()
@@ -131,6 +131,7 @@ jobs:
             CamUI-src/app/src/test/java/com/example/camui/PhotoOutputResolutionWatermarkTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/LegacyCameraLookRecipeTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/FaceDetectionFrameLimiterTest.kt \
+            CamUI-src/app/src/androidTest/java/com/example/camui/FujiLeatherTextureDecodeTest.kt \
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
@@ -145,66 +146,91 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Update Android command-line tools for API 37 preview emulator
-        run: |
-          yes | sdkmanager --licenses --channel=3 >/dev/null
-          sdkmanager --install "cmdline-tools;latest" --channel=3
-          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
-
-      - name: Quick app cold-start smoke test on Android 15 emulator
-        timeout-minutes: 7
-        env:
-          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "30"
+      - name: Fast app launch and leather WebP decode test on emulator
+        timeout-minutes: 8
         run: |
           set -euo pipefail
           mkdir -p emulator-artifacts
-          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
-          echo no | avdmanager create avd --force --name camui_api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          "$ANDROID_HOME/emulator/emulator" -avd camui_api35 -no-window -no-audio -no-snapshot -no-boot-anim -memory 4096 -cores 2 -gpu swiftshader_indirect -wipe-data > emulator-artifacts/emulator.log 2>&1 &
+          # Prefer the same Android 17/API 37 image used by the affected device;
+          # use Android 15 only when the preview image is not published to this SDK channel.
+          if sdkmanager --list --channel=3 2>/dev/null | grep -Fq "system-images;android-37;google_apis;x86_64"; then
+            API_LEVEL=37
+            SYSTEM_IMAGE="system-images;android-37;google_apis;x86_64"
+            AVD_NAME="camui_api37"
+          else
+            API_LEVEL=35
+            SYSTEM_IMAGE="system-images;android-35;google_apis;x86_64"
+            AVD_NAME="camui_api35"
+          fi
+          echo "API_LEVEL=$API_LEVEL" | tee emulator-artifacts/android-api.txt
+          sdkmanager --install "emulator" "$SYSTEM_IMAGE"
+
+          # Both avdmanager and emulator must use the same explicit AVD directory.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/android-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo no | avdmanager create avd --force --name "$AVD_NAME" --package "$SYSTEM_IMAGE" --device "pixel_2"
+          avdmanager list avd > emulator-artifacts/avd-list.txt 2>&1
+          "$ANDROID_HOME/emulator/emulator" -list-avds > emulator-artifacts/emulator-avds.txt 2>&1
+          grep -Fxq "$AVD_NAME" emulator-artifacts/emulator-avds.txt
+
+          "$ANDROID_HOME/emulator/emulator" -avd "$AVD_NAME" -port 5554 \
+            -no-window -no-audio -no-snapshot -no-boot-anim \
+            -memory 4096 -cores 2 -gpu swiftshader_indirect -wipe-data \
+            > emulator-artifacts/emulator.log 2>&1 &
           echo $! > emulator-artifacts/emulator.pid
           adb start-server
-          timeout 35s adb wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
+          timeout 90s adb -s emulator-5554 wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
+
           ready=0
-          for i in $(seq 1 45); do
-            boot="$(adb shell getprop sys.boot_completed 2>&1 | tr -d '\r' || true)"
-            if [ "$boot" = "1" ]; then ready=1; break; fi
+          for i in $(seq 1 60); do
+            boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>&1 | tr -d '\\r' || true)"
+            package_service="$(adb -s emulator-5554 shell service check package 2>&1 | tr -d '\\r' || true)"
+            activity_service="$(adb -s emulator-5554 shell service check activity 2>&1 | tr -d '\\r' || true)"
+            printf 'attempt=%s boot=%s package=%s activity=%s\\n' "$i" "$boot" "$package_service" "$activity_service" >> emulator-artifacts/readiness.txt
+            if [ "$boot" = "1" ] && printf "%s" "$package_service" | grep -q found && printf "%s" "$activity_service" | grep -q found; then
+              ready=1
+              break
+            fi
             sleep 2
           done
           if [ "$ready" -ne 1 ]; then
-            adb logcat -b all -d -v threadtime -t 8000 > emulator-artifacts/boot-logcat.txt 2>&1 || true
-            echo "emulator_boot_timeout=1" > emulator-artifacts/result.txt
+            adb -s emulator-5554 logcat -b all -d -v threadtime -t 10000 > emulator-artifacts/boot-logcat.txt 2>&1 || true
+            echo "emulator_framework_not_ready=1" > emulator-artifacts/result.txt
             exit 21
           fi
-          package_ready=0
-          for i in $(seq 1 12); do
-            if adb shell service check package 2>&1 | grep -q found; then package_ready=1; break; fi
-            sleep 1
-          done
-          if [ "$package_ready" -ne 1 ]; then
-            adb logcat -b all -d -v threadtime -t 8000 > emulator-artifacts/package-service-logcat.txt 2>&1 || true
-            echo "package_manager_not_ready=1" > emulator-artifacts/result.txt
-            exit 22
-          fi
-          timeout 60s adb install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > emulator-artifacts/install.txt 2>&1
-          adb logcat -c
-          timeout 45s adb shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emulator-artifacts/start-result.txt 2>&1
+
+          timeout 60s adb -s emulator-5554 install -r CamUI-src/app/build/outputs/apk/debug/app-debug.apk > emulator-artifacts/install-app.txt 2>&1
+          timeout 60s adb -s emulator-5554 install -r CamUI-src/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > emulator-artifacts/install-test.txt 2>&1
+
+          # Run the on-device decode assertion against the exact WebP resource used by CameraScreen.
+          timeout 60s adb -s emulator-5554 shell am instrument -w -r \
+            com.fujiflim.mode.test/androidx.test.runner.AndroidJUnitRunner \
+            > emulator-artifacts/leather-decode-instrumentation.txt 2>&1
+          grep -Eq "OK \\([0-9]+ tests?\\)" emulator-artifacts/leather-decode-instrumentation.txt
+
+          adb -s emulator-5554 shell pm grant com.fujiflim.mode android.permission.CAMERA
+          adb -s emulator-5554 logcat -c
+          timeout 45s adb -s emulator-5554 shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emulator-artifacts/start-result.txt 2>&1
           launched=0
-          for i in $(seq 1 20); do
-            if adb logcat -d -v brief -s ActivityTaskManager:I 2>/dev/null | grep -q "Displayed com.fujiflim.mode/com.example.camui.MainActivity"; then launched=1; break; fi
+          for i in $(seq 1 30); do
+            if adb -s emulator-5554 logcat -d -v brief -s ActivityTaskManager:I 2>/dev/null | grep -q "Displayed com.fujiflim.mode/com.example.camui.MainActivity"; then
+              launched=1
+              break
+            fi
             sleep 1
           done
-          adb shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
-          adb exec-out screencap -p > emulator-artifacts/camera-startup.png 2> emulator-artifacts/screencap-error.txt || true
-          adb logcat -d -v threadtime -t 10000 > emulator-artifacts/logcat-startup.txt 2>&1 || true
+          adb -s emulator-5554 shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
+          adb -s emulator-5554 exec-out screencap -p > emulator-artifacts/camera-startup.png 2> emulator-artifacts/screencap-error.txt || true
+          adb -s emulator-5554 logcat -d -v threadtime -t 12000 > emulator-artifacts/logcat-startup.txt 2>&1 || true
           if [ "$launched" -ne 1 ] || [ ! -s emulator-artifacts/app-pid.txt ]; then
             echo "activity_not_confirmed=1" > emulator-artifacts/result.txt
             exit 23
           fi
-          if grep -Eq "FATAL EXCEPTION|Fatal signal" emulator-artifacts/logcat-startup.txt; then
+          if grep -Eq "FATAL EXCEPTION|Fatal signal|ResourceResolutionException" emulator-artifacts/logcat-startup.txt; then
             echo "fatal_startup_exception=1" > emulator-artifacts/result.txt
             exit 24
           fi
-          echo "PASS: app installed, MainActivity displayed and process remained alive" > emulator-artifacts/result.txt
+          echo "PASS: WebP BitmapFactory decode passed; MainActivity displayed; process stayed alive" > emulator-artifacts/result.txt
       - name: Upload emulator inspection
         if: always()
         uses: actions/upload-artifact@v4

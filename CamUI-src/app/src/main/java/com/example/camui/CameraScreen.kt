@@ -1794,11 +1794,18 @@ fun CameraScreen(
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(xPro3ModeEnabled, lunaDreamMode, nightShotMode) {
         if (xPro3ModeEnabled) {
-            if (lunaDreamMode != "off") lunaDreamMode = "off"
-            if (nightShotMode != "off") nightShotMode = "off"
-            appPrefs.edit().putString("lunadream_mode", "off").putString("nightshot_mode", "off").apply()
+            val editor = appPrefs.edit()
+            if (lunaDreamMode != "off") {
+                lunaDreamMode = "off"
+                editor.putString("lunadream_mode", "off")
+            }
+            if (nightShotMode != "off") {
+                nightShotMode = "off"
+                editor.putString("nightshot_mode", "off")
+            }
+            editor.apply()
         }
     }
     LaunchedEffect(nightShotMode, mode) {
@@ -4713,6 +4720,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 AppLanguageManager.localizedContext(context).getString(R.string.battery_processing_blocked),
                 Toast.LENGTH_LONG
             ).show()
+            return
+        }
+        if (xPro3ModeEnabled && rawCaptureMode == "raw_dream") {
+            localizedToast(context, "RawDream không khả dụng trong giao diện X-Pro 3. Hãy chọn JPEG hoặc RAW thường.", Toast.LENGTH_LONG).show()
             return
         }
         val rawModeConflictsWithComputationalCapture = !nativeImageProcessingEnabled && (

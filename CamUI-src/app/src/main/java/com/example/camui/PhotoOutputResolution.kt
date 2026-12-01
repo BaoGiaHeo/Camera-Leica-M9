@@ -35,7 +35,7 @@ data class PhotoOutputResult(
 
 /**
  * LunaDream output sizing preserves the source frame ratio. LunaDream 2.0 requires its
- * configured 180MP target to fit the available safe heap; it fails rather than silently
+ * configured 108MP target to fit the available safe heap; it fails rather than silently
  * saving a smaller file. Resampling sets pixel dimensions; it does not create optical detail.
  */
 /**
@@ -221,7 +221,7 @@ object PhotoOutputResolution {
             require(sourceWidth > 0 && sourceHeight > 0) { "Invalid source size" }
 
             // Measure remaining heap after the source RGB_565 bitmap has been decoded.
-            // LunaDream 2.0 uses one fixed 180MP output target. If the safe heap budget cannot
+            // LunaDream 2.0 uses one fixed 108MP output target. If the safe heap budget cannot
             // hold that target, capture is rejected before publishing a deceptively smaller JPEG.
             val runtime = Runtime.getRuntime()
             val usedHeap = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
@@ -230,7 +230,7 @@ object PhotoOutputResolution {
             val effectiveTargetPixels = if (adaptiveMinimumPixels != null) {
                 adaptivePhotoOutputTargetPixels(targetPixels, usableHeap, adaptiveMinimumPixels)
                     ?: error(
-                        "Not enough heap for LunaDream 2.0 minimum output " +
+                        "Not enough heap for LunaDream 2.0 108MP output " +
                             "${adaptiveMinimumPixels / 1_000_000L}MP; original photo retained"
                     )
             } else {

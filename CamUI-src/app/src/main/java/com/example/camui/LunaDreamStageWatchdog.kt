@@ -14,8 +14,8 @@ import android.util.Log
 internal class LunaDreamStageWatchdog(
     private val context: Context,
     private val mode: String,
-    private val stageMultiplier: Long = Tuning.LUNA_DREAM_30_STAGE_WATCHDOG_FACTOR,
-    private val totalBudgetMs: Long = Tuning.LUNA_DREAM_30_MERGE_WATCHDOG_MS,
+    private val stageMultiplier: Long = Tuning.LUNA_DREAM_STAGE_WATCHDOG_FACTOR,
+    private val totalBudgetMs: Long = Tuning.LUNA_DREAM_MERGE_WATCHDOG_MS,
     private val enabled: Boolean = true
 ) {
     private var stageName: String = "initializing merge"

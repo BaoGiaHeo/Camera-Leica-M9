@@ -55,4 +55,38 @@ class DeviceRotationPolicyTest {
         assertEquals(CaptureOrientationSource.CAMERAX,
             CaptureOrientationPolicy.chooseSource(false, Float.POSITIVE_INFINITY, true, 0.01f, 0.25f))
     }
+    @Test
+    fun uprightOutputRequiresNormalExifAndMatchingPixelAspect() {
+        assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 750,
+            height = 1000,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 3f / 4f
+        ))
+        assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 1000,
+            height = 750,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 4f / 3f
+        ))
+        assertFalse(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 1000,
+            height = 750,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 3f / 4f
+        ))
+        assertFalse(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 750,
+            height = 1000,
+            orientationIsNormal = false,
+            expectedWidthOverHeight = 3f / 4f
+        ))
+        assertFalse(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 0,
+            height = 1000,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 3f / 4f
+        ))
+    }
+
 }

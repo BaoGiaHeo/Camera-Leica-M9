@@ -1825,9 +1825,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             r(1450f, 462f, 90f, 28f),
             d(8f),
             Color(0xFF5DE6D9),
-            onClick = actions.onFocusAuto
+            onClick = if (state.focusText.startsWith("F")) ({}) else actions.onFocusAuto
         ) {
-            Tx("AUTO", fs(14f), C.White)
+            Tx(if (state.focusText.startsWith("F")) "LOCK" else "AUTO", fs(14f), C.White)
         }"""
         )
         check(

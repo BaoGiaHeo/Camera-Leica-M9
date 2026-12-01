@@ -3,6 +3,8 @@ package com.example.camui
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
 import android.net.Uri
 import android.util.Log
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -17,6 +19,8 @@ internal object BootSoundEngine {
         val safeUri = uriString?.takeIf { it.isNotBlank() }?.let(Uri::parse) ?: return false
         return suspendCancellableCoroutine { continuation ->
             val player = MediaPlayer()
+            val handler = Handler(Looper.getMainLooper())
+            var stopRunnable: Runnable? = null
             var released = false
             fun release() {
                 if (released) return
@@ -24,6 +28,8 @@ internal object BootSoundEngine {
                 runCatching { player.setOnPreparedListener(null) }
                 runCatching { player.setOnCompletionListener(null) }
                 runCatching { player.setOnErrorListener(null) }
+                stopRunnable?.let { handler.removeCallbacks(it) }
+                stopRunnable = null
                 runCatching { player.release() }
             }
             fun finish(success: Boolean) {
@@ -41,12 +47,16 @@ internal object BootSoundEngine {
                 player.setOnPreparedListener { prepared ->
                     if (!continuation.isActive) {
                         release()
-                    } else if (prepared.duration !in 1..MAX_DURATION_MS) {
-                        Log.w(TAG, "Selected boot clip exceeds 5 seconds or has unknown duration")
+                    } else if (prepared.duration <= 0) {
+                        Log.w(TAG, "Selected boot clip has unknown duration")
                         finish(false)
                     } else {
-                        runCatching { prepared.start() }
-                            .onFailure { Log.w(TAG, "Boot clip could not start", it); finish(false) }
+                        runCatching {
+                            prepared.start()
+                            val playbackDuration = prepared.duration.coerceAtMost(MAX_DURATION_MS)
+                            stopRunnable = Runnable { finish(true) }
+                            handler.postDelayed(stopRunnable!!, playbackDuration.toLong())
+                        }.onFailure { Log.w(TAG, "Boot clip could not start", it); finish(false) }
                     }
                 }
                 player.setOnCompletionListener { finish(true) }

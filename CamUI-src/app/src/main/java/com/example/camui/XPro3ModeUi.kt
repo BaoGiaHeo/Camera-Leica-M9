@@ -1,5 +1,10 @@
 package com.example.camui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,11 +44,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -58,6 +67,8 @@ import java.util.Locale
 internal fun XPro3ModeUi(
     modifier: Modifier = Modifier,
     leather: Painter,
+    logo: Painter,
+    albumThumbnail: ImageBitmap?,
     preview: @Composable () -> Unit,
     shutterText: String,
     shutterFraction: Float,
@@ -78,6 +89,7 @@ internal fun XPro3ModeUi(
     filterItems: List<Pair<String, String>>,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
+    onNight: () -> Unit,
     onHud: () -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
@@ -120,30 +132,22 @@ internal fun XPro3ModeUi(
             }
         }
 
-        Image(
-            painter = leather,
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
+        // The outer background stays matte black; leather is reserved for the right pod.
+        Box(Modifier.fillMaxSize().background(Color(0xFF08090B)))
 
         val bodyShape = RoundedCornerShape(34.dp)
         Box(
             Modifier.offset(px(84f), py(15f))
-                .size(px(892f), py(658f))
+                .size(px(884f), py(658f))
                 .shadow(16.dp, bodyShape)
                 .clip(bodyShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF414344), Color(0xFF222526), Color(0xFF111314))))
                 .border(1.2.dp, Color(0xFF777D80).copy(alpha = 0.70f), bodyShape)
         ) {
-            // Use the supplied 3040×1440 natural-grain leather image on the actual
-            // chassis, not only as an off-screen/page background behind a flat panel.
-            Image(
-                painter = leather,
-                contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Crop
-            )
+            // Smooth graphite finish on the left camera body; no leather overlay.
+            Box(Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(Color(0xFF303335), Color(0xFF191C1E), Color(0xFF0B0D0E)))
+            ))
             Box(
                 Modifier.fillMaxSize().background(
                     Brush.linearGradient(
@@ -180,11 +184,47 @@ internal fun XPro3ModeUi(
             }
         }
 
-        // Viewfinder: 3x3 grid and one rectangular guide, with no small AF square.
+        // Separate right leather pod with beveled edge and grain only on this side.
+        val leatherPodShape = RoundedCornerShape(34.dp)
         Box(
-            Modifier.offset(px(142f), py(70f))
-                .size(px(694f), py(507f))
-                .clip(RoundedCornerShape(27.dp))
+            Modifier.offset(px(972f), py(20f)).size(px(554f), py(647f))
+                .shadow(18.dp, leatherPodShape).clip(leatherPodShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF25282A), Color(0xFF101214))))
+                .border(1.4.dp, Color(0xFF697174), leatherPodShape)
+        ) {
+            Image(leather, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(
+                listOf(Color.White.copy(alpha = 0.09f), Color.Transparent, Color.Black.copy(alpha = 0.20f))
+            )))
+            Canvas(Modifier.fillMaxSize()) {
+                drawRoundRect(Color.White.copy(alpha = 0.13f), topLeft = Offset(1.dp.toPx(), 1.dp.toPx()),
+                    size = Size(size.width - 2.dp.toPx(), size.height - 2.dp.toPx()),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(34.dp.toPx()), style = Stroke(0.8.dp.toPx()))
+                drawLine(Color.White.copy(alpha = 0.10f), Offset(25.dp.toPx(), 2.dp.toPx()), Offset(size.width - 25.dp.toPx(), 2.dp.toPx()), 1.dp.toPx())
+                drawLine(Color.Black.copy(alpha = 0.35f), Offset(25.dp.toPx(), size.height - 2.dp.toPx()), Offset(size.width - 25.dp.toPx(), size.height - 2.dp.toPx()), 1.3.dp.toPx())
+            }
+        }
+
+        // Screen bezel: raised outer gray rim and deep black inner frame.
+        val outerBezel = RoundedCornerShape(31.dp)
+        Box(
+            Modifier.offset(px(104f), py(40f)).size(px(770f), py(574f))
+                .shadow(12.dp, outerBezel).clip(outerBezel)
+                .background(Brush.verticalGradient(listOf(Color(0xFF34383A), Color(0xFF151719), Color(0xFF050607))))
+                .border(2.dp, Color(0xFF626A6E), outerBezel)
+        )
+        val innerBezel = RoundedCornerShape(27.dp)
+        Box(
+            Modifier.offset(px(110f), py(46f)).size(px(758f), py(562f))
+                .clip(innerBezel).background(Color(0xFF030405))
+                .border(2.dp, Color(0xFF090B0D), innerBezel)
+        )
+
+        // Viewfinder dimensions match the reference inner screen.
+        Box(
+            Modifier.offset(px(114f), py(50f))
+                .size(px(748f), py(552f))
+                .clip(RoundedCornerShape(22.dp))
                 .background(Color.Black)
         ) {
             preview()
@@ -209,28 +249,31 @@ internal fun XPro3ModeUi(
                     0.8.dp.toPx()
                 )
             }
-            Text(
-                "FUJIFILM X-Pro 3 MODE",
-                color = Color.White,
-                fontSize = spx(12f),
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.45.sp,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = py(7f))
-            )
-            XProBatteryGlyph(batteryPercent, Modifier.align(Alignment.TopEnd).padding(top = py(18f), end = px(78f)))
             if (!hudHidden) {
-                Text(
-                    String.format(Locale.US, "%s   EV: %.1f   %s", shutterText, evValue, isoText),
-                    color = Color.White,
-                    fontSize = spx(16f),
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.5.sp,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = py(12f))
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.Black.copy(alpha = 0.52f))
-                        .padding(horizontal = px(10f), vertical = py(4f))
-                )
+                val hudTextStyle = TextStyle(shadow = Shadow(
+                    color = Color.Black.copy(alpha = 0.92f),
+                    offset = Offset(0f, 2f),
+                    blurRadius = 4f
+                ))
+                Row(
+                    Modifier.align(Alignment.BottomStart).padding(start = px(17f), bottom = py(13f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(px(11f))
+                ) {
+                    XProBatteryGlyph(batteryPercent, Modifier.size(px(46f), py(22f)).graphicsLayer {
+                        shadowElevation = 5.dp.toPx()
+                        shape = RoundedCornerShape(3.dp)
+                        clip = false
+                        ambientShadowColor = Color.Black
+                        spotShadowColor = Color.Black
+                    })
+                    Text("EV : ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
+                        fontSize = spx(13f), fontWeight = FontWeight.SemiBold, style = hudTextStyle)
+                    Text(shutterText, color = Color.White, fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                    Text(isoText, color = Color.White, fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                    Text("DR400  |  " + java.text.SimpleDateFormat("dd/MM/yyyy  |  HH:mm:ss", Locale.getDefault()).format(java.util.Date()),
+                        color = Color.White, fontSize = spx(11f), fontWeight = FontWeight.SemiBold, style = hudTextStyle)
+                }
             }
             XProVerticalFocusSlider(
                 fraction = focusFraction,
@@ -257,16 +300,12 @@ internal fun XPro3ModeUi(
 
         XProRoundButton("ϟ", "FLASH", Modifier.offset(px(20f), py(35f)).size(px(50f), py(48f)), onFlash)
         XProRoundButton("TMR", "TIMER", Modifier.offset(px(20f), py(88f)).size(px(50f), py(48f)), onTimer)
-        XProRoundButton(if (hudHidden) "HUD" else "□", "HUD", Modifier.offset(px(20f), py(141f)).size(px(50f), py(48f)), onHud)
+        XProRoundButton(if (hudHidden) "HUD" else "□", "FRAME", Modifier.offset(px(20f), py(141f)).size(px(50f), py(48f)), onHud)
+        XProRoundButton("☾", "NIGHT", Modifier.offset(px(20f), py(194f)).size(px(50f), py(48f)), onNight)
 
-        XProSquareButton("Gallery", Modifier.offset(px(876f), py(65f)).size(px(76f), py(94f)), onGallery)
+        XProGalleryButton(Modifier.offset(px(876f), py(65f)).size(px(76f), py(94f)), albumThumbnail, onGallery)
         XProSquareButton("Q", Modifier.offset(px(876f), py(179f)).size(px(76f), py(110f)), onSettings, large = true)
-        XProSquareButton(
-            if (afLocked) "AF-L ✓" else "AF-L",
-            Modifier.offset(px(876f), py(359f)).size(px(76f), py(89f)),
-            onAfLock,
-            accent = afLocked
-        )
+        XProFocusLockButton(Modifier.offset(px(876f), py(359f)).size(px(76f), py(89f)), afLocked, onAfLock)
         XProStandardButton(Modifier.offset(px(876f), py(468f)).size(px(76f), py(109f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(18.dp)
@@ -279,6 +318,7 @@ internal fun XPro3ModeUi(
                 .border(0.8.dp, Color(0xFFBCC1C2).copy(alpha = 0.72f), plateShape)
                 .padding(8.dp)
         ) {
+            Box(Modifier.fillMaxSize().padding(2.dp).border(0.8.dp, Color.White.copy(alpha = 0.13f), plateShape))
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 XProFilterDisplay(activeFilter, filterItems, onFilterSelect, Modifier.weight(1.04f).fillMaxHeight())
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -290,18 +330,57 @@ internal fun XPro3ModeUi(
             }
         }
 
-        // The old MENU/OK ring is replaced by the shutter key.
+        // Reference-style four-way MENU/OK navigation pad.
+        val dialShape = CircleShape
         Box(
-            Modifier.offset(px(1027f), py(378f))
-                .size(px(250f), py(250f))
-                .shadow(12.dp, CircleShape)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF4B4D4F), Color(0xFF111314), Color(0xFF050606))))
-                .border(4.dp, Color(0xFF929799), CircleShape)
-                .padding(11.dp)
-                .clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF202326), Color(0xFF090A0B))))
-                .border(1.4.dp, Color.White.copy(alpha = 0.24f), CircleShape)
+            Modifier.offset(px(1027f), py(378f)).size(px(250f), py(250f))
+                .shadow(14.dp, dialShape).clip(dialShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF65696B), Color(0xFF202426), Color(0xFF090B0C))))
+                .border(4.dp, Color(0xFF9AA0A2), dialShape)
+                .clickable(onClick = onSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val w = size.width
+                val h = size.height
+                val cx = w / 2f
+                val cy = h / 2f
+                val armBrush = Brush.verticalGradient(listOf(Color(0xFF484D50), Color(0xFF171A1C)))
+                val armW = w * 0.40f
+                val armH = h * 0.28f
+                val corner = androidx.compose.ui.geometry.CornerRadius(18.dp.toPx())
+                drawRoundRect(armBrush, Offset(cx - armW / 2f, h * 0.035f), Size(armW, armH), corner)
+                drawRoundRect(armBrush, Offset(cx - armW / 2f, h * 0.685f), Size(armW, armH), corner)
+                drawRoundRect(armBrush, Offset(w * 0.035f, cy - armH / 2f), Size(armH, armW), corner)
+                drawRoundRect(armBrush, Offset(w * 0.685f, cy - armH / 2f), Size(armH, armW), corner)
+                drawCircle(Color(0xFF070809), w * 0.245f, Offset(cx, cy))
+                drawCircle(Color(0xFF73797C), w * 0.245f, Offset(cx, cy), style = Stroke(2.dp.toPx()))
+            }
+            Box(Modifier.size(px(112f)).shadow(7.dp, CircleShape).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF34383A), Color(0xFF0A0C0D))))
+                .border(2.dp, Color(0xFF676F72), CircleShape), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Text("MENU", color = Color.White, fontSize = spx(15f), fontWeight = FontWeight.Black)
+                    Text("OK", color = Color.White, fontSize = spx(15f), fontWeight = FontWeight.Black)
+                }
+            }
+        }
+
+        // Preserve the existing W/T zoom action as two compact metal keys.
+        XProZoomButton("W", Modifier.offset(px(1316f), py(350f)).size(px(48f), py(48f)), -1, { zoomHoldDirection = it }, onZoomFinished)
+        XProZoomButton("T", Modifier.offset(px(1380f), py(350f)).size(px(48f), py(48f)), 1, { zoomHoldDirection = it }, onZoomFinished)
+        Text(zoomText, color = Color.White.copy(alpha = 0.82f), fontSize = spx(10f),
+            modifier = Modifier.offset(px(1310f), py(405f)).width(px(184f)), textAlign = TextAlign.Center)
+
+        // Dedicated shutter sits to the right of the MENU/OK dial.
+        Box(
+            Modifier.offset(px(1308f), py(438f)).size(px(184f), py(184f))
+                .shadow(16.dp, CircleShape).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF777D80), Color(0xFF24282A), Color(0xFF060708))))
+                .border(4.dp, Color(0xFFB6BBBD), CircleShape)
+                .padding(9.dp).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF24282A), Color(0xFF060708))))
+                .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
                 .pointerInput(onShutter, onShutterHoldStart, onShutterHoldEnd) {
                     detectTapGestures(onPress = {
                         var longPressTriggered = false
@@ -317,20 +396,13 @@ internal fun XPro3ModeUi(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.fillMaxSize(0.74f)
-                    .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF343739), Color(0xFF151718))))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.35f), CircleShape)
-            )
+            Box(Modifier.fillMaxSize(0.72f).clip(CircleShape)
+                .background(Brush.verticalGradient(listOf(Color(0xFF34393B), Color(0xFF111415))))
+                .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape))
         }
-
-        XProZoomButton("W", Modifier.offset(px(1312f), py(446f)).size(px(73f), py(74f)), -1, { zoomHoldDirection = it }, onZoomFinished)
-        XProZoomButton("T", Modifier.offset(px(1403f), py(446f)).size(px(73f), py(74f)), 1, { zoomHoldDirection = it }, onZoomFinished)
-        Text(zoomText, color = Color.White.copy(alpha = 0.72f), fontSize = spx(10f),
-            modifier = Modifier.offset(px(1325f), py(528f)).width(px(140f)), textAlign = TextAlign.Center)
-        Text("FUJIFILM", color = Color.White, fontWeight = FontWeight.Black, letterSpacing = 2.sp,
-            fontSize = spx(34f), modifier = Modifier.offset(px(330f), py(605f)).width(px(270f)), textAlign = TextAlign.Center)
+        Image(logo, contentDescription = "FUJIFILM",
+            modifier = Modifier.offset(px(420f), py(606f)).size(px(210f), py(42f)),
+            contentScale = ContentScale.Fit)
     }
 }
 
@@ -373,7 +445,14 @@ private fun XProFilterDisplay(
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("CLASSIC", color = Color(0xFF424646), fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
-                Text(currentName.uppercase(Locale.US), color = Color(0xFF17191A), fontSize = 14.sp, fontWeight = FontWeight.Black, lineHeight = 17.sp, textAlign = TextAlign.Center)
+                AnimatedContent(
+                    targetState = currentName,
+                    transitionSpec = { fadeIn(tween(190)) togetherWith fadeOut(tween(145)) },
+                    label = "xpro3-film-simulation-crossfade"
+                ) { animatedName ->
+                    Text(animatedName.uppercase(Locale.US), color = Color(0xFF17191A), fontSize = 14.sp,
+                        fontWeight = FontWeight.Black, lineHeight = 17.sp, textAlign = TextAlign.Center)
+                }
                 Text(String.format(Locale.US, "%d/%d", activeIndex + 1, safeItems.size), color = Color(0xFF45494A), fontSize = 8.sp)
             }
         }
@@ -486,6 +565,40 @@ private fun XProRoundButton(label: String, description: String, modifier: Modifi
 }
 
 @Composable
+private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onClick: () -> Unit) {
+    Box(
+        modifier.shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF4B4E50), Color(0xFF111314), Color(0xFF050606))))
+            .border(1.dp, Color(0xFF8C9497), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        if (thumbnail != null) {
+            Image(thumbnail, contentDescription = "Ảnh vừa chụp", modifier = Modifier.fillMaxSize().padding(4.dp).clip(RoundedCornerShape(10.dp)), contentScale = ContentScale.Crop)
+        } else {
+            Text("Gallery", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun XProFocusLockButton(modifier: Modifier, locked: Boolean, onClick: () -> Unit) {
+    Box(
+        modifier.shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(if (locked) listOf(Color(0xFF315E5A), Color(0xFF101F20)) else listOf(Color(0xFF4B4E50), Color(0xFF111314), Color(0xFF050606))))
+            .border(1.dp, if (locked) Color(0xFF75E2D7) else Color(0xFF8C9497), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(30.dp)) {
+            drawRoundRect(Color.White.copy(alpha = 0.92f), topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
+                size = Size(size.width * 0.76f, size.height * 0.76f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
+            drawCircle(if (locked) Color(0xFF75E2D7) else Color(0xFF8AA5A2), size.minDimension * 0.16f, Offset(size.width / 2f, size.height / 2f))
+        }
+    }
+}
+
+@Composable
 private fun XProSquareButton(label: String, modifier: Modifier, onClick: () -> Unit, large: Boolean = false, accent: Boolean = false) {
     Box(
         modifier.shadow(7.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
@@ -511,6 +624,7 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
     ) {
         FujiIconGlyph("camera", Modifier.size(28.dp), Color.White.copy(alpha = 0.82f))
         Text("STD", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+        Text("UI MODE", color = Color.White.copy(alpha = 0.78f), fontSize = 7.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -536,7 +650,7 @@ private fun XProZoomButton(label: String, modifier: Modifier, direction: Int, on
 
 @Composable
 private fun XProBatteryGlyph(percent: Int, modifier: Modifier = Modifier) {
-    Canvas(modifier.size(34.dp, 16.dp)) {
+    Canvas(modifier) {
         drawRoundRect(Color.White, topLeft = Offset(0f, 1.dp.toPx()), size = Size(size.width * 0.86f, size.height - 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.7.dp.toPx()))
         drawRect(Color.White, topLeft = Offset(size.width * 0.9f, size.height * 0.31f), size = Size(size.width * 0.1f, size.height * 0.38f))
         val fraction = percent.coerceIn(0, 100) / 100f

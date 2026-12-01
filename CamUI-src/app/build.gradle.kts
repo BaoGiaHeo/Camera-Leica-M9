@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // Keep the Android versionCode monotonic from the 6.2.0 baseline.
+        // 6.2.5 follows the 6.2.0 baseline; keep the monotonic install version code.
         versionCode = 53
-        versionName = "2.6.1"
+        versionName = "6.2.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1871,30 +1871,73 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "Kelvin AUTO button is not connected to the camera white-balance reset action."
         }
 
-        // The COLOR key directly below NIGHT Shot is a distinct control from the
-        // general film-filter key. Do not route both controls through onFilter.
-        val nightShotColorActionAnchor = "    val onFilter: () -> Unit = {},"
-        check(source.contains(nightShotColorActionAnchor)) {
-            "Night Shot COLOR action anchor missing from generated CameraUi."
+        // Replace the dedicated key below NIGHT Shot with the separate portrait action.
+        // The general film-filter key remains wired to onFilter.
+        val portraitActionAnchor = "    val onFilter: () -> Unit = {},"
+        check(source.contains(portraitActionAnchor)) {
+            "CameraUi filter action anchor missing from generated source."
         }
         source = source.replace(
-            nightShotColorActionAnchor,
-            nightShotColorActionAnchor + "\n    val onNightShotColor: () -> Unit = {},"
+            portraitActionAnchor,
+            portraitActionAnchor + "\n    val onPortraitMode: () -> Unit = {},"
         )
-        val nightShotColorButtonAnchor = """        MetalButton(
+        val portraitButtonAnchor = """        MetalButton(
             r(18f, 294f, 52f, 48f),
             d(24f),
             onClick = actions.onFilter
         )"""
-        check(source.contains(nightShotColorButtonAnchor)) {
-            "Night Shot COLOR button anchor missing from generated CameraUi."
+        val portraitButtonStart = source.indexOf(portraitButtonAnchor)
+        check(portraitButtonStart >= 0) {
+            "Dedicated button below NIGHT Shot was not found in generated CameraUi."
         }
-        source = source.replace(
-            nightShotColorButtonAnchor,
-            nightShotColorButtonAnchor.replace("actions.onFilter", "actions.onNightShotColor")
-        )
-        check(source.contains("onClick = actions.onNightShotColor")) {
-            "Night Shot COLOR is not isolated from the film-filter action."
+        val portraitActionIndex = source.indexOf("onClick = actions.onFilter", portraitButtonStart)
+        val portraitBodyStart = source.indexOf('{', portraitActionIndex)
+        check(portraitActionIndex >= portraitButtonStart && portraitBodyStart > portraitActionIndex) {
+            "Could not locate the dedicated NIGHT Shot key content."
+        }
+        var cursor = portraitBodyStart
+        var depth = 0
+        var inString = false
+        var escaped = false
+        var portraitButtonEnd = -1
+        while (cursor < source.length) {
+            val character = source[cursor]
+            if (inString) {
+                if (escaped) escaped = false
+                else if (character == '\\') escaped = true
+                else if (character == '"') inString = false
+            } else {
+                when (character) {
+                    '"' -> inString = true
+                    '{' -> depth++
+                    '}' -> {
+                        depth--
+                        if (depth == 0) {
+                            portraitButtonEnd = cursor + 1
+                            break
+                        }
+                    }
+                }
+            }
+            cursor++
+        }
+        check(portraitButtonEnd > portraitBodyStart) {
+            "Could not find the end of the old COLOR button content."
+        }
+        val portraitButton = """        MetalButton(
+            r(18f, 294f, 52f, 48f),
+            d(24f),
+            onClick = actions.onPortraitMode
+        ) {
+            PortraitModeGlyph()
+        }"""
+        source = source.substring(0, portraitButtonStart) +
+            portraitButton + source.substring(portraitButtonEnd)
+        check(source.contains("onClick = actions.onPortraitMode") &&
+            source.contains("PortraitModeGlyph()") &&
+            source.contains("onFilter: () -> Unit")
+        ) {
+            "Generated camera UI did not replace the COLOR key with the portrait key."
         }
 
         val target = fuji320UiGeneratedSource.asFile
@@ -1935,6 +1978,7 @@ kotlin {
 
 dependencies {
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.google.android.gms:play-services-mlkit-subject-segmentation:16.0.0-beta1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

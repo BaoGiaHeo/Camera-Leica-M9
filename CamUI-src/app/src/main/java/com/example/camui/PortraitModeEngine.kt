@@ -24,6 +24,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -55,6 +57,10 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
     private val busy = AtomicBoolean(false)
     private val lastPreviewStartMs = AtomicLong(0L)
     private val closed = AtomicBoolean(false)
+    // Mask copying and preview blur rendering stay off the UI thread.
+    private val callbackExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "FujiPortraitSegmentation").apply { isDaemon = true }
+    }
 
     fun analyzePreview(
         image: ImageProxy,
@@ -89,7 +95,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
             return
         }
 
-        task.addOnSuccessListener { result ->
+        task.addOnSuccessListener(callbackExecutor) { result ->
             val overlay = runCatching {
                 makeBlurOverlay(
                     previewBitmap,
@@ -106,10 +112,10 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
                 Log.w(TAG, "Could not render portrait preview mask", it)
             }.getOrNull()
             onOverlay(overlay)
-        }.addOnFailureListener { error ->
+        }.addOnFailureListener(callbackExecutor) { error ->
             Log.w(TAG, "Subject segmentation preview failed; keeping the original preview", error)
             onOverlay(null)
-        }.addOnCompleteListener {
+        }.addOnCompleteListener(callbackExecutor) {
             if (!previewBitmap.isRecycled) previewBitmap.recycle()
             busy.set(false)
         }
@@ -223,7 +229,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
                 if (continuation.isActive) continuation.resumeWithException(it)
                 return@suspendCancellableCoroutine
             }
-            task.addOnSuccessListener { result ->
+            task.addOnSuccessListener(callbackExecutor) { result ->
                 runCatching {
                     copyMask(
                         requireNotNull(result.foregroundConfidenceMask) {
@@ -237,7 +243,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
                 }.onFailure {
                     if (continuation.isActive) continuation.resumeWithException(it)
                 }
-            }.addOnFailureListener {
+            }.addOnFailureListener(callbackExecutor) {
                 if (continuation.isActive) continuation.resumeWithException(it)
             }
         }
@@ -605,6 +611,7 @@ internal class PortraitModeEngine(context: Context) : AutoCloseable {
                 Log.w(TAG, "Could not close the subject segmenter cleanly", it)
             }
         }
+        callbackExecutor.shutdownNow()
     }
 }
 

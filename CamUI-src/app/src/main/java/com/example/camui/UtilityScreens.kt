@@ -1841,7 +1841,12 @@ fun normalizeCapturedImage(
                 }
                 storedBounds.outWidth > 0 && storedBounds.outHeight > 0
             }.getOrDefault(false)
-            val storedOrientation = readExifOrientation(context, uri)
+            val storedOrientation = context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+                ExifInterface(descriptor.fileDescriptor).getAttributeInt(
+                    ExifInterface.TAG_ORIENTATION,
+                    ExifInterface.ORIENTATION_UNDEFINED
+                )
+            } ?: ExifInterface.ORIENTATION_UNDEFINED
             val finalAspect = finalBitmap.width.toFloat() / finalBitmap.height.coerceAtLeast(1)
             val storedOrientationVerified = storedReadable &&
                 CaptureOrientationPolicy.isVerifiedUprightOutput(

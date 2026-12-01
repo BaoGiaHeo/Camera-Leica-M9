@@ -23,10 +23,14 @@ data class PhotoOutputResult(
     val width: Int,
     val height: Int,
     val requestedPixels: Long,
-    val actualPixels: Long
+    /** Total pixels in the saved JPEG canvas, including any watermark frame/footer. */
+    val actualPixels: Long,
+    /** Pixels occupied by the original photograph, excluding watermark-added canvas area. */
+    val photoContentPixels: Long = actualPixels
 ) {
-    // Integer dimensions on non-integer aspect ratios may fall a fraction below the target.
-    val reachedRequestedSize: Boolean get() = actualPixels >= requestedPixels * 990L / 1000L
+    // The model target applies to photographed content, not the decorative watermark canvas.
+    val reachedRequestedSize: Boolean get() =
+        photoContentPixels >= requestedPixels * 990L / 1000L
 }
 
 /**
@@ -65,9 +69,30 @@ internal fun adaptiveJpegTileEncodeBudgetMs(targetPixels: Long): Long {
     return estimatedMs.coerceIn(30_000L, 120_000L)
 }
 
+/**
+ * The selected LunaDream megapixel target belongs to the photo itself. If a watermark
+ * added a border/footer before tile encoding, calculate the larger whole-canvas target
+ * needed to preserve that exact photo-pixel budget after uniform resampling.
+ */
+internal fun watermarkCanvasTargetPixels(
+    requestedPhotoPixels: Long,
+    sourceCanvasPixels: Long,
+    sourcePhotoPixels: Long
+): Long? {
+    if (requestedPhotoPixels <= 0L || sourceCanvasPixels <= 0L ||
+        sourcePhotoPixels <= 0L || sourcePhotoPixels > sourceCanvasPixels
+    ) return null
+    val scaled = kotlin.math.ceil(
+        requestedPhotoPixels.toDouble() * sourceCanvasPixels.toDouble() / sourcePhotoPixels.toDouble()
+    )
+    if (!scaled.isFinite() || scaled > Long.MAX_VALUE.toDouble()) return null
+    return scaled.toLong().coerceAtLeast(requestedPhotoPixels)
+}
+
 object PhotoOutputResolution {
     private const val TAG = "FUJI_LUNADREAM_RESAMPLE"
     private const val MIN_OUTPUT_PIXELS = 4L
+    private const val MAX_TILE_CANVAS_PIXELS = 400_000_000L
     private const val RESERVED_HEAP_BYTES = 64L * 1024L * 1024L
 
     /**
@@ -76,6 +101,26 @@ object PhotoOutputResolution {
      * count: that wastes heap and can cause high-resolution captures to silently keep
      * their original 4:3 frame.
      */
+    /**
+     * Returns the persisted photo-content area in pixels when a watermark rectangle is
+     * present. A null result means the JPEG has no photo/canvas marker and its full area
+     * remains the effective image area.
+     */
+    fun readWatermarkedPhotoContentPixels(context: Context, uri: Uri): Long? = runCatching {
+        val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
+        descriptor.use {
+            val exif = ExifInterface(it.fileDescriptor)
+            val description = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty()
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                BitmapFactory.decodeStream(input, null, bounds)
+            } ?: return@runCatching null
+            val rect = parsePhotoContentRect(description, bounds.outWidth, bounds.outHeight)
+                ?: return@runCatching null
+            rect.width().toLong() * rect.height().toLong()
+        }
+    }.getOrNull()
+
     fun applyAspectRatio(
         context: Context,
         uri: Uri,
@@ -406,8 +451,14 @@ object PhotoOutputResolution {
         val filePrefix = modeLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
         val sourceBackup = File(context.cacheDir, "fuji-$filePrefix-source-$stamp.jpg")
         val encodedTemp = File(context.cacheDir, "fuji-$filePrefix-tile-$stamp.jpg")
-        val encodeBudgetMs = adaptiveJpegTileEncodeBudgetMs(targetPixels)
-        val watchdog = LunaDreamStageWatchdog(context, "$modeLabel tile upscale", totalBudgetMs = encodeBudgetMs * 2L + 60_000L)
+        // The decorative canvas can be larger than the selected photo-pixel target.
+        // Reserve the maximum bounded encoder window up front, then choose the actual
+        // stage deadline after reading the saved photo-content rectangle.
+        val maximumEncodeBudgetMs = adaptiveJpegTileEncodeBudgetMs(MAX_TILE_CANVAS_PIXELS)
+        val watchdog = LunaDreamStageWatchdog(
+            context, "$modeLabel tile upscale",
+            totalBudgetMs = maximumEncodeBudgetMs * 2L + 60_000L
+        )
         var replacing = false
         return try {
             watchdog.beginStage("đọc EXIF và sao lưu JPEG nguồn", 15_000L)
@@ -440,22 +491,51 @@ object PhotoOutputResolution {
             check(sourceWidth >= 2 && sourceHeight >= 2) {
                 "Không đọc được kích thước JPEG nguồn."
             }
-            check(sourceWidth.toLong() * sourceHeight.toLong() <= 250_000_000L) {
+            val sourceCanvasPixels = sourceWidth.toLong() * sourceHeight.toLong()
+            check(sourceCanvasPixels <= 250_000_000L) {
                 "Ảnh nguồn vượt giới hạn pixel an toàn của JPEG decoder."
             }
+            val sourceDescription = tags[ExifInterface.TAG_IMAGE_DESCRIPTION].orEmpty()
+            val sourcePhotoRect = parsePhotoContentRect(sourceDescription, sourceWidth, sourceHeight)
+            val sourceMarker = tags[ExifInterface.TAG_USER_COMMENT]
+            if (sourceMarker == "FM-WM=1") {
+                check(sourcePhotoRect != null) {
+                    "Ảnh có FM-WM=1 nhưng thiếu FM-WM-PHOTO-RECT; từ chối xuất MP không thể xác minh."
+                }
+            }
+            if (sourcePhotoRect != null) {
+                require(targetHeightOverWidth == null) {
+                    "Ảnh đã có watermark phải giữ toàn bộ canvas; không được crop mất footer hoặc vùng ảnh."
+                }
+            }
+            val sourcePhotoPixels = sourcePhotoRect?.let {
+                it.width().toLong() * it.height().toLong()
+            } ?: sourceCanvasPixels
+            val canvasTargetPixels = if (sourcePhotoRect != null) {
+                watermarkCanvasTargetPixels(targetPixels, sourceCanvasPixels, sourcePhotoPixels)
+                    ?: error("Không thể tính ngân sách pixel cho canvas watermark.")
+            } else targetPixels
+            val canvasMinimumPixels = if (sourcePhotoRect != null) {
+                watermarkCanvasTargetPixels(minimumPixels, sourceCanvasPixels, sourcePhotoPixels)
+                    ?: error("Không thể tính ngưỡng pixel tối thiểu cho canvas watermark.")
+            } else minimumPixels
+            check(canvasTargetPixels <= MAX_TILE_CANVAS_PIXELS) {
+                "Watermark canvas cần ${canvasTargetPixels / 1_000_000L}MP để giữ đủ ${targetPixels / 1_000_000L}MP ảnh chụp; vượt giới hạn an toàn ${MAX_TILE_CANVAS_PIXELS / 1_000_000L}MP."
+            }
+            val encodeBudgetMs = adaptiveJpegTileEncodeBudgetMs(canvasTargetPixels)
             val geometry = PhotoOutputGeometry.calculate(
                 sourceWidth = sourceWidth,
                 sourceHeight = sourceHeight,
-                targetPixels = targetPixels,
+                targetPixels = canvasTargetPixels,
                 targetHeightOverWidth = targetHeightOverWidth,
                 dimensionAlignment = 16
             )
             val width = geometry.outputWidth
             val height = geometry.outputHeight
             val outputPixels = geometry.outputPixels
-            check(outputPixels >= minimumPixels) {
-                "$modeLabel output is below its required pixel floor: ${width}x$height " +
-                    "pixels=$outputPixels minimum=$minimumPixels."
+            check(outputPixels >= canvasMinimumPixels) {
+                "$modeLabel whole-canvas output is below its required pixel floor: ${width}x$height " +
+                    "canvasPixels=$outputPixels minimumCanvasPixels=$canvasMinimumPixels."
             }
             check(width <= 65_000 && height <= 65_000) {
                 "Kích thước đầu ra vượt giới hạn JPEG."
@@ -499,6 +579,18 @@ object PhotoOutputResolution {
                 if (remapped.isNotBlank()) tags + (ExifInterface.TAG_IMAGE_DESCRIPTION to remapped)
                 else tags - ExifInterface.TAG_IMAGE_DESCRIPTION
             } ?: tags
+            val outputPhotoRect = parsePhotoContentRect(
+                outputTags[ExifInterface.TAG_IMAGE_DESCRIPTION].orEmpty(),
+                width,
+                height
+            )
+            val photoContentPixels = outputPhotoRect?.let {
+                it.width().toLong() * it.height().toLong()
+            } ?: outputPixels
+            check(photoContentPixels >= minimumPixels) {
+                "$modeLabel photo-content area is below its required pixel floor: " +
+                    "photoPixels=$photoContentPixels minimumPhotoPixels=$minimumPixels."
+            }
             writeExif(encodedTemp, outputTags)
             val tileFrame = WatermarkStage.encodedTileJpeg(
                 uri = uri,
@@ -540,16 +632,18 @@ object PhotoOutputResolution {
             watchdog.finish()
             Log.i(
                 TAG,
-                "LUNADREAM_TILE_SUCCESS mode=$modeLabel resampler=${tileResampler.name} requestedMP=${targetPixels / 1_000_000L} " +
-                    "minimumMP=${minimumPixels / 1_000_000L} source=${sourceWidth}x$sourceHeight " +
+                "LUNADREAM_TILE_SUCCESS mode=$modeLabel resampler=${tileResampler.name} " +
+                    "requestedPhotoMP=${targetPixels / 1_000_000L} actualPhotoMP=${photoContentPixels / 1_000_000L} " +
+                    "canvasTargetMP=${canvasTargetPixels / 1_000_000L} source=${sourceWidth}x$sourceHeight " +
                     "crop=${geometry.sourceWidth}x${geometry.sourceHeight} " +
-                    "output=${width}x$height pixels=$outputPixels tileRows=64 " +
-                    "bytes=${encodedTemp.length()}"
+                    "output=${width}x$height canvasPixels=$outputPixels photoContentPixels=$photoContentPixels " +
+                    "tileRows=64 bytes=${encodedTemp.length()}"
             )
             CrashContextDiagnostics.recordUiEvent(
-                "LUNADREAM_TILE_SUCCESS mode=$modeLabel output=${width}x$height pixels=$outputPixels tileRows=64"
+                "LUNADREAM_TILE_SUCCESS mode=$modeLabel output=${width}x$height " +
+                    "canvasPixels=$outputPixels photoContentPixels=$photoContentPixels tileRows=64"
             )
-            PhotoOutputResult(width, height, targetPixels, outputPixels)
+            PhotoOutputResult(width, height, targetPixels, outputPixels, photoContentPixels)
         } catch (failure: Throwable) {
             val stage = watchdog.currentStage
             val reason = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName

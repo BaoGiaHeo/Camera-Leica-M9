@@ -65,6 +65,63 @@ jobs:
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
+      - name: Verify restored standard and X-Pro 3 camera HUD
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          standard = Path("CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt").read_text()
+          xpro = Path("CamUI-src/app/src/main/java/com/example/camui/XPro3ModeUi.kt").read_text()
+          screen = Path("CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt").read_text()
+
+          required_standard = [
+              'CameraValueSlider(',
+              '"SS", state.ss',
+              '"ISO", state.iso',
+              '"K", rememberUpdatedState(state.kelvin)',
+              'r(1535f, 132f, 214f, 241f)',
+              'state.cameraSummary.take(5)',
+              'Hud(state, themeMix)',
+              'HudText(s.ss.value',
+              'HudText(s.iso.value',
+              'HudText(s.kelvin',
+              'HudText(dateTime',
+              'state.hideOsd || state.fullscreenPreview'
+          ]
+          missing = [item for item in required_standard if item not in standard]
+          if missing:
+              raise SystemExit("Standard camera UI regression: " + ", ".join(missing))
+          if 'r(1230f, 132f, 519f, 180f)' in standard:
+              raise SystemExit("Oversized replacement status panel is still generated.")
+
+          required_xpro = [
+              'Text("FUJIFILM X-Pro 3 MODE"',
+              'XProBatteryGlyph(',
+              'Text("WB: $kelvinText"',
+              'DR400 | ',
+              'if (!hudHidden)'
+          ]
+          missing = [item for item in required_xpro if item not in xpro]
+          if missing:
+              raise SystemExit("X-Pro 3 HUD regression: " + ", ".join(missing))
+
+          required_positions = [
+              'px(884f), py(66f)',
+              'px(884f), py(224f)',
+              'px(884f), py(382f)'
+          ]
+          missing = [item for item in required_positions if item not in xpro]
+          if missing:
+              raise SystemExit("X-Pro 3 hardware-button placement changed: " + ", ".join(missing))
+
+          if 'var previewHudHidden by remember { mutableStateOf(false) }' not in screen:
+              raise SystemExit("Camera HUD is not visible by default.")
+          if 'rememberFujiLeatherPainter()' not in screen:
+              raise SystemExit("Safe texture decoding/fallback helper is missing.")
+          print("PASS: SS/ISO/K + AUTO, right mini display, standard HUD, X-Pro 3 HUD and button positions restored")
+          PY
+
       - name: Package complete 6.4.3 application source bundle
         if: success()
         run: |

@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.1.0 XPAN camera integration, Night Shot Tone Pad and watermark verification
-# Build and test Fujifilm Mode 6.0.0; validate Night Shot and package camera/image-processing sources.
+name: FujiFilm Mode 6.2.0 HQ, Luna UP and Night Shot Tone Pad
+# Build and test Fujifilm Mode 6.2.0; validate separate HQ/Luna UP tile paths and direct Night Shot COLOR Tone Pad.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0"]
   workflow_dispatch:
 
 permissions:
@@ -49,11 +49,11 @@ jobs:
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
-      - name: Package 6.1.0 XPAN-compatible camera and image-processing source bundle
+      - name: Package 6.2.0 camera, Tone Pad and dedicated upscaler source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.1.0-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.2.0-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
@@ -77,6 +77,14 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \
+            CamUI-src/app/src/main/java/com/example/camui/JpegTileEncoder.kt \
+            CamUI-src/app/src/main/java/com/example/camui/JpegTileResampler.kt \
+            CamUI-src/app/src/main/cpp/JpegTileEncoder.cpp \
+            CamUI-src/app/src/main/cpp/CMakeLists.txt \
+            CamUI-src/app/src/main/java/com/example/camui/LunaDreamSelfTest.kt \
+            CamUI-src/app/src/main/java/com/example/camui/LunaDreamCapturePolicy.kt \
+            CamUI-src/app/src/main/java/com/example/camui/PhotoOutputGeometry.kt \
+            CamUI-src/app/src/test/java/com/example/camui/LunaDreamOutputPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/UtilityScreens.kt \
             CamUI-src/app/src/main/java/com/example/camui/MainActivity.kt \
             CamUI-src/app/src/main/java/com/example/camui/LegacyColorAdjustmentCleanup.kt \
@@ -96,10 +104,10 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.1.0-APK-and-source
+          name: FujiFilm-Mode-6.2.0-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.1.0-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.2.0-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

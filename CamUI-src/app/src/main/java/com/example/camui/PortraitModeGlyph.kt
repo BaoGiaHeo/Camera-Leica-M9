@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -16,11 +17,22 @@ import androidx.compose.ui.unit.dp
 /** Hand-drawn Fuji-style portrait glyph: subject silhouette framed by soft bokeh. */
 @Composable
 internal fun PortraitModeGlyph() {
+    val active = LocalContext.current
+        .getSharedPreferences("fujifilm_settings", android.content.Context.MODE_PRIVATE)
+        .getBoolean("portrait_mode_enabled", false)
     Canvas(Modifier.size(29.dp)) {
         val scale = size.minDimension / 32f
         fun p(value: Float) = value * scale
-        val white = Color(0xFFF3F5F4)
-        val accent = Color(0xFF7AE5DA)
+        val white = if (active) Color(0xFFFFFFFF) else Color(0xFFD8DEDD)
+        val accent = if (active) Color(0xFF7AE5DA) else Color(0xFF9BA9A8)
+        if (active) {
+            drawRoundRect(
+                color = accent.copy(alpha = 0.12f),
+                topLeft = Offset(p(1f), p(1f)),
+                size = Size(size.width - p(2f), size.height - p(2f)),
+                cornerRadius = CornerRadius(p(5f))
+            )
+        }
         val stroke = p(1.75f)
         val left = p(2f)
         val top = p(2f)

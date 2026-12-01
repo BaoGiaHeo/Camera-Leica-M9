@@ -614,10 +614,6 @@ fun CameraScreen(
         )
     }
     val faceDetectionBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    val portraitModeEngine = remember(context) { PortraitModeEngine(context) }
-    DisposableEffect(portraitModeEngine) {
-        onDispose { portraitModeEngine.close() }
-    }
     DisposableEffect(faceDetector, analysisExecutor) {
         onDispose {
             runCatching { faceDetector.close() }
@@ -1177,24 +1173,6 @@ fun CameraScreen(
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
     var nightShotTonePadVisible by remember { mutableStateOf(false) }
-    var portraitModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("portrait_mode_enabled", false)) }
-    val portraitModeEnabledState = rememberUpdatedState(portraitModeEnabled)
-    var portraitFStop by remember {
-        mutableFloatStateOf(appPrefs.getFloat("portrait_fstop", 1.5f).coerceIn(0.95f, 16f))
-    }
-    val portraitFStopState = rememberUpdatedState(portraitFStop)
-    var portraitPreviewOverlay by remember { mutableStateOf<ImageBitmap?>(null) }
-    var portraitNoticeText by remember { mutableStateOf<String?>(null) }
-    var portraitNoticeSequence by remember { mutableIntStateOf(0) }
-    LaunchedEffect(portraitModeEnabled) {
-        if (!portraitModeEnabled) portraitPreviewOverlay = null
-    }
-    LaunchedEffect(portraitNoticeSequence) {
-        if (portraitNoticeText != null) {
-            delay(2_300L)
-            portraitNoticeText = null
-        }
-    }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
@@ -1231,17 +1209,9 @@ fun CameraScreen(
     var multiFrameTargetFrames by remember { mutableIntStateOf(5) }
     var processingElapsedSeconds by remember { mutableIntStateOf(0) }
     var thermalStatusCode by remember { mutableIntStateOf(PowerManager.THERMAL_STATUS_NONE) }
-    // No legacy fallback: LunaDream is opt-in only in 3.2.0.
+    // Upgrade legacy selections into LunaDream 1.0 / 2.0.
     var lunaDreamMode by remember {
-        mutableStateOf(
-            when (appPrefs.getString("lunadream_mode", "off")) {
-                "luna15" -> "luna15"
-                "luna20" -> "luna20"
-                "luna25" -> "luna25"
-                "luna30" -> "luna30"
-                else -> "off"
-            }
-        )
+        mutableStateOf(normalizeLunaDreamModeId(appPrefs.getString("lunadream_mode", "off")))
     }
     LaunchedEffect(lunaDreamMode) {
         appPrefs.edit().putString("lunadream_mode", lunaDreamMode).apply()
@@ -3345,15 +3315,6 @@ fun CameraScreen(
                         // Keep PreviewView/session alive under Settings, but suspend costly
                         // ML face detection, histogram and peaking analysis while covered.
                         if (!cameraScreenVisibleState.value) return@Analyzer
-                        if (portraitModeEnabledState.value) {
-                            portraitModeEngine.analyzePreview(image, front, portraitFStopState.value) { overlay ->
-                                mainExecutor.execute {
-                                    portraitPreviewOverlay = if (portraitModeEnabledState.value) {
-                                        overlay?.asImageBitmap()
-                                    } else null
-                                }
-                            }
-                        }
                         // Deep Camera2 ZSL ingestion stays disabled with deepBurstEligible=false.
                         // Copying YUV frames every 160 ms had no active consumer and wasted CPU/RAM.
                         val faceDetectionNowMs = SystemClock.elapsedRealtime()
@@ -5120,24 +5081,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             val captureUseNightShot = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && nightShotMode == "night" && !captureUseLunaDream
-            val captureUsePortrait = PortraitModeMath.isCaptureEligible(
-                requested = portraitModeEnabled,
-                raw = captureRawOnly || captureRawPlus,
-                ultraHdr = captureIsUltraHdr,
-                livePhoto = captureUseLivePhoto,
-                burst = burstMode,
-                bracketing = hdrBracketMode || focusBracketMode,
-                lunaDream = captureUseLunaDream,
-                nightShot = captureUseNightShot
-            )
-            if (portraitModeEnabled && !captureUsePortrait) {
-                localizedToast(
-                    context,
-                    "Chế độ Chân dung chỉ áp dụng cho ảnh JPEG đơn. Hãy tắt RAW, Ultra HDR, Live Photo, Burst, Bracketing, LunaDream và Night Shot.",
-                    Toast.LENGTH_LONG
-                ).show()
-                CrashContextDiagnostics.recordUiEvent("PORTRAIT_CAPTURE_SKIPPED incompatibleCaptureMode=true")
-            }
             val captureUseMilkyWayStack = captureUseNightShot && !front &&
                 kotlin.math.abs(zoomSel - 1f) < 0.08f && milkyWayStackEnabled &&
                 rawCaptureMode == "jpeg" && !captureRawPlus && !captureRawOnly &&
@@ -6259,40 +6202,6 @@ withContext(Dispatchers.Main.immediate) {
                                         "FUJI_NATIVE_IMAGE",
                                         "Post-capture device enhancement applied=$deviceProcessingApplied"
                                     )
-                                }
-                                if (captureUsePortrait) {
-                                    withContext(Dispatchers.Main) {
-                                        processingLabel = "Portrait AI · đang tách chủ thể và làm mờ hậu cảnh"
-                                        processingProgress = maxOf(processingProgress, 71)
-                                        processingEtaSeconds = -1
-                                    }
-                                    val portraitResult = portraitModeEngine.applyToPhoto(saved, portraitFStopState.value)
-                                    if (portraitResult.applied) {
-                                        android.util.Log.i(
-                                            "FUJI_PORTRAIT",
-                                            "CAPTURE_EFFECT_APPLIED size=" +
-                                                portraitResult.width + "x" + portraitResult.height
-                                        )
-                                        CrashContextDiagnostics.recordUiEvent(
-                                            "PORTRAIT_CAPTURE_APPLIED size=" +
-                                                portraitResult.width + "x" + portraitResult.height
-                                        )
-                                    } else {
-                                        val warning = "Portrait AI không áp dụng được; ảnh gốc được giữ nguyên: " +
-                                            portraitResult.reason
-                                        android.util.Log.e("FUJI_PORTRAIT", warning)
-                                        CaptureDiagnostics.recordWarning(context, warning)
-                                        withContext(Dispatchers.Main) {
-                                            localizedToast(
-                                                context,
-                                                "Ảnh đã lưu nhưng chưa có hiệu ứng Chân dung: " + portraitResult.reason,
-                                                Toast.LENGTH_LONG
-                                            ).show()
-                                        }
-                                    }
-                                }
-                                withContext(Dispatchers.Main) {
-                                    processingProgress = maxOf(processingProgress, if (captureUsePortrait) 74 else 70)
                                 }
                                 // Keep a clean pre-filter image as the reference for every picker preview.
                                 val unfilteredPreview = if (captureIsUltraHdr) null else withContext(Dispatchers.IO) {
@@ -8151,24 +8060,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 )
                             }
-                            portraitPreviewOverlay?.let { portraitOverlay ->
-                                Image(
-                                    bitmap = portraitOverlay,
-                                    contentDescription = "Portrait background blur",
-                                    // PreviewView receives the digital crop through its GPU shader
-                                    // on API 33+ (or a centered View scale on older versions).
-                                    // Apply the exact same centered crop to the mask overlay so
-                                    // subject edges remain registered while W/T zoom changes.
-                                    modifier = Modifier.fillMaxSize().graphicsLayer {
-                                        val crop = digitalZoomCropScale
-                                            .takeIf { it.isFinite() && it >= 1f } ?: 1f
-                                        scaleX = crop
-                                        scaleY = crop
-                                        clip = true
-                                    },
-                                    contentScale = ContentScale.FillBounds
-                                )
-                            }
                             frozenPreviewBitmap?.let { frozen ->
                                 Image(
                                     bitmap = frozen,
@@ -9809,14 +9700,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 batteryBlinkOn = batteryLowBlinkOn,
                 aspect = "4:3",
                 dr = "DR100",
-                focus01 = if (portraitModeEnabled) {
-                    PortraitModeMath.sliderFractionFromFStop(portraitFStop)
-                } else {
-                    manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f)
-                },
-                focusText = if (portraitModeEnabled) {
-                    PortraitModeMath.formatFStop(portraitFStop)
-                } else if (manualFocusDragActive) {
+                focus01 = manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f),
+                focusText = if (manualFocusDragActive) {
                     String.format(Locale.US, "%.1f", pendingManualFocusValue[0])
                 } else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
                 zoom01 = ((zoomBarDrawRatio.floatValue - uiMinZoom) / (uiMaxZoom - uiMinZoom).coerceAtLeast(0.001f)).coerceIn(0f, 1f),
@@ -10040,12 +9925,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onFocusChange = { fraction ->
                     playUiDragTick()
-                    if (portraitModeEnabled) {
-                        portraitFStop = PortraitModeMath.fStopFromSliderFraction(fraction)
-                        appPrefs.edit().putFloat("portrait_fstop", portraitFStop).apply()
-                    } else {
-                        queueManualFocusFraction(fraction)
-                    }
+                    queueManualFocusFraction(fraction)
                 },
                 onEvChange = { value ->
                     playUiDragTick()
@@ -10076,25 +9956,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     activeFilter = appPrefs.getString("selected_filter", activeFilter) ?: activeFilter
                     filterDialogVisible = !filterDialogVisible
                     CrashContextDiagnostics.recordUiEvent("FILM_FILTER_PANEL_TOGGLE visible=${filterDialogVisible}")
-                },
-                onPortraitMode = {
-                    val nextEnabled = !portraitModeEnabled
-                    portraitModeEnabled = nextEnabled
-                    appPrefs.edit().putBoolean("portrait_mode_enabled", nextEnabled).apply()
-                    if (nextEnabled) {
-                        if (manualFocus > 0f || manualFocusDragActive) resetManualFocusToAuto()
-                        portraitNoticeText = "Chế độ Chân dung được bật"
-                    } else {
-                        portraitPreviewOverlay = null
-                        portraitNoticeText = "Chế độ Chân dung đã tắt"
-                    }
-                    portraitNoticeSequence++
-                    filterDialogVisible = false
-                    nightShotTonePadVisible = false
-                    CrashContextDiagnostics.recordUiEvent(
-                        "PORTRAIT_MODE_" + if (nextEnabled) "ENABLED" else "DISABLED" +
-                            " fStop=$portraitFStop"
-                    )
                 },
                 onLuna = {
                     when {
@@ -10129,31 +9990,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
                 preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
             )
-            AnimatedVisibility(
-                visible = portraitNoticeText != null,
-                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f),
-                exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)
-            ) {
-                val noticeShape = RoundedCornerShape(18.dp)
-                Row(
-                    modifier = Modifier.shadow(10.dp, noticeShape)
-                        .clip(noticeShape)
-                        .background(Color(0xE8202426))
-                        .border(1.dp, Color(0xAA7AE5DA), noticeShape)
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    PortraitModeGlyph()
-                    Text(
-                        text = portraitNoticeText.orEmpty(),
-                        color = Color(0xFFF4F7F6),
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
                 activeFilter = activeFilter,

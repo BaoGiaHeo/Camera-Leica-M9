@@ -23,7 +23,8 @@ internal object WatermarkFinalizer {
         captureTimestampMillis: Long,
         onStageDuration: ((String, Long) -> Unit)? = null,
         forceSkipWatermark: Boolean = false,
-        applyFilter: Boolean = true
+        applyFilter: Boolean = true,
+        onFilterCommitted: ((Boolean) -> Unit)? = null
     ): Boolean {
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
@@ -72,6 +73,7 @@ internal object WatermarkFinalizer {
                 applyFilter = applyFilter,
                 captureTimestampMillis = captureTimestampMillis,
                 onStageDuration = onStageDuration,
+                onFilterCommitted = onFilterCommitted,
                 forceSkipWatermark = forceSkipWatermark
             )
         }.onFailure {
@@ -95,6 +97,7 @@ internal object WatermarkFinalizer {
                     applyFilter = false,
                     captureTimestampMillis = captureTimestampMillis,
                     onStageDuration = onStageDuration,
+                    onFilterCommitted = onFilterCommitted,
                     forceSkipWatermark = false
                 )
             }.onFailure {

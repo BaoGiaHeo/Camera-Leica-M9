@@ -6353,13 +6353,19 @@ withContext(Dispatchers.Main.immediate) {
                                                 )
                                             }
                                             if (requestedMp != null) {
+                                                val selectedUpscaleMode = when {
+                                                    captureUseLunaDream20 -> "luna20"
+                                                    captureUseLunaDream30 -> "luna30"
+                                                    else -> "legacy"
+                                                }
+                                                val tileResampler = lunaDreamTileResampler(selectedUpscaleMode)
                                                 val tileModeLabel = when {
                                                     captureUseNightShot -> "NightShot"
                                                     captureUseRawDream20 -> "RawDream 2.0"
                                                     captureUseLunaDream15 -> "LunaDream 1.5"
-                                                    captureUseLunaDream20 -> "LunaDream 2.0"
-                                                    captureUseLunaDream30 -> "LunaDream 3.0"
-                                                    captureUseLunaDream25 -> "LunaDream 3.0"
+                                                    captureUseLunaDream20 -> "HQ"
+                                                    captureUseLunaDream30 -> "Luna UP"
+                                                    captureUseLunaDream25 -> "LunaDream 2.5"
                                                     else -> null
                                                 }
                                                 PhotoOutputResolution.interpolateToMp(
@@ -6369,7 +6375,8 @@ withContext(Dispatchers.Main.immediate) {
                                                     useNativeTileEncoder = captureUseNightShot || captureUseLunaDream15 ||
                                                         captureUseRawDream20 || captureUseLunaDream20 ||
                                                         captureUseLunaDream25 || captureUseLunaDream30,
-                                                    tileModeLabel = tileModeLabel
+                                                    tileModeLabel = tileModeLabel,
+                                                    tileResampler = tileResampler
                                                 )
                                             } else {
                                                 PhotoOutputResolution.applyAspectRatio(

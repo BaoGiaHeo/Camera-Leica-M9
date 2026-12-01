@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.4.0 continues the monotonic install version-code sequence.
-        versionCode = 57
-        versionName = "6.4.0"
+        // 6.4.1 continues the monotonic install version-code sequence.
+        versionCode = 58
+        versionName = "6.4.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -186,6 +186,13 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         val output = ByteArrayOutputStream()
         GZIPInputStream(ByteArrayInputStream(packed)).use { it.copyTo(output) }
         var source = output.toString(Charsets.UTF_8.name())
+        if (source.contains("FUJI_CAMERA_UI_6_4_1_STATIC_PATCH")) {
+            val committedUi = fuji320UiGeneratedSource.asFile
+            committedUi.parentFile.mkdirs()
+            committedUi.writeText(source, Charsets.UTF_8)
+            logger.lifecycle("Using committed Fujifilm CameraUi.kt 6.4.1 source")
+            return@doLast
+        }
 
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(

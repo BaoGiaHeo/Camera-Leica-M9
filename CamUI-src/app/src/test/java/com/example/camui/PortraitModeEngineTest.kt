@@ -7,16 +7,19 @@ import org.junit.Test
 
 class PortraitModeEngineTest {
     @Test fun bokehSliderMapsPreciselyAcrossFStopRange() {
-        assertEquals(1.5f, PortraitModeMath.fStopFromSliderFraction(0f), 0.0001f)
-        assertEquals(3.0f, PortraitModeMath.fStopFromSliderFraction(0.5f), 0.0001f)
-        assertEquals(4.5f, PortraitModeMath.fStopFromSliderFraction(1f), 0.0001f)
-        assertEquals(1.5f, PortraitModeMath.fStopFromSliderFraction(-1f), 0.0001f)
-        assertEquals(4.5f, PortraitModeMath.fStopFromSliderFraction(2f), 0.0001f)
-        assertEquals(0f, PortraitModeMath.sliderFractionFromFStop(1.5f), 0.0001f)
-        assertEquals(0.5f, PortraitModeMath.sliderFractionFromFStop(3.0f), 0.0001f)
-        assertEquals(1f, PortraitModeMath.sliderFractionFromFStop(4.5f), 0.0001f)
+        assertEquals(0.95f, PortraitModeMath.fStopFromSliderFraction(0f), 0.0001f)
+        assertEquals(3.9f, PortraitModeMath.fStopFromSliderFraction(0.5f), 0.0001f)
+        assertEquals(16.0f, PortraitModeMath.fStopFromSliderFraction(1f), 0.0001f)
+        assertEquals(0.95f, PortraitModeMath.fStopFromSliderFraction(-1f), 0.0001f)
+        assertEquals(16.0f, PortraitModeMath.fStopFromSliderFraction(2f), 0.0001f)
+        assertEquals(0f, PortraitModeMath.sliderFractionFromFStop(0.95f), 0.0001f)
+        assertEquals(0.5f, PortraitModeMath.sliderFractionFromFStop(3.9f), 0.002f)
+        assertEquals(1f, PortraitModeMath.sliderFractionFromFStop(16.0f), 0.0001f)
+        assertEquals("F/0.95", PortraitModeMath.formatFStop(0.95f))
+        assertEquals("F/16.0", PortraitModeMath.formatFStop(16.0f))
+        assertEquals(1f, PortraitModeMath.blurStrengthFromFStop(0.95f), 0.0001f)
+        assertEquals(0f, PortraitModeMath.blurStrengthFromFStop(16.0f), 0.0001f)
     }
-
     @Test fun foregroundMaskHasSoftTransitionAtSubjectEdges() {
         assertEquals(0f, PortraitModeMath.foregroundOpacity(0f), 0.0001f)
         assertEquals(0f, PortraitModeMath.foregroundOpacity(0.30f), 0.0001f)

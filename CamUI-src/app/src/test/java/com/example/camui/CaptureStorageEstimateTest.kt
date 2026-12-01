@@ -12,8 +12,10 @@ class CaptureStorageEstimateTest {
         val normal = CaptureStorageEstimate.estimateShots(2L * gb, "off", "off", "jpeg")
         val luna10 = CaptureStorageEstimate.estimateShots(2L * gb, "luna10", "off", "jpeg")
         val luna20 = CaptureStorageEstimate.estimateShots(2L * gb, "luna20", "off", "jpeg")
+        val luna30 = CaptureStorageEstimate.estimateShots(2L * gb, "luna30", "off", "jpeg")
         assertTrue(normal > luna10)
         assertTrue(luna10 > luna20)
+        assertTrue(luna20 > luna30)
     }
 
     @Test
@@ -26,6 +28,6 @@ class CaptureStorageEstimateTest {
     fun highResolutionLunaDreamThreeUsesTheConservativeLargeCaptureBudget() {
         val luna20 = CaptureStorageEstimate.estimateShots(2L * gb, "luna20", "off", "jpeg")
         val luna30 = CaptureStorageEstimate.estimateShots(2L * gb, "luna30", "off", "jpeg")
-        assertEquals(luna20, luna30)
+        assertTrue(luna30 < luna20)
     }
 }

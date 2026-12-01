@@ -1057,6 +1057,17 @@ fun CameraScreen(
         }
     }
     var showQuick by remember { mutableStateOf(false) }
+    var xPro3ModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false)) }
+    var xPro3TransitionMessage by remember { mutableStateOf("") }
+    LaunchedEffect(xPro3ModeEnabled) {
+        appPrefs.edit().putBoolean("xpro3_mode_enabled", xPro3ModeEnabled).apply()
+    }
+    LaunchedEffect(xPro3TransitionMessage) {
+        if (xPro3TransitionMessage.isNotBlank()) {
+            delay(700L)
+            xPro3TransitionMessage = ""
+        }
+    }
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     val previewFpsEstimator = remember { PreviewFpsEstimator() }
     var measuredPreviewFps by remember { mutableFloatStateOf(Float.NaN) }
@@ -1185,6 +1196,9 @@ fun CameraScreen(
                 val presetId = builtInCameraLookPreset(definition.id)
                 presetId to cameraLookDisplayName(context, presetId)
             }
+    }
+    val xPro3FilterPresets = remember(camera310FilterPresets) {
+        listOf("None" to "Original") + XPro3ModePolicy.visibleFujifilmLooks(camera310FilterPresets)
     }
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }
@@ -1779,6 +1793,13 @@ fun CameraScreen(
     var softwareHdrFallback by remember { mutableStateOf(false) }
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
+    }
+    LaunchedEffect(Unit) {
+        if (xPro3ModeEnabled) {
+            if (lunaDreamMode != "off") lunaDreamMode = "off"
+            if (nightShotMode != "off") nightShotMode = "off"
+            appPrefs.edit().putString("lunadream_mode", "off").putString("nightshot_mode", "off").apply()
+        }
     }
     LaunchedEffect(nightShotMode, mode) {
         if (nightShotMode != "night" || mode != "Pro") {
@@ -6989,7 +7010,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         zoomHoldLastFrameNanos = now
         zoomHoldDirection = direction
         val heldSeconds = ((now - zoomHoldStartedNanos).coerceAtLeast(0L) / 1_000_000_000f)
-        val speed = 0.42f + 0.68f * (heldSeconds / 0.75f).coerceIn(0f, 1f)
+        val speed = XPro3ModePolicy.zoomSpeed((heldSeconds * 1_000f).toLong())
         val current = zoomBarDrawRatio.floatValue
         val next = (current * exp(direction * speed * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
         if (abs(next - current) >= 0.0005f) {
@@ -9930,6 +9951,36 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                 },
+                onXPro3Mode = {
+                    if (isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress) {
+                        localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val enable = !xPro3ModeEnabled
+                        xPro3ModeEnabled = enable
+                        showQuick = false
+                        filterDialogVisible = false
+                        nightShotTonePadVisible = false
+                        if (enable) {
+                            lunaDreamMode = "off"
+                            nightShotMode = "off"
+                            showLunaDream = false
+                            appPrefs.edit()
+                                .putString("lunadream_mode", "off")
+                                .putString("nightshot_mode", "off")
+                                .apply()
+                            if (xPro3FilterPresets.none { it.first == activeFilter }) {
+                                activeFilter = "None"
+                                appPrefs.edit().putString("selected_filter", "None").apply()
+                                CameraLutPreviewEffect.updateRecipe(
+                                    context, previewView, "None", digitalZoomPreviewEffect.currentRenderEffect()
+                                )
+                            }
+                            xPro3TransitionMessage = "FujiFilm X-Pro 3 đã Bật"
+                        } else {
+                            xPro3TransitionMessage = "Giao diện mặc định đã bật"
+                        }
+                    }
+                },
                 onSetting = onOpenSettings,
                 onShutter = { takePhoto() },
                 onHoldStart = { startContinuousBurst() },
@@ -9939,14 +9990,85 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // "bg_leather", while the drawable in this project is
             // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.
             val bgLeatherPainter = painterResource(R.drawable.fuji_leather_texture)
-            CameraUi(
-                state = cameraUiState,
-                actions = cameraUiActions,
-                modifier = Modifier.fillMaxSize(),
-                leather = bgLeatherPainter,
-                logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
-                preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
-            )
+            if (xPro3ModeEnabled) {
+                XPro3ModeUi(
+                    modifier = Modifier.fillMaxSize(),
+                    leather = bgLeatherPainter,
+                    preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
+                    shutterText = cameraUiShutterText.value,
+                    shutterFraction = cameraUiShutterFraction.floatValue,
+                    isoText = cameraUiIsoText.value,
+                    isoFraction = cameraUiIsoFraction.floatValue,
+                    kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
+                    kelvinFraction = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
+                    evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
+                    evMinimum = uiEvMin,
+                    evMaximum = uiEvMax,
+                    focusFraction = manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f),
+                    focusText = if (manualFocusDragActive) String.format(Locale.US, "%.1f", pendingManualFocusValue[0]) else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
+                    zoomText = String.format(Locale.US, "%.1fx", zoomBarDrawRatio.floatValue),
+                    batteryPercent = batteryPercent,
+                    afLocked = focusLocked,
+                    hudHidden = previewHudHidden,
+                    activeFilter = activeFilter,
+                    filterItems = xPro3FilterPresets,
+                    onFlash = { cameraUiActions.onFlash() },
+                    onTimer = { cameraUiActions.onTimerMenu() },
+                    onHud = { cameraUiActions.onFullscreenPreview() },
+                    onGallery = { cameraUiActions.onAlbum() },
+                    onSettings = { cameraUiActions.onSetting() },
+                    onAfLock = { cameraUiActions.onAfL(0.5f, 0.5f) },
+                    onReturnToStandard = {
+                        xPro3ModeEnabled = false
+                        appPrefs.edit().putBoolean("xpro3_mode_enabled", false).apply()
+                        xPro3TransitionMessage = "Giao diện mặc định đã bật"
+                    },
+                    onShutter = { cameraUiActions.onShutter() },
+                    onShutterHoldStart = { cameraUiActions.onHoldStart() },
+                    onShutterHoldEnd = { cameraUiActions.onHoldEnd() },
+                    onShutterFraction = { cameraUiActions.onShutterFraction(it) },
+                    onShutterAuto = { cameraUiActions.onShutterAuto() },
+                    onIsoFraction = { cameraUiActions.onIsoFraction(it) },
+                    onIsoAuto = { cameraUiActions.onIsoAuto() },
+                    onKelvinFraction = { cameraUiActions.onKelvinFraction(it) },
+                    onKelvinAuto = { cameraUiActions.onKelvinAuto() },
+                    onSensorFinished = { cameraUiActions.onSensorFinished() },
+                    onEvChange = { cameraUiActions.onEvChange(it) },
+                    onEvFinished = { commitEvCommand() },
+                    onFocusChange = { cameraUiActions.onFocusChange(it) },
+                    onFocusAuto = { cameraUiActions.onFocusAuto() },
+                    onFocusFinished = { commitManualFocusCommand() },
+                    onZoomFrame = { direction -> queueZoomHoldFrame(direction, uiMinZoom, uiMaxZoom) },
+                    onZoomFinished = { finishZoomHold() },
+                    onFilterSelect = { selected -> cameraUiActions.onFilterSelect(selected) }
+                )
+            } else {
+                CameraUi(
+                    state = cameraUiState,
+                    actions = cameraUiActions,
+                    modifier = Modifier.fillMaxSize(),
+                    leather = bgLeatherPainter,
+                    logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
+                    preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
+                )
+            }
+            AnimatedVisibility(
+                visible = xPro3TransitionMessage.isNotBlank(),
+                enter = fadeIn(tween(120)),
+                exit = fadeOut(tween(280)),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                    Text(
+                        xPro3TransitionMessage,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
+                }
+            }
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
                 activeFilter = activeFilter,

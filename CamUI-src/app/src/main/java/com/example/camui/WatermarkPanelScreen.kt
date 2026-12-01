@@ -66,12 +66,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
     var enabled by remember { mutableStateOf(WatermarkPreferences.isEnabled(prefs)) }
-    var layout by remember {
-        mutableStateOf(
-            WatermarkLayoutType.fromPreference(prefs.getString("watermark_template", "modern"))
-                .let { if (it == WatermarkLayoutType.BLACK || it == WatermarkLayoutType.BAR) WatermarkLayoutType.MODERN else it }
-        )
-    }
+    var layout by remember { mutableStateOf(WatermarkLayoutType.MODERN) }
     var invert by remember { mutableStateOf(prefs.getBoolean("watermark_invert", false)) }
     var sizeStep by remember { mutableStateOf(prefs.getInt("watermark_size_step", 0).coerceIn(-2, 2)) }
     var fields by remember {

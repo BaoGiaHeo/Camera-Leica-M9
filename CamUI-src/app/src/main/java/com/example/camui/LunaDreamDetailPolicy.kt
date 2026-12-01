@@ -11,10 +11,10 @@ import kotlin.math.min
 internal fun lunaDreamFineTextureStrength(enhancedProfile: Boolean): Float =
     if (enhancedProfile) 0.18f else 0.08f
 
-/** Use a conservative fine-detail recovery pass on every multi-frame LunaDream tier. */
-internal fun lunaDreamFineTextureStrength(modeId: String): Float? = when (modeId) {
-    "luna20", "luna25" -> 0.08f
-    "luna30" -> 0.18f
+/** Version 1.0 uses conservative recovery; version 2.0 uses the enhanced bounded profile. */
+internal fun lunaDreamFineTextureStrength(modeId: String): Float? = when (normalizeLunaDreamModeId(modeId)) {
+    "luna10" -> 0.08f
+    "luna20" -> 0.18f
     else -> null
 }
 

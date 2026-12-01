@@ -917,7 +917,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
     val batteryBlinkOn: Boolean = true,
     val albumThumbnail: ImageBitmap? = null,
     val isProcessing: Boolean = false,
-    val zoomBarVisible: Boolean = false,
     val fullscreenPreview: Boolean = false,
     val nightShotEnabled: Boolean = false,
     val nightShotDurationSeconds: Int = 5,
@@ -1004,13 +1003,6 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         }
         check(source.contains("val isProcessing: Boolean = false")) {
             "4.1 processing status was not added to camera UI state."
-        }
-        check(source.contains("val zoomBarVisible: Boolean = false")) {
-            "4.0 zoomBarVisible state field was not generated."
-        }
-        check(source.windowed("val zoomBarVisible: Boolean = false".length)
-            .count { it == "val zoomBarVisible: Boolean = false" } == 1) {
-            "CameraUi must contain exactly one zoomBarVisible state field."
         }
         check(source.contains("val fullscreenPreview: Boolean = false")) {
             "4.0 fullscreen preview state field was not generated."
@@ -1262,7 +1254,7 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
 
         source = source.replace(
             """    val fullscreenPreview: Boolean = false,\n)""",
-            """    val fullscreenPreview: Boolean = false,\n    val nightShotEnabled: Boolean = false,\n    val nightShotDurationSeconds: Int = 5,\n    val zoomBarVisible: Boolean = false,\n)"""
+            """    val fullscreenPreview: Boolean = false,\n    val nightShotEnabled: Boolean = false,\n    val nightShotDurationSeconds: Int = 5,,\n)"""
         )
         source = source.replace(
             """    val onFullscreenPreview: () -> Unit = {},\n    val onZoomFinished: () -> Unit = {},""",
@@ -1482,31 +1474,13 @@ private fun IconLeaf(m: Modifier, c: Color) = Canvas(m) {"""
         check(source.contains(uiEnd)) { "Fullscreen branch closing point missing." }
         source = source.replace(
             uiEnd,
-            """        if (state.zoomBarVisible) {
-            ZoomBar(
-                r(402f, 115f, 385f, 25f),
-                state.zoom01,
-                state.zoomText,
-                fs(24f),
-                actions.onZoomFraction,
-                actions.onZoomFinished
-            )
-        }
-    }
+            """    }
 }
 }
 
 // ---------------------------------------------------------------------
 // 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""
         )
-        check(
-            source.contains("if (state.zoomBarVisible)") &&
-                source.contains("ZoomBar(") &&
-                source.contains("private fun ZoomBar(") &&
-                source.contains("actions.onZoomFraction")
-        ) {
-            "5.9.0 transient zoom bar overlay or its composable implementation was not generated."
-        }
         check(source.contains("state.fullscreenPreview")) { "Fullscreen preview state was not generated." }
         check(source.contains("onFullscreenPreview: () -> Unit")) { "Fullscreen action was not generated." }
         check(source.contains("r(18f, 172f, 52f, 52f)")) { "Fullscreen button is not below timer." }

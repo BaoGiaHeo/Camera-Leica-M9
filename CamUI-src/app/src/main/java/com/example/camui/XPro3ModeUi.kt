@@ -233,7 +233,7 @@ internal fun XPro3ModeUi(
             onAfLock,
             accent = afLocked
         )
-        XProSquareButton("CAMERA\nSTD", Modifier.offset(px(876f), py(468f)).size(px(76f), py(109f)), onReturnToStandard)
+        XProStandardButton(Modifier.offset(px(876f), py(468f)).size(px(76f), py(109f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(18.dp)
         Box(
@@ -461,6 +461,22 @@ private fun XProSquareButton(label: String, modifier: Modifier, onClick: () -> U
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = Color.White, fontSize = if (large) 23.sp else 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 13.sp)
+    }
+}
+
+@Composable
+private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.shadow(7.dp, RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF4B4E50), Color(0xFF111314), Color(0xFF050606))))
+            .border(1.dp, Color(0xFF747B7E), RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        FujiIconGlyph("camera", Modifier.size(28.dp), Color.White.copy(alpha = 0.82f))
+        Text("STD", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
     }
 }
 

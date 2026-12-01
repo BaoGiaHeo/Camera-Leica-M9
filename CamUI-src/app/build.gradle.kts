@@ -1872,73 +1872,73 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "Kelvin AUTO button is not connected to the camera white-balance reset action."
         }
 
-        // Replace the dedicated key below NIGHT Shot with the separate portrait action.
-        // The general film-filter key remains wired to onFilter.
-        val portraitActionAnchor = "    val onFilter: () -> Unit = {},"
-        check(source.contains(portraitActionAnchor)) {
+        // X-Pro 3 mode is an independent camera surface; the old Portrait shortcut is removed.
+        val xPro3ActionAnchor = "    val onFilter: () -> Unit = {},"
+        check(source.contains(xPro3ActionAnchor)) {
             "CameraUi filter action anchor missing from generated source."
         }
         source = source.replace(
-            portraitActionAnchor,
-            portraitActionAnchor + "\n    val onPortraitMode: () -> Unit = {},"
+            xPro3ActionAnchor,
+            xPro3ActionAnchor + "\n    val onXPro3Mode: () -> Unit = {},"
         )
-        val portraitButtonAnchor = """        MetalButton(
+        val xPro3ButtonAnchor = """        MetalButton(
             r(18f, 294f, 52f, 48f),
             d(24f),
             onClick = actions.onFilter
         )"""
-        val portraitButtonStart = source.indexOf(portraitButtonAnchor)
-        check(portraitButtonStart >= 0) {
-            "Dedicated button below NIGHT Shot was not found in generated CameraUi."
+        val xPro3ButtonStart = source.indexOf(xPro3ButtonAnchor)
+        check(xPro3ButtonStart >= 0) {
+            "X-Pro 3 shortcut slot below the menu key was not found."
         }
-        val portraitActionIndex = source.indexOf("onClick = actions.onFilter", portraitButtonStart)
-        val portraitBodyStart = source.indexOf('{', portraitActionIndex)
-        check(portraitActionIndex >= portraitButtonStart && portraitBodyStart > portraitActionIndex) {
-            "Could not locate the dedicated NIGHT Shot key content."
+        val xPro3ClickIndex = source.indexOf("onClick = actions.onFilter", xPro3ButtonStart)
+        val xPro3BodyStart = source.indexOf('{', xPro3ClickIndex)
+        check(xPro3ClickIndex >= xPro3ButtonStart && xPro3BodyStart > xPro3ClickIndex) {
+            "Could not locate the old shortcut button content."
         }
-        var cursor = portraitBodyStart
-        var depth = 0
-        var inString = false
-        var escaped = false
-        var portraitButtonEnd = -1
-        while (cursor < source.length) {
-            val character = source[cursor]
-            if (inString) {
-                if (escaped) escaped = false
-                else if (character == '\\') escaped = true
-                else if (character == '"') inString = false
+        var xCursor = xPro3BodyStart
+        var xDepth = 0
+        var xInString = false
+        var xEscaped = false
+        var xButtonEnd = -1
+        while (xCursor < source.length) {
+            val character = source[xCursor]
+            if (xInString) {
+                if (xEscaped) xEscaped = false
+                else if (character == '\\') xEscaped = true
+                else if (character == '"') xInString = false
             } else {
                 when (character) {
-                    '"' -> inString = true
-                    '{' -> depth++
+                    '"' -> xInString = true
+                    '{' -> xDepth++
                     '}' -> {
-                        depth--
-                        if (depth == 0) {
-                            portraitButtonEnd = cursor + 1
+                        xDepth--
+                        if (xDepth == 0) {
+                            xButtonEnd = xCursor + 1
                             break
                         }
                     }
                 }
             }
-            cursor++
+            xCursor++
         }
-        check(portraitButtonEnd > portraitBodyStart) {
-            "Could not find the end of the old COLOR button content."
+        check(xButtonEnd > xPro3BodyStart) {
+            "Could not find the end of the old shortcut button."
         }
-        val portraitButton = """        MetalButton(
+        val xPro3Button = """        MetalButton(
             r(18f, 294f, 52f, 48f),
             d(24f),
-            onClick = actions.onPortraitMode
+            onClick = actions.onXPro3Mode
         ) {
-            PortraitModeGlyph()
+            XPro3ModeGlyph()
         }"""
-        source = source.substring(0, portraitButtonStart) +
-            portraitButton + source.substring(portraitButtonEnd)
-        check(source.contains("onClick = actions.onPortraitMode") &&
-            source.contains("PortraitModeGlyph()") &&
+        source = source.substring(0, xPro3ButtonStart) +
+            xPro3Button + source.substring(xButtonEnd)
+        check(source.contains("onClick = actions.onXPro3Mode") &&
+            source.contains("XPro3ModeGlyph()") &&
+            source.contains("onXPro3Mode: () -> Unit") &&
             source.contains("onFilter: () -> Unit")
         ) {
-            "Generated camera UI did not replace the COLOR key with the portrait key."
+            "Generated camera UI did not replace the old shortcut with X-Pro 3 mode."
         }
 
         val target = fuji320UiGeneratedSource.asFile

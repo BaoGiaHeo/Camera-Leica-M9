@@ -303,7 +303,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    WatermarkLayoutType.values().filterNot { it == WatermarkLayoutType.BLACK || it == WatermarkLayoutType.BAR }.forEach { item ->
+                    listOf(WatermarkLayoutType.MODERN).forEach { item ->
                         WatermarkChoice(
                             selected = layout == item,
                             label = stringResource(item.watermarkLayoutString()),

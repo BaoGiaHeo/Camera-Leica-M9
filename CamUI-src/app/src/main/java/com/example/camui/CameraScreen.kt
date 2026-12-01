@@ -9894,11 +9894,30 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     centerAfStatus = 0
                                     future.addListener({
                                         if (camera !== active || focusLockRequestGeneration != requestId) return@addListener
-                                        val success = runCatching { future.get().isFocusSuccessful }.getOrDefault(false)
-                                        focusLocked = success
+                                        val focusSucceeded = runCatching {
+                                            future.get().isFocusSuccessful
+                                        }.getOrDefault(false)
+                                        // A successful FocusMeteringAction alone can still leave
+                                        // CONTINUOUS_PICTURE active on some Camera2 HALs. Switch
+                                        // to a one-shot AUTO trigger after focus succeeds, then
+                                        // return to continuous AF only when the user toggles AF-L off.
+                                        val camera2LockApplied = focusSucceeded &&
+                                            runCatching { applyCameraAfLock(active, locked = true) }
+                                                .getOrDefault(false)
+                                        focusLocked = camera2LockApplied
                                         aeLocked = false
-                                        centerAfStatus = if (success) 1 else -1
-                                        android.util.Log.i("FUJI_AF", "AF_L_ONLY result=$success point=$afX,$afY")
+                                        centerAfStatus = if (camera2LockApplied) 1 else -1
+                                        if (focusSucceeded && !camera2LockApplied) {
+                                            localizedToast(
+                                                context,
+                                                "Camera không hỗ trợ khóa nét AF-L thật ở chế độ này.",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
+                                        }
+                                        android.util.Log.i(
+                                            "FUJI_AF",
+                                            "AF_L_ONLY focusSucceeded=$focusSucceeded camera2LockApplied=$camera2LockApplied point=$afX,$afY"
+                                        )
                                     }, mainExecutor)
                                 }
                             }

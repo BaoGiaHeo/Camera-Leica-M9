@@ -6067,9 +6067,9 @@ withContext(Dispatchers.Main.immediate) {
                                 // companion is fused from eight JPEG frames using LunaDream 2.0.
                                 // LunaDream 1.0 is successful only after its bounded stack merges.
                                 val rawDream20Processed = captureUseRawDream20 && nightShotMerged
-                                val lunaDream15Processed = captureUseLunaDream10 && nightShotMerged
+                                val lunaDream10Processed = captureUseLunaDream10 && nightShotMerged
                                 val lunaDreamApplied = when {
-                                    captureUseLunaDream10 -> lunaDream15Processed
+                                    captureUseLunaDream10 -> lunaDream10Processed
                                     captureUseRawDream20 -> rawDream20Processed
                                     captureUseLunaDream20 || captureUseNightShot -> nightShotMerged
                                     else -> false
@@ -6509,7 +6509,7 @@ withContext(Dispatchers.Main.immediate) {
                                 val finalPhotoContentPixelsFromExif = withContext(Dispatchers.IO) {
                                     PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, saved)
                                 }
-                                // LunaDream's 50/108/180MP contract applies to photographed pixels.
+                                // LunaDream's 50/108MP contract applies to photographed pixels.
                                 // The separately stored canvas may be larger because a watermark adds
                                 // a real footer/border; it must not consume the model's photo-pixel budget.
                                 val finalLunaDreamPhotoPixels =
@@ -6673,43 +6673,24 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     val actualOutputMp =
                                         ((finalJpegPixelsFromHeader + 500_000L) / 1_000_000L).toInt()
                                     val message = when {
-                                        captureUseRawDream20 && lunaDreamStackFallbackApplied ->
-                                            localizedUiText(context, "LunaDream 2.0 không hoàn tất; đã dùng thuật toán dự phòng 1.5. Lý do:") +
-                                                " " + (lunaDreamFailureReason ?: "unknown") + " · JPEG ${actualOutputMp}MP; DNG gốc được giữ."
-                                        (captureUseLunaDream20 || captureUseLunaDream20 || captureUseLunaDream20) && lunaDreamStackFallbackApplied ->
-                                            localizedUiText(context, "LunaDream không hoàn tất; đã dùng thuật toán dự phòng 1.5. Lý do:") +
-                                                " " + (lunaDreamFailureReason ?: "unknown") + " · ${actualOutputMp}MP"
                                         captureUseLunaDream10 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            if (outputResolutionResult!!.reachedRequestedSize) "Đã lưu LunaDream 1.0 · 50MP."
-                                            else "Đã lưu LunaDream 1.0 · ${actualOutputMp}MP theo giới hạn bộ nhớ."
+                                            "Đã lưu LunaDream 1.0 · HQ · 50MP."
                                         captureUseRawDream20 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            if (outputResolutionResult!!.reachedRequestedSize) "Đã lưu RawDream 2.0 · DNG gốc + JPEG LunaDream 2.0 108MP."
-                                            else "Đã lưu RawDream 2.0 · DNG gốc + JPEG LunaDream 2.0 ${actualOutputMp}MP theo giới hạn bộ nhớ."
-                                        captureUseLunaDream20 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            if (outputResolutionResult!!.reachedRequestedSize) "Đã lưu LunaDream 2.0 · 180MP."
-                                            else "Đã lưu LunaDream 2.0 · ${actualOutputMp}MP theo giới hạn bộ nhớ."
-                                        captureUseLunaDream20 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            if (outputResolutionResult!!.reachedRequestedSize) "Đã lưu LunaDream 2.0 · 180MP."
-                                            else "Đã lưu LunaDream 2.0 · ${actualOutputMp}MP theo giới hạn bộ nhớ."
-                                        captureUseLunaDream20 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            if (outputResolutionResult!!.reachedRequestedSize) "Đã lưu LunaDream 2.0 · 108MP."
-                                            else "Đã lưu LunaDream 2.0 · ${actualOutputMp}MP theo giới hạn bộ nhớ."
+                                            "Đã lưu RawDream 2.0 · DNG gốc + JPEG LunaDream 2.0 · Luna UP · 108MP."
+                                        (captureUseLunaDream20 || captureUseNightShot) && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
+                                            "Đã lưu ${if (captureUseNightShot) "Night Shot · " else ""}LunaDream 2.0 · Luna UP · 108MP."
                                         captureUseLunaDream && !lunaDreamApplied ->
-                                            "LunaDream không hoàn tất: " + (lunaDreamFailureReason ?: "engine không cung cấp nguyên nhân") + ". Đã lưu JPEG gốc làm ảnh dự phòng."
+                                            "LunaDream không hoàn tất: " + (lunaDreamFailureReason ?: "không có kết quả fusion hợp lệ") + ". Ảnh gốc được giữ lại, không thay model."
                                         captureUseRawDream20 && lunaDreamApplied && !outputResolutionApplied ->
-                                            "RawDream 2.0 đã giữ DNG gốc và ghép JPEG bằng LunaDream 2.0, nhưng chưa thể nâng kích thước JPEG an toàn."
-                                        captureUseLunaDream20 && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream 2.0 dừng ở bước nâng JPEG theo tile: " +
-                                                (lunaDreamFailureReason ?: "không đạt nghiệm thu 180MP") +
-                                                ". Đã giữ ảnh ghép hợp lệ."
-                                        captureUseLunaDream && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream đã ghép và phục hồi ảnh nhưng không thể đạt kích thước đầu ra an toàn; ảnh đã xử lý được giữ lại."
-                                        captureUseNightShot && nightShotMerged && orientationLabelFixed ->
-                                            "Đã lưu NightShotMode · ${nightShotCapturedFrameCount} khung thực tế."
-                                        captureUseNightShot && captureNightShotExtension && orientationLabelFixed ->
-                                            "NightShotMode đã xử lý bằng chế độ NIGHT của camera."
+                                            "RawDream 2.0 giữ DNG gốc nhưng không thể xuất JPEG Luna UP 108MP an toàn."
+                                        (captureUseLunaDream20 || captureUseNightShot) && lunaDreamApplied && !outputResolutionApplied ->
+                                            "LunaDream 2.0 · Luna UP không thể xuất JPEG 108MP an toàn: " +
+                                                (lunaDreamFailureReason ?: "không tạo được ảnh đúng target") +
+                                                ". Ảnh ghép hợp lệ được giữ trong Unprocessed."
+                                        captureUseLunaDream10 && lunaDreamApplied && !outputResolutionApplied ->
+                                            "LunaDream 1.0 · HQ không thể xuất JPEG 50MP an toàn; ảnh đã xử lý được giữ trong Unprocessed."
                                         captureUseNightShot && orientationLabelFixed ->
-                                            "NightShotMode không ghép đủ khung hình; ảnh gốc vẫn được giữ."
+                                            "Night Shot dùng chung LunaDream 2.0 · Luna UP · 108MP."
                                         captureIsUltraHdr && watermarkRequested && orientationLabelFixed ->
                                             localizedUiText(context, "Đã lưu Ultra HDR nguyên bản và giữ gain map. Watermark được bỏ qua để bảo toàn gain map.")
                                         captureIsUltraHdr && orientationLabelFixed -> "Đã lưu Ultra HDR nguyên bản và giữ gain map."
@@ -9193,8 +9174,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     fontFamily = Fuji310Font
                                 )
                                 val miniOutputQuality = when (lunaDreamMode) {
-                                    "luna20" -> "180MP"
-                                    "luna20" -> "180MP"
                                     "luna20" -> "108MP"
                                     "luna10" -> "50MP"
                                     else -> imageQuality.uppercase(Locale.US)

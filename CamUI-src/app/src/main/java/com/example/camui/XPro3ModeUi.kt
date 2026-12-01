@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -531,25 +532,33 @@ private fun XProFocusModeToggle(active: Boolean, modifier: Modifier, onClick: ()
 
 @Composable
 private fun XProSliderTrack(
-    fraction: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier
+    fraction: Float,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
     Box(
-        modifier.clip(RoundedCornerShape(50)).pointerInput(onChange, onFinished) {
-            awaitEachGesture {
-                val down = awaitFirstDown(requireUnconsumed = false)
-                val pointerId = down.id
-                fun update(x: Float) { onChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)) }
-                update(down.position.x)
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Main)
-                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
-                    update(change.position.x)
-                    change.consume()
-                    if (!change.pressed) break
+        modifier.clip(RoundedCornerShape(50))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val pointerId = down.id
+                    fun update(x: Float) {
+                        currentOnChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
+                    }
+                    update(down.position.x)
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                        update(change.position.x)
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                    currentOnFinished()
                 }
-                onFinished()
-            }
-        },
+            },
         contentAlignment = Alignment.CenterStart
     ) {
         Canvas(Modifier.fillMaxSize()) {

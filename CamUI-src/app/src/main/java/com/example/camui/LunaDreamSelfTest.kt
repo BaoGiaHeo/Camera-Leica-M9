@@ -79,8 +79,19 @@ internal object LunaDreamSelfTest {
         val frames = mutableListOf<File>()
         val output = File(directory, "lunadream-30-self-test-output.jpg")
         var outputUri: Uri? = null
+        val watermarkPrefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+        val watermarkPreferenceWasPresent = watermarkPrefs.contains(WatermarkPreferences.KEY_ENABLED)
+        val watermarkPreferenceBefore = watermarkPrefs.getBoolean(
+            WatermarkPreferences.KEY_ENABLED,
+            WatermarkPreferences.DEFAULT_ENABLED
+        )
 
         try {
+            // Always exercise the failure-prone watermark-on path, even when the user
+            // has temporarily disabled watermarking in normal camera captures.
+            check(WatermarkPreferences.setEnabled(watermarkPrefs, true)) {
+                "Không bật được watermark cho self-test." 
+            }
             check(directory.exists() || directory.mkdirs()) { "Không tạo được thư mục cache self-test." }
             val generationStart = SystemClock.elapsedRealtime()
             repeat(FRAME_COUNT) { index ->
@@ -149,10 +160,14 @@ internal object LunaDreamSelfTest {
             width = dimensions.first
             height = dimensions.second
             check(width > 0 && height > 0) { "Không đọc lại được kích thước JPEG đầu ra." }
-            val actualPixels = width.toLong() * height.toLong()
-            megapixels = actualPixels / 1_000_000.0
-            check(actualPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L) {
-                "Kích thước đầu ra thấp hơn ngưỡng an toàn self-test 180MP: ${width}x$height."
+            val canvasPixels = width.toLong() * height.toLong()
+            val photoContentPixels = PhotoOutputResolution.readWatermarkedPhotoContentPixels(
+                context,
+                outputUri
+            ) ?: error("JPEG self-test thiếu FM-WM-PHOTO-RECT sau khi nâng tile.")
+            megapixels = photoContentPixels / 1_000_000.0
+            check(photoContentPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L) {
+                "Vùng ảnh chụp thấp hơn ngưỡng an toàn self-test 180MP: photoPixels=$photoContentPixels canvasPixels=$canvasPixels."
             }
             check(output.length() > 64_000L) {
                 "JPEG đầu ra quá nhỏ; dữ liệu nén có thể bị thiếu."
@@ -163,11 +178,11 @@ internal object LunaDreamSelfTest {
             stages["Đọc lại và xác minh"] = SystemClock.elapsedRealtime() - verifyStart
             peakHeap = maxOf(peakHeap, sampledPeakBytes.get())
             success = resized.reachedRequestedSize &&
-                actualPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L
+                photoContentPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L
             check(success) {
-                "Native tile encoder không đạt yêu cầu 180MP hoặc mức an toàn 180MP: actual=${String.format(Locale.US, "%.2f", megapixels)}MP."
+                "Native tile encoder không đạt yêu cầu 180MP ảnh chụp hoặc mức an toàn 180MP: photoActual=${String.format(Locale.US, "%.2f", megapixels)}MP canvas=${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP."
             }
-            message = "PASS: đã tạo 8 khung mẫu, chạy merge LunaDream 3.0, nâng ảnh bằng native JPEG tile 64 hàng, ghi và đọc xác minh JPEG mục tiêu 180MP (tối thiểu an toàn 180MP). Kích thước thực tế ${width}x$height (${String.format(Locale.US, "%.2f", megapixels)}MP)."
+            message = "PASS: đã tạo 8 khung mẫu, chạy merge LunaDream 3.0, bật watermark, nâng ảnh bằng native JPEG tile 64 hàng, ghi và đọc xác minh JPEG mục tiêu 180MP cho vùng ảnh chụp. Ảnh chụp thực ${String.format(Locale.US, "%.2f", megapixels)}MP; canvas watermark ${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP (${width}x$height)."
             LunaDreamDiagnostics.record(
                 context,
                 "SELF_TEST_TILE_STREAMING_SUCCESS",
@@ -193,6 +208,15 @@ internal object LunaDreamSelfTest {
             frames.forEach { runCatching { it.delete() } }
             runCatching { output.delete() }
             runCatching { directory.delete() }
+            runCatching {
+                val editor = watermarkPrefs.edit()
+                if (watermarkPreferenceWasPresent) {
+                    editor.putBoolean(WatermarkPreferences.KEY_ENABLED, watermarkPreferenceBefore)
+                } else {
+                    editor.remove(WatermarkPreferences.KEY_ENABLED)
+                }
+                editor.commit()
+            }
         }
 
         stages["Tổng thời gian"] = SystemClock.elapsedRealtime() - startedAt

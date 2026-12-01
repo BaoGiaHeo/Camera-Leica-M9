@@ -98,6 +98,7 @@ internal fun XPro3ModeUi(
     zoomText: String,
     horizonRollDegrees: State<Float>,
     batteryPercent: Int,
+    statsLines: List<String>,
     hudHidden: Boolean,
     lunaMode: String,
     focusReticleX: Float,
@@ -322,7 +323,7 @@ internal fun XPro3ModeUi(
                 XProBatteryGlyph(
                     batteryPercent,
                     Modifier.align(Alignment.TopEnd)
-                        .padding(end = px(100f), top = py(17f))
+                        .padding(end = px(100f), top = py(31f))
                         .size(px(42f), py(21f))
                         .graphicsLayer {
                             shadowElevation = 3.dp.toPx()
@@ -384,9 +385,9 @@ internal fun XPro3ModeUi(
         XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f)), onHud)
 
         // Shift the three hardware keys slightly right and extend their vertical rhythm.
-        XProGalleryButton(Modifier.offset(px(884f), py(72f)).size(px(76f), py(96f)), albumThumbnail, onGallery)
-        XProMenuButton(Modifier.offset(px(884f), py(228f)).size(px(76f), py(96f)), onSettings)
-        XProStandardButton(Modifier.offset(px(884f), py(388f)).size(px(76f), py(116f)), onReturnToStandard)
+        XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(112f)), albumThumbnail, onGallery)
+        XProMenuButton(Modifier.offset(px(884f), py(224f)).size(px(76f), py(112f)), onSettings)
+        XProStandardButton(Modifier.offset(px(884f), py(382f)).size(px(76f), py(132f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(18.dp)
         Box(
@@ -401,10 +402,25 @@ internal fun XPro3ModeUi(
             Box(Modifier.fillMaxSize().padding(2.dp).border(0.8.dp, Color.White.copy(alpha = 0.13f), plateShape))
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 XProFilterDisplay(activeFilter, filterItems, onFilterSelect, Modifier.weight(1.04f).fillMaxHeight())
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    XProHorizontalControl("SS", shutterText, shutterFraction, onShutterFraction, onShutterAuto, onSensorFinished)
-                    XProHorizontalControl("ISO", isoText, isoFraction, onIsoFraction, onIsoAuto, onSensorFinished)
-                    XProHorizontalControl("K", kelvinText, kelvinFraction, onKelvinFraction, onKelvinAuto, onKelvinFinished)
+                Column(
+                    Modifier.weight(1f).fillMaxHeight().padding(start = 7.dp, end = 4.dp, top = 5.dp, bottom = 2.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        statsLines.take(3).forEachIndexed { index, line ->
+                            Text(
+                                line,
+                                color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
+                                fontSize = 12.sp,
+                                fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     XProEvControl(
                         value = evValue, minimum = evMinimum, maximum = evMaximum,
                         focusMode = focusSliderActive, focusFraction = focusFraction, focusText = focusText,
@@ -419,8 +435,6 @@ internal fun XPro3ModeUi(
         // Preserve the existing W/T zoom action as two compact metal keys.
         XProZoomButton("W", Modifier.offset(px(1316f), py(350f)).size(px(48f), py(48f)), -1, { zoomHoldDirection = it }, onZoomFinished)
         XProZoomButton("T", Modifier.offset(px(1380f), py(350f)).size(px(48f), py(48f)), 1, { zoomHoldDirection = it }, onZoomFinished)
-        Text(zoomText, color = Color.White.copy(alpha = 0.82f), fontSize = spx(10f),
-            modifier = Modifier.offset(px(1310f), py(405f)).width(px(184f)), textAlign = TextAlign.Center)
 
         // The focus-mode toggle now sits beside the shutter, leaving the EV track clear.
         XProFocusModeToggle(
@@ -430,13 +444,7 @@ internal fun XPro3ModeUi(
         )
         // The shutter shifts slightly left into the freed control space.
         Box(
-            Modifier.offset(px(1260f), py(438f)).size(px(176f), py(176f))
-                .shadow(16.dp, CircleShape).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF777D80), Color(0xFF24282A), Color(0xFF060708))))
-                .border(4.dp, Color(0xFFB6BBBD), CircleShape)
-                .padding(9.dp).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF24282A), Color(0xFF060708))))
-                .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
+            Modifier.offset(px(1248f), py(426f)).size(px(200f), py(200f))
                 .pointerInput(onShutter, onShutterHoldStart, onShutterHoldEnd) {
                     detectTapGestures(onPress = {
                         var longPressTriggered = false
@@ -452,9 +460,19 @@ internal fun XPro3ModeUi(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Box(Modifier.fillMaxSize(0.72f).clip(CircleShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF34393B), Color(0xFF111415))))
-                .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape))
+            Box(
+                Modifier.size(px(176f)).shadow(16.dp, CircleShape).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF777D80), Color(0xFF24282A), Color(0xFF060708))))
+                    .border(4.dp, Color(0xFFB6BBBD), CircleShape)
+                    .padding(9.dp).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF24282A), Color(0xFF060708))))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.fillMaxSize(0.72f).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF34393B), Color(0xFF111415))))
+                    .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape))
+            }
         }
         XProLunaModeSelector(
             selectedMode = lunaMode, expanded = lunaMenuExpanded,

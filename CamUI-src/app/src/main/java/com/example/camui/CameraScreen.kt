@@ -8155,7 +8155,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 Image(
                                     bitmap = portraitOverlay,
                                     contentDescription = "Portrait background blur",
-                                    modifier = Modifier.fillMaxSize(),
+                                    // PreviewView receives the digital crop through its GPU shader
+                                    // on API 33+ (or a centered View scale on older versions).
+                                    // Apply the exact same centered crop to the mask overlay so
+                                    // subject edges remain registered while W/T zoom changes.
+                                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                                        val crop = digitalZoomCropScale
+                                            .takeIf { it.isFinite() && it >= 1f } ?: 1f
+                                        scaleX = crop
+                                        scaleY = crop
+                                        clip = true
+                                    },
                                     contentScale = ContentScale.FillBounds
                                 )
                             }

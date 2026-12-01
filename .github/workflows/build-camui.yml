@@ -75,6 +75,10 @@ jobs:
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/Camera2StillCaptureQualityPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
+            CamUI-src/app/src/main/java/com/example/camui/AiHub.kt \
+            CamUI-src/app/src/main/AndroidManifest.xml \
+            CamUI-src/app/src/main/res/values/strings.xml \
+            CamUI-src/app/src/main/res/values-vi/strings.xml \
             CamUI-src/app/src/main/java/com/example/camui/Tuning.kt \
             CamUI-src/app/src/main/java/com/example/camui/LandscapeRotationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/PhotoOutputResolution.kt \

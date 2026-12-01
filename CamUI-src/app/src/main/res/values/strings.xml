@@ -109,7 +109,7 @@
     <string name="watermark_field_megapixels">MP</string>
     <string name="watermark_studio_copyright_placeholder">Name after ©</string>
     <string name="watermark_studio_location_auto_note">Location uses the custom label or source-photo GPS metadata; it is hidden when neither is available.</string>
-    <string name="mf_mode_ld15">LD 1.5</string>
+    <string name="mf_mode_ld15">LD 1.0</string>
     <string name="mf_mode_ld20">LD 2.0</string>
     <string name="mf_mode_night">NIGHT</string>
     <string name="mf_stage_capture">CAPTURE</string>
@@ -168,7 +168,7 @@
     <string name="activation_storage_warning">LOW STORAGE · LESS THAN 1 GB FREE</string>
     <string name="activation_battery_warning">LOW BATTERY · BELOW 20%</string>
     <string name="battery_processing_blocked">Battery is at 5% or below. Charge the device before using NightShot or LunaDream 2.0.</string>
-    <string name="processing_lock_luna15">Unavailable while LunaDream 1.5 is active.</string>
+    <string name="processing_lock_luna15">Unavailable while LunaDream 1.0 is active.</string>
     <string name="processing_lock_luna20">Unavailable while LunaDream 2.0 is active.</string>
     <string name="processing_lock_night">Unavailable with NightShot.</string>
     <string name="processing_lock_hdr">Unavailable with HDR Tone Mapping.</string>
@@ -209,16 +209,16 @@
     <string name="sound_pcm_note">Camera feedback is synthesized as 44.1 kHz mono PCM16 with a -3 dBFS peak. Actual latency depends on device audio scheduling.</string>
 
     <string name="preview_fps_none">No supported preview frame rates were reported by the rear camera.</string>
-    <string name="mf_mode_ld25">LD 2.5</string>
-    <string name="mf_mode_ld30">LD 3.0</string>
-    <string name="lunadream_15_title">LunaDream 1.5</string>
-    <string name="lunadream_15_subtitle">50 MP target · 5-frame fusion · speed-oriented</string>
+    <string name="mf_mode_ld25">LD 2.0</string>
+    <string name="mf_mode_ld30">LD 2.0</string>
+    <string name="lunadream_15_title">LunaDream 1.0</string>
+    <string name="lunadream_15_subtitle">50 MP target · 5-frame fusion · HQ resampler</string>
     <string name="lunadream_20_title">LunaDream 2.0</string>
     <string name="lunadream_20_subtitle">108 MP target · 8-frame Lucas–Kanade fusion</string>
-    <string name="lunadream_25_title">LunaDream 2.5</string>
-    <string name="lunadream_25_subtitle">180 MP target · 8-frame fusion · adaptive detail recovery</string>
-    <string name="lunadream_30_title">LunaDream 3.0</string>
-    <string name="lunadream_30_subtitle">180 MP target · 8-frame fusion · stronger bounded micro-detail</string>
+    <string name="lunadream_25_title">LunaDream 2.0</string>
+    <string name="lunadream_25_subtitle">108 MP target · 8-frame fusion · Luna UP resampler</string>
+    <string name="lunadream_30_title">LunaDream 2.0</string>
+    <string name="lunadream_30_subtitle">108 MP target · 8-frame fusion · Luna UP resampler</string>
     <string name="watermark_layout_bar_description">Classic footer with logo, camera and exposure data.</string>
     <string name="watermark_layout_caption_description">Caption frame around the original photo with compact shooting data.</string>
     <string name="watermark_layout_gallery_description">Gallery-style white frame with a centered Fuji logo.</string>

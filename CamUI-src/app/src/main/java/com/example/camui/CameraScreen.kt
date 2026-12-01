@@ -1095,6 +1095,8 @@ fun CameraScreen(
     )
     val zoomBarDrawRatio = remember { mutableFloatStateOf(zoomSel) }
     val zoomBarRequests = remember { Channel<Pair<Float, Boolean>>(Channel.CONFLATED) }
+    // Internal generation token for camera zoom transactions; retained independently of UI bars.
+    var zoomInteractionGeneration by remember { mutableIntStateOf(0) }
     var zoomSliderCommitJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     LaunchedEffect(actualZoomRatio) {
         zoomBarDrawRatio.floatValue = actualZoomRatio

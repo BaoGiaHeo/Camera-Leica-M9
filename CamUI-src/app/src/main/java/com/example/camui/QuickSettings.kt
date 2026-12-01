@@ -160,14 +160,6 @@ fun QuickPanel(
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     FujiTile(
-                        "WATERMARK",
-                        if (watermarkEnabled) "ON · " + watermarkLayoutLabel.uppercase() else "OFF",
-                        true,
-                        onWatermarkPanel,
-                        icon = "image",
-                        modifier = Modifier.weight(1f)
-                    )
-                    FujiTile(
                         "Toolbox", "Assistive tools", false, onToolbox,
                         icon = "tab_08", modifier = Modifier.weight(1f)
                     )

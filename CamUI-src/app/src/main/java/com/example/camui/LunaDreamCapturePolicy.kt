@@ -5,7 +5,7 @@ internal data class LunaDreamOutputTarget(
 )
 
 /** One source of truth for the model picker and the final JPEG output pipeline. */
-internal fun lunaDreamOutputTarget(modeId: String): LunaDreamOutputTarget? = when (normalizeLunaDreamModeId(modeId)) {
+internal fun lunaDreamOutputTarget(modeId: String): LunaDreamOutputTarget? = when (modeId) {
     "luna10" -> LunaDreamOutputTarget(Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS)
     "luna20" -> LunaDreamOutputTarget(Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS)
     else -> null

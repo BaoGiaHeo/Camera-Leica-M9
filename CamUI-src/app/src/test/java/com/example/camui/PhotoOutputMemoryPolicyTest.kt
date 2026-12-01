@@ -53,24 +53,24 @@ class PhotoOutputMemoryPolicyTest {
     }
 
     @Test
-    fun lunaDream30RejectsHeapThatCanOnlyFitBelow180Megapixels() {
+    fun lunaDream20RejectsHeapThatCannotMeetThe108MegapixelMinimum() {
         assertNull(
             adaptivePhotoOutputTargetPixels(
-                requestedPixels = 180_000_000L,
-                usableHeapBytes = 300_000_000L,
-                minimumPixels = Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
+                requestedPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS,
+                usableHeapBytes = 200_000_000L,
+                minimumPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 990L / 1000L
             )
         )
     }
 
     @Test
-    fun lunaDream30KeepsExact180MegapixelTargetWhenHeapCanFitIt() {
+    fun lunaDream20KeepsExact108MegapixelTargetWhenHeapCanFitIt() {
         assertEquals(
-            180_000_000L,
+            Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS,
             adaptivePhotoOutputTargetPixels(
-                requestedPixels = 180_000_000L,
-                usableHeapBytes = 420_000_000L,
-                minimumPixels = Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
+                requestedPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS,
+                usableHeapBytes = 260_000_000L,
+                minimumPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 990L / 1000L
             )
         )
     }

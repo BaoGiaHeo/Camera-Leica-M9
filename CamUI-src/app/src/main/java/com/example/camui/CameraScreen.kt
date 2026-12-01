@@ -1179,9 +1179,21 @@ fun CameraScreen(
     var nightShotTonePadVisible by remember { mutableStateOf(false) }
     var portraitModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("portrait_mode_enabled", false)) }
     val portraitModeEnabledState = rememberUpdatedState(portraitModeEnabled)
+    var portraitFStop by remember {
+        mutableFloatStateOf(appPrefs.getFloat("portrait_fstop", 1.5f).coerceIn(1.5f, 4.5f))
+    }
+    val portraitFStopState = rememberUpdatedState(portraitFStop)
     var portraitPreviewOverlay by remember { mutableStateOf<ImageBitmap?>(null) }
+    var portraitNoticeText by remember { mutableStateOf<String?>(null) }
+    var portraitNoticeSequence by remember { mutableIntStateOf(0) }
     LaunchedEffect(portraitModeEnabled) {
         if (!portraitModeEnabled) portraitPreviewOverlay = null
+    }
+    LaunchedEffect(portraitNoticeSequence) {
+        if (portraitNoticeText != null) {
+            delay(2_300L)
+            portraitNoticeText = null
+        }
     }
     var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
@@ -3334,7 +3346,7 @@ fun CameraScreen(
                         // ML face detection, histogram and peaking analysis while covered.
                         if (!cameraScreenVisibleState.value) return@Analyzer
                         if (portraitModeEnabledState.value) {
-                            portraitModeEngine.analyzePreview(image, front) { overlay ->
+                            portraitModeEngine.analyzePreview(image, front, portraitFStopState.value) { overlay ->
                                 mainExecutor.execute {
                                     portraitPreviewOverlay = if (portraitModeEnabledState.value) {
                                         overlay?.asImageBitmap()
@@ -6254,7 +6266,7 @@ withContext(Dispatchers.Main.immediate) {
                                         processingProgress = maxOf(processingProgress, 71)
                                         processingEtaSeconds = -1
                                     }
-                                    val portraitResult = portraitModeEngine.applyToPhoto(saved)
+                                    val portraitResult = portraitModeEngine.applyToPhoto(saved, portraitFStopState.value)
                                     if (portraitResult.applied) {
                                         android.util.Log.i(
                                             "FUJI_PORTRAIT",
@@ -9787,8 +9799,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 batteryBlinkOn = batteryLowBlinkOn,
                 aspect = "4:3",
                 dr = "DR100",
-                focus01 = manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f),
-                focusText = if (manualFocusDragActive) {
+                focus01 = if (portraitModeEnabled) {
+                    PortraitModeMath.sliderFractionFromFStop(portraitFStop)
+                } else {
+                    manualFocusDrawPositionState.floatValue.coerceIn(0f, 1f)
+                },
+                focusText = if (portraitModeEnabled) {
+                    String.format(Locale.US, "F%.1f", portraitFStop)
+                } else if (manualFocusDragActive) {
                     String.format(Locale.US, "%.1f", pendingManualFocusValue[0])
                 } else if (manualFocus <= 0f) "AUTO" else String.format(Locale.US, "%.1f", manualFocus),
                 zoom01 = ((zoomBarDrawRatio.floatValue - uiMinZoom) / (uiMaxZoom - uiMinZoom).coerceAtLeast(0.001f)).coerceIn(0f, 1f),
@@ -10006,10 +10024,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                 },
-                onFocusAuto = { resetManualFocusToAuto() },
+                onFocusAuto = {
+                    // The physical Focus AUTO key becomes a locked Bokeh control in Portrait mode.
+                    if (!portraitModeEnabled) resetManualFocusToAuto()
+                },
                 onFocusChange = { fraction ->
                     playUiDragTick()
-                    queueManualFocusFraction(fraction)
+                    if (portraitModeEnabled) {
+                        portraitFStop = PortraitModeMath.fStopFromSliderFraction(fraction)
+                        appPrefs.edit().putFloat("portrait_fstop", portraitFStop).apply()
+                    } else {
+                        queueManualFocusFraction(fraction)
+                    }
                 },
                 onEvChange = { value ->
                     playUiDragTick()
@@ -10045,21 +10071,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     val nextEnabled = !portraitModeEnabled
                     portraitModeEnabled = nextEnabled
                     appPrefs.edit().putBoolean("portrait_mode_enabled", nextEnabled).apply()
-                    if (!nextEnabled) portraitPreviewOverlay = null
+                    if (nextEnabled) {
+                        if (manualFocus > 0f || manualFocusDragActive) resetManualFocusToAuto()
+                        portraitNoticeText = "Chế độ Chân dung được bật"
+                    } else {
+                        portraitPreviewOverlay = null
+                        portraitNoticeText = "Chế độ Chân dung đã tắt"
+                    }
+                    portraitNoticeSequence++
                     filterDialogVisible = false
                     nightShotTonePadVisible = false
                     CrashContextDiagnostics.recordUiEvent(
-                        "PORTRAIT_MODE_" + if (nextEnabled) "ENABLED" else "DISABLED"
+                        "PORTRAIT_MODE_" + if (nextEnabled) "ENABLED" else "DISABLED" +
+                            " fStop=$portraitFStop"
                     )
-                    localizedToast(
-                        context,
-                        if (nextEnabled) {
-                            "Đã bật Chân dung AI · tự nhận diện chủ thể và làm mờ hậu cảnh."
-                        } else {
-                            "Đã tắt chế độ Chân dung."
-                        },
-                        Toast.LENGTH_SHORT
-                    ).show()
                 },
                 onLuna = {
                     when {

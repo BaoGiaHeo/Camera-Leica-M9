@@ -1825,9 +1825,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             r(1450f, 462f, 90f, 28f),
             d(8f),
             Color(0xFF5DE6D9),
-            onClick = if (state.focusText.startsWith("F")) ({}) else actions.onFocusAuto
+            onClick = actions.onFocusAuto
         ) {
-            Tx(if (state.focusText.startsWith("F")) "LOCK" else "AUTO", fs(14f), C.White)
+            Tx("AUTO", fs(14f), C.White)
         }"""
         )
         check(
@@ -1855,11 +1855,11 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             "5.6.0 GÓI 1 frame/bezel bounds do not match the reference canvas."
         }
         check(source.contains("onFocusAuto: () -> Unit = {}") &&
-            source.contains("onClick = if (state.focusText.startsWith(\"F\")) ({}) else actions.onFocusAuto") &&
-            source.contains("Tx(if (state.focusText.startsWith(\"F\")) \"LOCK\" else \"AUTO\", fs(14f), C.White)") &&
+            source.contains("onClick = actions.onFocusAuto") &&
+            source.contains("Tx(\"AUTO\", fs(14f), C.White)") &&
             source.contains("r(1450f, 462f, 90f, 28f)") &&
             source.contains("items(state.filterRows, key = { row -> row.first })")
-        ) { "6.2.5 Portrait LOCK/AUTO focus or lazy filter list was not generated." }
+        ) { "6.2.5 Portrait AUTO focus or lazy filter list was not generated." }
         val kelvinAutoCallAnchor =
             """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished"""
         if (source.contains(kelvinAutoCallAnchor) && !source.contains("onAuto = actions.onKelvinAuto")) {

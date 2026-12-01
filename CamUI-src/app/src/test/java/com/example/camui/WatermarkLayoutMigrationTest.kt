@@ -21,10 +21,11 @@ class WatermarkLayoutMigrationTest {
     }
 
     @Test
-    fun legacyCardPreferenceMigratesToDotLight() {
-        assertEquals(WatermarkLayoutType.DOT_LIGHT, WatermarkLayoutType.fromPreference("card"))
-        assertEquals(WatermarkLayoutType.DOT_LIGHT, WatermarkLayoutType.fromPreference("CARD"))
-        assertEquals("dot_light", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.DOT_LIGHT))
+    fun allLegacyWatermarkPreferencesMigrateToModern() {
+        listOf("bar", "caption", "gallery", "black", "card", "dot_light", "dot_dark", "split", "palette")
+            .forEach { legacy ->
+                assertEquals(WatermarkLayoutType.MODERN, WatermarkLayoutType.fromPreference(legacy))
+            }
     }
 
     @Test

@@ -72,6 +72,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Independent X-Pro 3 surface. It reuses the active CameraX preview and camera controls. */
 @Composable
@@ -93,6 +95,7 @@ internal fun XPro3ModeUi(
     focusFraction: Float,
     focusText: String,
     zoomText: String,
+    horizonRollDegrees: Float,
     batteryPercent: Int,
     hudHidden: Boolean,
     lunaMode: String,
@@ -269,12 +272,23 @@ internal fun XPro3ModeUi(
                     size = Size(size.width * 0.77f, size.height * 0.62f),
                     style = Stroke(2.dp.toPx())
                 )
+                // Reuse the camera's filtered gravity/rotation-vector level sensor.
+                // The gold bubble stays centered; the line rotates with actual device roll.
+                val safeRoll = horizonRollDegrees.takeIf { it.isFinite() }?.coerceIn(-45f, 45f) ?: 0f
+                val balanced = kotlin.math.abs(safeRoll) <= 0.5f
+                val radians = Math.toRadians(-safeRoll.toDouble())
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val halfSpan = size.width * 0.36f
+                val dx = cos(radians).toFloat() * halfSpan
+                val dy = sin(radians).toFloat() * halfSpan
                 drawLine(
-                    Color(0xFFC8AB70).copy(alpha = 0.76f),
-                    Offset(size.width * 0.09f, size.height * 0.50f),
-                    Offset(size.width * 0.91f, size.height * 0.50f),
-                    0.8.dp.toPx()
+                    color = if (balanced) Color(0xFFE4C66D) else Color(0xFFD2AD5B),
+                    start = Offset(center.x - dx, center.y - dy),
+                    end = Offset(center.x + dx, center.y + dy),
+                    strokeWidth = 1.15.dp.toPx()
                 )
+                drawCircle(Color(0xFF30291B).copy(alpha = 0.92f), radius = 4.1.dp.toPx(), center = center)
+                drawCircle(Color(0xFFE8C96B), radius = 2.35.dp.toPx(), center = center)
             }
             if (!hudHidden) {
                 val hudTextStyle = TextStyle(shadow = Shadow(

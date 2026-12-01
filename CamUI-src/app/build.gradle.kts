@@ -1859,7 +1859,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             source.contains("Tx(\"AUTO\", fs(14f), C.White)") &&
             source.contains("r(1450f, 462f, 90f, 28f)") &&
             source.contains("items(state.filterRows, key = { row -> row.first })")
-        ) { "6.2.5 Portrait AUTO focus or lazy filter list was not generated." }
+        ) { "6.3.0 X-Pro mode action or lazy filter list was not generated." }
         val kelvinAutoCallAnchor =
             """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished"""
         if (source.contains(kelvinAutoCallAnchor) && !source.contains("onAuto = actions.onKelvinAuto")) {

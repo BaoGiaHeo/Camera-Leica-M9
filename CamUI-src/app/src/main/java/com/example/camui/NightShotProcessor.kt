@@ -945,15 +945,10 @@ object NightShotProcessor {
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             }
-            if (isLunaDreamMerge) {
-                beginStage("Fast Guided local tone mapping", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS * 2L)
-                val toneStartedAt = SystemClock.elapsedRealtime()
-                FastLocalToneMapper.apply(base!!, workers = lunaFusionExecutor) { stageProgress ->
-                    checkStageWatchdog()
-                    runCatching { onProgress?.invoke(94 + (stageProgress * 2 / 100)) }
-                }
-                detailRecoveryMs += SystemClock.elapsedRealtime() - toneStartedAt
-            }
+            // LunaDream output is published directly after fusion, denoise and detail recovery.
+            // The former full-frame guided tone-map pass added a long serial/parallel stage
+            // after the model was already complete; film-look filtering remains in the shared
+            // finalizer at the capture-save boundary.
             checkStageWatchdog()
 
             runCatching { onProgress?.invoke(96) }

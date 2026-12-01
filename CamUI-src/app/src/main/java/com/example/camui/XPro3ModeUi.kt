@@ -333,6 +333,26 @@ internal fun XPro3ModeUi(
                             spotShadowColor = Color.Black
                         }
                 )
+                Row(
+                    Modifier.align(Alignment.BottomCenter).padding(start = px(28f), end = px(28f), bottom = py(53f)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(px(10f))
+                ) {
+                    Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
+                        fontSize = spx(11f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                    Text(shutterText, color = Color.White, fontSize = spx(11f),
+                        fontWeight = FontWeight.Bold, style = hudTextStyle)
+                    Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
+                        fontSize = spx(11f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                    Text("WB: $kelvinText", color = Color.White, fontSize = spx(10f),
+                        fontWeight = FontWeight.SemiBold, style = hudTextStyle)
+                    Text(
+                        "DR400 | " + java.text.SimpleDateFormat("dd/MM/yyyy  |  HH:mm:ss", Locale.getDefault()).format(java.util.Date()),
+                        color = Color.White, fontSize = spx(9f), fontWeight = FontWeight.SemiBold,
+                        style = hudTextStyle, maxLines = 1
+                    )
+                }
+
             }
             AnimatedVisibility(
                 visible = focusReticleVisible,

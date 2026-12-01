@@ -95,11 +95,18 @@ jobs:
               raise SystemExit("Oversized replacement status panel is still generated.")
 
           required_xpro = [
-              'Text("FUJIFILM X-Pro 3 MODE"',
+              '"FUJIFILM X-Pro 3 MODE"',
               'XProBatteryGlyph(',
               'Text("WB: $kelvinText"',
               'DR400 | ',
-              'if (!hudHidden)'
+              'if (!hudHidden)' ,
+              'XProHorizontalControl(',
+              '"SS", shutterText, shutterFraction',
+              '"ISO", isoText.removePrefix("ISO ")',
+              '"K", kelvinText',
+              'statsLines.take(3)',
+              'visible = !hudHidden',
+              'exit = fadeOut(tween(180))'
           ]
           missing = [item for item in required_xpro if item not in xpro]
           if missing:
@@ -118,7 +125,7 @@ jobs:
               raise SystemExit("Camera HUD is not visible by default.")
           if 'rememberFujiLeatherPainter()' not in screen:
               raise SystemExit("Safe texture decoding/fallback helper is missing.")
-          print("PASS: SS/ISO/K + AUTO, right mini display, standard HUD, X-Pro 3 HUD and button positions restored")
+          print("PASS: standard/X-Pro SS/ISO/K + AUTO, mini status displays, animated HUD and X-Pro 3 button positions restored")
           PY
 
       - name: Package complete 6.4.3 application source bundle

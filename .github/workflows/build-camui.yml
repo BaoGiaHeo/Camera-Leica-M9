@@ -28,6 +28,11 @@ jobs:
         run: |
           set -euo pipefail
           asset="CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp"
+            CamUI-src/app/src/main/res/font/saira_semicondensed_regular.ttf \
+            CamUI-src/app/src/main/res/font/saira_semicondensed_medium.ttf \
+            CamUI-src/app/src/main/res/font/saira_semicondensed_semibold.ttf \
+            CamUI-src/app/src/main/res/font/saira_semicondensed_bold.ttf \
+            CamUI-src/app/src/main/assets/fonts/SAIRA-OFL.txt \
           test -s "$asset"
           file "$asset" | grep -q "640x303"
           python3 - "$asset" <<'PY'

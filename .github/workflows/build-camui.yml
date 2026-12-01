@@ -24,6 +24,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Export the original leather texture for inspection
+        run: |
+          mkdir -p leather-review
+          cp "CamUI-src/app/src/main/res/drawable-nodpi/625606c379fd4b2d8637f5122214b3ba.jpeg~tplv-3rsxbfecgb-ppe_i_pre_wm_16_marc_b_3_RGwwMTExTkExQ1YyWkM4RnVQWVg=.png" leather-review/fuji-leather-original.png
+          file leather-review/fuji-leather-original.png
+          sha256sum leather-review/fuji-leather-original.png
+      - name: Upload original leather texture for inspection
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuji-leather-source-inspection
+          path: leather-review/fuji-leather-original.png
+          if-no-files-found: error
+          retention-days: 3
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

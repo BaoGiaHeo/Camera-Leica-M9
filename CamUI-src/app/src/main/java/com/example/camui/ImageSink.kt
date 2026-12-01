@@ -358,12 +358,18 @@ internal object ImageSink {
             // Its provider does not support external metadata updates. The EXIF orientation
             // was already written through the file descriptor above.
             if (frame.uri.authority == MediaStore.AUTHORITY) {
-                context.contentResolver.update(
-                    frame.uri,
-                    ContentValues().apply { put(MediaStore.Images.Media.ORIENTATION, 0) },
-                    null,
-                    null
-                )
+                try {
+                    context.contentResolver.update(
+                        frame.uri,
+                        ContentValues().apply { put(MediaStore.Images.Media.ORIENTATION, 0) },
+                        null,
+                        null
+                    )
+                } catch (unsupported: UnsupportedOperationException) {
+                    // Pixel JPEG and EXIF are already persisted. Orientation's cached
+                    // MediaStore column is optional on providers that expose no updates.
+                    Log.w(TAG, "Provider rejected optional orientation metadata update uri=${frame.uri}", unsupported)
+                }
             } else {
                 Log.d(TAG, "Skipping MediaStore metadata update for non-MediaStore URI=${frame.uri}")
             }

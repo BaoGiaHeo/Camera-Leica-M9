@@ -98,27 +98,26 @@ object NightShotProcessor {
     )
 
     enum class MergeMode {
-        NIGHT_AVERAGE, LUNA_DREAM_1_5, LUNA_DREAM_2_0, LUNA_DREAM_2_5, LUNA_DREAM_3_0,
-        MILKY_WAY_STACK, STAR_TRAILS, HDR_BRACKET, FOCUS_STACK
+        LUNA_DREAM_10,
+        LUNA_DREAM_20,
+        MILKY_WAY_STACK,
+        STAR_TRAILS,
+        HDR_BRACKET,
+        FOCUS_STACK
     }
 
     private fun isLunaDreamStackMode(mode: MergeMode): Boolean =
-        mode == MergeMode.LUNA_DREAM_1_5 ||
-            mode == MergeMode.LUNA_DREAM_2_0 ||
-            mode == MergeMode.LUNA_DREAM_2_5 ||
-            mode == MergeMode.LUNA_DREAM_3_0
+        mode == MergeMode.LUNA_DREAM_10 || mode == MergeMode.LUNA_DREAM_20
 
     private fun needsNightToneWorkers(mode: MergeMode): Boolean =
-        mode == MergeMode.NIGHT_AVERAGE || mode == MergeMode.MILKY_WAY_STACK
+        mode == MergeMode.MILKY_WAY_STACK
 
     private fun requestedWorkers(mode: MergeMode): Int = when (mode) {
-        MergeMode.LUNA_DREAM_1_5 -> minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        MergeMode.LUNA_DREAM_2_0 -> minOf(6, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-        MergeMode.LUNA_DREAM_2_5 -> 6
-        MergeMode.LUNA_DREAM_3_0 -> Tuning.LUNA_DREAM_30_WORKER_COUNT
-        // Night Shot is a long-running high-resolution stack; cap its own merge pool at
-        // three cores to remove the former single-thread bottleneck without saturating the CPU.
-        MergeMode.NIGHT_AVERAGE -> minOf(3, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
+        MergeMode.LUNA_DREAM_10 -> minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
+        MergeMode.LUNA_DREAM_20 -> minOf(
+            Tuning.LUNA_DREAM_WORKER_COUNT,
+            Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        )
         else -> 1
     }
 
@@ -416,7 +415,7 @@ object NightShotProcessor {
 
 
     /**
-     * Single-frame LunaDream 1.5 restoration. It applies the same restrained luminance
+     * Single-frame LunaDream 1.0 restoration. It applies the same restrained luminance
      * detail recovery to one camera JPEG and never captures or fuses additional frames.
      * The original URI is backed up before replacement and restored on write failure.
      */
@@ -437,7 +436,7 @@ object NightShotProcessor {
         lunaDream20: Boolean
     ): Boolean {
         val stamp = System.nanoTime()
-        val modeLabel = if (lunaDream20) "LunaDream 2.0" else "LunaDream 1.5"
+        val modeLabel = if (lunaDream20) "LunaDream 2.0" else "LunaDream 1.0"
         val sourceFile = File(context.cacheDir, "luna-single-source-$stamp.jpg")
         val processedFile = File(context.cacheDir, "luna-single-processed-$stamp.jpg")
         val backupFile = File(context.cacheDir, "luna-single-original-$stamp.jpg")
@@ -556,14 +555,11 @@ object NightShotProcessor {
         }
         val prefix = when (mode) {
             MergeMode.STAR_TRAILS -> "star-"
-            MergeMode.LUNA_DREAM_1_5 -> "luna15-"
-            MergeMode.LUNA_DREAM_2_0 -> "luna-dream-"
-            MergeMode.LUNA_DREAM_2_5 -> "luna-dream-25-"
-            MergeMode.LUNA_DREAM_3_0 -> "luna-dream-30-"
+            MergeMode.LUNA_DREAM_10 -> "lunadream-10-"
+            MergeMode.LUNA_DREAM_20 -> "lunadream-20-"
             MergeMode.MILKY_WAY_STACK -> "milky-way-"
             MergeMode.HDR_BRACKET -> "hdr-"
             MergeMode.FOCUS_STACK -> "focus-"
-            else -> "night-"
         }
         val tempOutput = File(context.cacheDir, "fuji-" + prefix + System.nanoTime() + ".jpg")
         val isLunaDreamMerge = isLunaDreamStackMode(mode)
@@ -581,8 +577,8 @@ object NightShotProcessor {
         var currentStage = "initializing merge"
         var currentStageStartedAtMs = mergeStartedAt
         val stageDurationsMs = linkedMapOf<String, Long>()
-        val stageWatchdog = if (mode == MergeMode.LUNA_DREAM_3_0) {
-            LunaDreamStageWatchdog(context, "LunaDream 3.0")
+        val stageWatchdog = if (mode == MergeMode.LUNA_DREAM_20) {
+            LunaDreamStageWatchdog(context, "LunaDream 2.0")
         } else null
         fun finishCurrentStage() {
             if (currentStage == "initializing merge") return
@@ -643,7 +639,7 @@ object NightShotProcessor {
         var processingFrames: List<File> = frames
         return try {
             if (isLunaDreamMerge) {
-                beginStage("chấm điểm độ nét và chọn khung tham chiếu", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)
+                beginStage("chấm điểm độ nét và chọn khung tham chiếu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
                 val ranking = rankFramesBySharpness(frames)
                 processingFrames = ranking.map { it.file }
                 val selected = ranking.firstOrNull()
@@ -658,22 +654,20 @@ object NightShotProcessor {
                 Log.i(TAG, "LUNADREAM_REFERENCE_FRAME_SELECTED $details")
                 LunaDreamDiagnostics.record(context, "REFERENCE_FRAME_SELECTED", details)
             }
-            beginStage("đọc EXIF khung đầu", Tuning.LUNA_DREAM_30_EXIF_BUDGET_MS)
+            beginStage("đọc EXIF khung đầu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
             // Keep original metadata; use the sharpest image as the fusion reference.
             val firstExif = readExif(frames.first())
             val stackPixelLimit = when (mode) {
                 MergeMode.HDR_BRACKET, MergeMode.FOCUS_STACK -> 16_000_000L
-                MergeMode.NIGHT_AVERAGE, MergeMode.MILKY_WAY_STACK -> 60_000_000L
-                // LunaDream 3.0 keeps two decoded RGB_565 frames alive while merging.
-                // Bound its working stack so base + current frame do not demand 108MP
-                // bitmap pairs on devices with a smaller per-process heap.
-                MergeMode.LUNA_DREAM_3_0 -> Tuning.LUNA_DREAM_30_STACK_MAX_PIXELS
+                MergeMode.MILKY_WAY_STACK -> 60_000_000L
+                // Both LunaDream versions keep a bounded RGB_565 working stack to protect heap.
+                MergeMode.LUNA_DREAM_10, MergeMode.LUNA_DREAM_20 -> Tuning.LUNA_DREAM_STACK_MAX_PIXELS
                 else -> MAX_OUTPUT_PIXELS
             }
-            if (mode == MergeMode.LUNA_DREAM_3_0) {
-                Log.i(TAG, "LunaDream 3.0 stack memory policy: maxPixels=$stackPixelLimit; workers=${Tuning.LUNA_DREAM_30_WORKER_COUNT}")
+            if (mode == MergeMode.LUNA_DREAM_20) {
+                Log.i(TAG, "LunaDream 2.0 stack memory policy: maxPixels=$stackPixelLimit; workers=${Tuning.LUNA_DREAM_WORKER_COUNT}")
             }
-            beginStage("giải mã khung đầu", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
+            beginStage("giải mã khung đầu", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
             val firstDecodeStartedAt = SystemClock.elapsedRealtime()
             base = decodeUpright(
                 processingFrames.first(),
@@ -682,7 +676,7 @@ object NightShotProcessor {
                 stackPixelLimit,
                 // Night Shot writes the running average back into the base bitmap.
                 // LunaDream's existing mutable decode path remains exactly as before.
-                mutable = isLunaDreamMerge || mode == MergeMode.NIGHT_AVERAGE
+                mutable = isLunaDreamMerge
             ) ?: error("Could not decode first frame")
             decodeMs += SystemClock.elapsedRealtime() - firstDecodeStartedAt
             checkStageWatchdog()
@@ -728,14 +722,14 @@ object NightShotProcessor {
 
             val totalMergedFrames = (processingFrames.size - 1).coerceAtLeast(1)
             for (frameIndex in 1 until processingFrames.size) {
-                beginStage("giải mã khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_DECODE_BUDGET_MS)
+                beginStage("giải mã khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
                 val frameDecodeStartedAt = SystemClock.elapsedRealtime()
                 val current = decodeUpright(processingFrames[frameIndex], width, height, stackPixelLimit)
                     ?: error("Could not decode frame " + (frameIndex + 1))
                 decodeMs += SystemClock.elapsedRealtime() - frameDecodeStartedAt
                 checkStageWatchdog()
                 try {
-                    beginStage("căn chỉnh khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_ALIGN_BUDGET_MS)
+                    beginStage("căn chỉnh khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_ALIGN_BUDGET_MS)
                     val alignmentStartedAt = SystemClock.elapsedRealtime()
                     val alignment = if (mode == MergeMode.STAR_TRAILS) {
                         AlignmentTransform()
@@ -754,7 +748,7 @@ object NightShotProcessor {
                         Log.d(TAG, "Affine aligned frame ${frameIndex + 1} for $mode: dx=$shiftX dy=$shiftY")
                     }
 
-                    beginStage("ghép khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_30_FUSION_BUDGET_MS)
+                    beginStage("ghép khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_FUSION_BUDGET_MS)
                     val fusionStartedAt = SystemClock.elapsedRealtime()
                     if (isLunaDreamStackMode(mode)) {
                         fuseLunaDreamFrameParallel(
@@ -771,21 +765,7 @@ object NightShotProcessor {
                             checkStageWatchdog()
                             runCatching { onProgress?.invoke(frameProgress) }
                         }
-                    } else if (mode == MergeMode.NIGHT_AVERAGE && lunaFusionExecutor != null) {
-                        fuseNightAverageFrameParallel(
-                            base = base!!,
-                            current = current,
-                            width = width,
-                            height = height,
-                            shiftX = shiftX,
-                            shiftY = shiftY,
-                            frameIndex = frameIndex,
-                            totalMergedFrames = totalMergedFrames,
-                            workers = lunaFusionExecutor
-                        ) { frameProgress ->
-                            runCatching { onProgress?.invoke(frameProgress) }
-                        }
-                    } else {
+                    } else {                    } else {
                         val progressRowInterval = (height / 8).coerceAtLeast(1)
                         for (y in 0 until height) {
                             if (y % progressRowInterval == 0) {
@@ -856,7 +836,7 @@ object NightShotProcessor {
                                         // Large changes are treated as moving-object/ghost pixels.
                                         else -> Unit
                                     }
-                                } else if (mode == MergeMode.NIGHT_AVERAGE || mode == MergeMode.MILKY_WAY_STACK) {
+                                } else if (mode == MergeMode.MILKY_WAY_STACK) {
                                     // Motion-aware averaging prevents walking subjects, branches and lights
                                     // from appearing twice when the device has no OIS/EIS hardware.
                                     val oldLuma = luma(ar, ag, ab)
@@ -928,28 +908,21 @@ object NightShotProcessor {
                 }
             }
 
-            if (mode == MergeMode.NIGHT_AVERAGE) {
-                beginStage("nâng mid-tone và sao sau ghép", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
-                brightenNightResult(base!!, workers = lunaFusionExecutor)
+            if (mode == MergeMode.MILKY_WAY_STACK) {            } else if (mode == MergeMode.MILKY_WAY_STACK) {
+                beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 enhanceNightStarPeaks(base!!)
-            } else if (mode == MergeMode.MILKY_WAY_STACK) {
-                beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
-                enhanceNightStarPeaks(base!!)
-            } else if (mode == MergeMode.LUNA_DREAM_1_5) {
-                beginStage("khử nhiễu cạnh và phục hồi nét 1.5", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
+            } else if (mode == MergeMode.LUNA_DREAM_10) {
+                beginStage("khử nhiễu cạnh và phục hồi nét 1.0", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 val detailStartedAt = SystemClock.elapsedRealtime()
-                // 1.5 denoises colour first, then adds a capped luma-only edge residual.
-                applyLunaDream15FinishingPass(base!!) { stageProgress ->
+                // 1.0 denoises colour first, then adds a capped luma-only edge residual.
+                applyLunaDream10FinishingPass(base!!) { stageProgress ->
                     runCatching { onProgress?.invoke(stageProgress) }
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
-            } else if (
-                mode == MergeMode.LUNA_DREAM_2_0 ||
-                mode == MergeMode.LUNA_DREAM_2_5 ||
-                mode == MergeMode.LUNA_DREAM_3_0
-            ) {
+            } else if (mode == MergeMode.LUNA_DREAM_20) {
+                val detailStartedAt            ) {
                 val detailStartedAt = SystemClock.elapsedRealtime()
-                beginStage("khử nhiễu sau ghép thời gian", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
+                beginStage("khử nhiễu sau ghép thời gian", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 applyLunaDreamNoiseReduction(
                     base!!,
                     strength = 2,
@@ -958,7 +931,7 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(90 + (stageProgress * 2 / 100)) }
                 }
-                beginStage("phục hồi nét cạnh sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
+                beginStage("phục hồi nét cạnh sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 applyLunaDream20DetailRecovery(
                     base!!,
                     workers = lunaFusionExecutor
@@ -966,22 +939,17 @@ object NightShotProcessor {
                     checkStageWatchdog()
                     runCatching { onProgress?.invoke(92 + (stageProgress / 2)) }
                 }
-                val fineTextureModeId = when (mode) {
-                    MergeMode.LUNA_DREAM_2_0 -> "luna20"
-                    MergeMode.LUNA_DREAM_2_5 -> "luna25"
-                    MergeMode.LUNA_DREAM_3_0 -> "luna30"
-                    else -> "off"
-                }
+                val fineTextureModeId = "luna20"
                 val fineTextureStrength = lunaDreamFineTextureStrength(fineTextureModeId)
                 if (fineTextureStrength != null) {
-                    beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS)
+                    beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                     Log.i(TAG, "LunaDream fine texture recovery: mode=$mode strength=$fineTextureStrength")
                     applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             }
             if (isLunaDreamMerge) {
-                beginStage("Fast Guided local tone mapping", Tuning.LUNA_DREAM_30_DETAIL_BUDGET_MS * 2L)
+                beginStage("Fast Guided local tone mapping", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS * 2L)
                 val toneStartedAt = SystemClock.elapsedRealtime()
                 FastLocalToneMapper.apply(base!!, workers = lunaFusionExecutor) { stageProgress ->
                     checkStageWatchdog()
@@ -992,7 +960,7 @@ object NightShotProcessor {
             checkStageWatchdog()
 
             runCatching { onProgress?.invoke(96) }
-            beginStage("mã hóa JPEG ghép", Tuning.LUNA_DREAM_30_ENCODE_BUDGET_MS)
+            beginStage("mã hóa JPEG ghép", Tuning.LUNA_DREAM_ENCODE_BUDGET_MS)
             val encodeStartedAt = SystemClock.elapsedRealtime()
 // JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
             FileOutputStream(tempOutput).use { output ->
@@ -1005,7 +973,7 @@ object NightShotProcessor {
             writeExif(tempOutput, firstExif)
             encodeMs = SystemClock.elapsedRealtime() - encodeStartedAt
             checkStageWatchdog()
-            beginStage("ghi ảnh ghép vào MediaStore", Tuning.LUNA_DREAM_30_PUBLISH_BUDGET_MS)
+            beginStage("ghi ảnh ghép vào MediaStore", Tuning.LUNA_DREAM_PUBLISH_BUDGET_MS)
             val publishStartedAt = SystemClock.elapsedRealtime()
             publishing = true
 // JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
@@ -1013,7 +981,7 @@ object NightShotProcessor {
                 tempOutput.inputStream().use { input -> input.copyTo(output) }
                 output.flush()
             } ?: error("Could not write merged image to MediaStore")
-            beginStage("xác minh JPEG sau ghi", Tuning.LUNA_DREAM_30_VERIFY_BUDGET_MS)
+            beginStage("xác minh JPEG sau ghi", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
             val verification = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             val verificationReadable = context.contentResolver.openInputStream(destinationUri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, verification)
@@ -2016,11 +1984,11 @@ object NightShotProcessor {
     }
 
     /**
-     * LunaDream 1.5 uses its own bounded, single-pass finish stage.
+     * LunaDream 1.0 uses its own bounded, single-pass finish stage.
      * Four cardinal neighbours are sampled from row/luminance caches to keep the
      * 50MP path predictable on mobile CPUs while protecting high-contrast edges.
      */
-    private fun applyLunaDream15FinishingPass(
+    private fun applyLunaDream10FinishingPass(
         bitmap: Bitmap,
         onProgress: ((Int) -> Unit)? = null
     ) {
@@ -2194,7 +2162,7 @@ object NightShotProcessor {
         }
         Log.i(
             TAG,
-            "LunaDream 1.5 finishing completed: size=${width}x${height}, four-neighbour row cache"
+            "LunaDream 1.0 finishing completed: size=${width}x${height}, four-neighbour row cache"
         )
         runCatching { onProgress?.invoke(95) }
     }
@@ -2724,7 +2692,7 @@ object NightShotProcessor {
     }
 
     /**
-     * Restrained micro-detail pass used by LunaDream 2.5/3.0. It only raises
+     * Restrained micro-detail pass used by LunaDream 2.0. It only raises
      * coherent local luminance edges already present in the merged frame. The
      * correction is clamped by local neighbourhood range to avoid inventing texture.
      */

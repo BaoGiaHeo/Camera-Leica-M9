@@ -146,7 +146,7 @@ fun LunaDreamBottomSheet(
                         val panelPadding = maxWidth * 0.042f
                         val panelHeight = maxHeight
                         val columnGap = maxWidth * 0.035f
-                        val leftCardHeight = panelHeight * 0.31f
+                        val leftCardHeight = panelHeight * 0.40f
                         Canvas(Modifier.fillMaxSize()) {
                             val spacing = 22.dp.toPx()
                             var y = 0f
@@ -166,18 +166,19 @@ fun LunaDreamBottomSheet(
                             ) {
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
-                                    title = "LunaDream 1.5",
-                                    description = "50MP Chất lượng ảnh sẽ Không được nét nhưng xử lý nhanh",
-                                    selected = selectedMode == "luna15",
+                                    title = "LunaDream 1.0 · HQ",
+                                    description = "50MP · ghép 5 khung · HQ tile resampling",
+                                    selected = selectedMode == "luna10",
                                     enabled = !nightShotEnabled,
                                     icon = "bolt"
-                                ) { onSelectedModeChange(if (selectedMode == "luna15") "off" else "luna15") }
+                                ) { onSelectedModeChange(if (selectedMode == "luna10") "off" else "luna10") }
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
-                                    title = "LunaDream 2.0",
-                                    description = "108MP chất lượng nét hơn, Xử lý chậm so với 1.5 xíu",
+                                    title = "LunaDream 2.0 · Luna UP",
+                                    description = "108MP · ghép 8 khung · căn chỉnh chuyển động và khử ghosting",
                                     selected = selectedMode == "luna20",
                                     enabled = !nightShotEnabled,
+                                    recommended = true,
                                     icon = "balance"
                                 ) { onSelectedModeChange(if (selectedMode == "luna20") "off" else "luna20") }
                             }
@@ -185,15 +186,6 @@ fun LunaDreamBottomSheet(
                                 Modifier.weight(1f).fillMaxHeight().padding(top = panelHeight * 0.16f),
                                 verticalArrangement = Arrangement.spacedBy(layoutGap)
                             ) {
-                                LunaDreamModeCard(
-                                    modifier = Modifier.fillMaxWidth().height(leftCardHeight),
-                                    title = "LunaDream 3.0",
-                                    description = "200MP · tự giảm tối thiểu 180MP khi thiếu bộ nhớ",
-                                    selected = selectedMode == "luna30",
-                                    enabled = !nightShotEnabled,
-                                    recommended = true,
-                                    icon = "camera"
-                                ) { onSelectedModeChange(if (selectedMode == "luna30") "off" else "luna30") }
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
                                     title = "Original",
@@ -221,7 +213,7 @@ fun LunaDreamBottomSheet(
                                         }
                                     }
                                     Text(
-                                        "THUẬT TOÁN LUNADREAM ENGINE ĐANG TRONG QUÁ TRÌNH PHÁT TRIỂN. CHẤT LƯỢNG ẢNH CÓ THỂ BỊ MỜ NẾU GIỮ MÁY KHÔNG ỔN ĐỊNH.",
+                                        "MP là kích thước pixel đầu ra sau nội suy, không phải chi tiết quang học mới. Giữ máy ổn định khi chụp đa khung.",
                                         color = Color(0xFFE8E8E8),
                                         fontSize = 13.sp,
                                         lineHeight = 17.sp,
@@ -244,7 +236,7 @@ fun LunaDreamBottomSheet(
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
                             Text("NIGHT SHOT", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Text("3 / 5 / 10 giây · mục tiêu 8 FPS", color = LunaMuted, fontSize = 10.sp)
+                            Text("3 / 5 / 10 giây · 8 khung · LunaDream 2.0 · 108MP", color = LunaMuted, fontSize = 10.sp)
                         }
                         listOf(3, 5, 10).forEach { seconds ->
                             Box(

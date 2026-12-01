@@ -2410,7 +2410,7 @@ fun CameraScreen(
                 }.getOrDefault(emptySet())
             }.orEmpty()
             val rawDreamRequested = rawCaptureMode == "raw_dream" &&
-                !nativeImageProcessingEnabled && !livePhotoEnabled
+                !xPro3ModeEnabled && !nativeImageProcessingEnabled && !livePhotoEnabled
             val rawCaptureRequested = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && nightShotMode == "off" &&
                 (lunaDreamMode == "off" || rawDreamRequested) &&
@@ -3051,7 +3051,7 @@ fun CameraScreen(
                         .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
                     android.util.Log.i("FUJI_CAPTURE", "ZSL enabled for JPEG capture; computationalStack=$lunaDreamRequestedInPrefs")
                 }
-                val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
+                val softwareStackCaptureRequested = !xPro3ModeEnabled && !rawCaptureActive && !livePhotoEnabled &&
                     (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 if (softwareStackCaptureRequested) {
                     val stackCameraCharacteristics = runCatching {
@@ -5039,7 +5039,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureRawPlus = capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
             val captureUseRawDream20 = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && rawCaptureMode == "raw_dream"
-            val lunaDreamSelected = !nativeImageProcessingEnabled && !livePhotoEnabled &&
+            val lunaDreamSelected = !xPro3ModeEnabled && !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 (mode == "Photo" || mode == "Pro") &&
                 (lunaDreamMode != "off" || captureUseRawDream20)
             val lunaDreamJpegCaptureAllowed = LunaDreamCapturePolicy.supportsStackedJpegCapture(

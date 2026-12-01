@@ -117,6 +117,7 @@ internal fun XPro3ModeUi(
     onIsoAuto: () -> Unit,
     onKelvinFraction: (Float) -> Unit,
     onKelvinAuto: () -> Unit,
+    onKelvinFinished: () -> Unit,
     onSensorFinished: () -> Unit,
     onEvChange: (Float) -> Unit,
     onEvFinished: () -> Unit,
@@ -355,7 +356,7 @@ internal fun XPro3ModeUi(
                 Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     XProHorizontalControl("SS", shutterText, shutterFraction, onShutterFraction, onShutterAuto, onSensorFinished)
                     XProHorizontalControl("ISO", isoText, isoFraction, onIsoFraction, onIsoAuto, onSensorFinished)
-                    XProHorizontalControl("K", kelvinText, kelvinFraction, onKelvinFraction, onKelvinAuto, onSensorFinished)
+                    XProHorizontalControl("K", kelvinText, kelvinFraction, onKelvinFraction, onKelvinAuto, onKelvinFinished)
                     XProEvControl(
                         value = evValue, minimum = evMinimum, maximum = evMaximum,
                         focusMode = focusSliderActive, focusFraction = focusFraction, focusText = focusText,

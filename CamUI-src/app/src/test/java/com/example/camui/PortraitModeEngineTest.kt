@@ -6,6 +6,17 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PortraitModeEngineTest {
+    @Test fun bokehSliderMapsPreciselyAcrossFStopRange() {
+        assertEquals(1.5f, PortraitModeMath.fStopFromSliderFraction(0f), 0.0001f)
+        assertEquals(3.0f, PortraitModeMath.fStopFromSliderFraction(0.5f), 0.0001f)
+        assertEquals(4.5f, PortraitModeMath.fStopFromSliderFraction(1f), 0.0001f)
+        assertEquals(1.5f, PortraitModeMath.fStopFromSliderFraction(-1f), 0.0001f)
+        assertEquals(4.5f, PortraitModeMath.fStopFromSliderFraction(2f), 0.0001f)
+        assertEquals(0f, PortraitModeMath.sliderFractionFromFStop(1.5f), 0.0001f)
+        assertEquals(0.5f, PortraitModeMath.sliderFractionFromFStop(3.0f), 0.0001f)
+        assertEquals(1f, PortraitModeMath.sliderFractionFromFStop(4.5f), 0.0001f)
+    }
+
     @Test fun foregroundMaskHasSoftTransitionAtSubjectEdges() {
         assertEquals(0f, PortraitModeMath.foregroundOpacity(0f), 0.0001f)
         assertEquals(0f, PortraitModeMath.foregroundOpacity(0.30f), 0.0001f)

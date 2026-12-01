@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: landscape-ui-emulator-${{ github.ref }}
@@ -24,35 +24,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install and verify the exact requested leather texture
+      - name: Verify the committed replacement leather texture
         run: |
           set -euo pipefail
-          git clone --depth 1 https://github.com/BaoGiaHeo/-LunaDream-Private.git /tmp/lunadream-private-assets
-          source_asset="/tmp/lunadream-private-assets/625606c379fd4b2d8637f5122214b3ba.jpeg~tplv-3rsxbfecgb-ppe_i_pre_wm_16_marc_b_3_RGwwMTExTkExQ1YyWkM4RnVQWVg=.png"
-          test -s "$source_asset"
-          cp "$source_asset" /tmp/fuji-leather-original.png
-          echo "1e3d7680ef2fcb0d5de5531687467a37e4120917fef05dc7f14b903782c2e71a  /tmp/fuji-leather-original.png" | sha256sum -c -
-          python3 - <<'PY'
-          from pathlib import Path
-          import struct
-          p = Path("/tmp/fuji-leather-original.png")
-          data = p.read_bytes()
-          assert data[:8] == b"\x89PNG\r\n\x1a\n", "Leather asset is not a PNG"
-          width, height = struct.unpack(">II", data[16:24])
-          assert (width, height) == (3040, 1440), (width, height)
-          print(f"LEATHER_SOURCE_OK size={width}x{height} bytes={len(data)}")
-          PY
-          resources="CamUI-src/app/src/main/res/drawable-nodpi"
-          mkdir -p "$resources"
-          rm -f "$resources/fuji_leather_texture.webp" "$resources/fuji_leather_texture.png"
-          cp /tmp/fuji-leather-original.png "$resources/fuji_leather_texture.png"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$resources/fuji_leather_texture.webp" "$resources/fuji_leather_texture.png"
-          if ! git diff --cached --quiet; then
-            git commit -m "6.4.1: install verified original leather texture"
-            git push origin "HEAD:${GITHUB_REF_NAME}"
-          fi
+          asset="CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp"
+          test -s "$asset"
+          echo "81c509b2931e2e800af3f0db86b0fc2b567cd184d48825a89867ec9b961ac811  $asset" | sha256sum -c -
+          file "$asset" | grep -q "768x364"
+          echo "LEATHER_TEXTURE_OK: supplied leather source, 768x364 WebP"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -87,7 +66,7 @@ jobs:
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
-            CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.png \
+            CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp \
             CamUI-src/app/src/test/java/com/example/camui/CaptureStorageEstimateTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraPreviewProcessingEffect.kt \

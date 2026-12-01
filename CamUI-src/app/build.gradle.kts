@@ -1924,15 +1924,15 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         // Do not leave the old round X3 quick button in the normal camera column.
         check(source.contains(xPro3Button)) { "Old X-Pro 3 shortcut was not inserted." }
         source = source.replace(xPro3Button, "")
-        check(source.contains("onClick = actions.onXPro3Mode") &&
-            source.contains("XPro3ModeGlyph()") &&
+        check(!source.contains(xPro3Button) &&
             source.contains("onXPro3Mode: () -> Unit") &&
             source.contains("onFilter: () -> Unit")
         ) {
-            "Generated camera UI did not replace the old shortcut with X-Pro 3 mode."
+            "Generated camera UI must remove the old round X3 shortcut while preserving the X-Pro 3 action."
         }
 
 
+        source = source.replace("if (!state.hideOsd && state.levelVisible) {", "if (state.levelVisible) {")
         // Fullscreen is HUD-only; frame, composition grid, horizon and AF overlay remain independent.
 
         val oldCameraControls = """        CameraValueSlider(

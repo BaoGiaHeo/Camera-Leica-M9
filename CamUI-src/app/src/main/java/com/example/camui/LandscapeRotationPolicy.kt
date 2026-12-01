@@ -46,6 +46,25 @@ internal object CaptureOrientationPolicy {
             matchesExpectedAspect(cameraXAspectError, aspectTolerance)
     }
 
+    /**
+     * A successful orientation-normalization stage must prove both pixel geometry and
+     * neutral EXIF. Writing ORIENTATION_NORMAL alone is not proof that the pixels are upright.
+     */
+    fun isVerifiedUprightOutput(
+        width: Int,
+        height: Int,
+        orientationIsNormal: Boolean,
+        expectedWidthOverHeight: Float,
+        aspectTolerance: Float = 0.06f
+    ): Boolean {
+        if (width <= 0 || height <= 0 || !orientationIsNormal ||
+            !expectedWidthOverHeight.isFinite() || expectedWidthOverHeight <= 0f
+        ) return false
+        val actualAspect = width.toFloat() / height.toFloat()
+        val relativeError = kotlin.math.abs(actualAspect / expectedWidthOverHeight - 1f)
+        return relativeError.isFinite() && relativeError <= aspectTolerance
+    }
+
     fun chooseSource(
         metadataAvailable: Boolean,
         metadataAspectError: Float,

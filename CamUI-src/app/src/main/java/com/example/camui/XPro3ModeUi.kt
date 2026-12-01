@@ -334,13 +334,13 @@ internal fun XPro3ModeUi(
             }
         }
 
-        XProRoundIconButton("flash", Modifier.offset(px(20f), py(36f)).size(px(50f), py(48f)), onFlash)
-        XProRoundIconButton("timer", Modifier.offset(px(20f), py(105f)).size(px(50f), py(48f)), onTimer)
-        XProRoundIconButton("frame", Modifier.offset(px(20f), py(174f)).size(px(50f), py(48f)), onHud)
+        XProRoundIconButton("flash", Modifier.offset(px(20f), py(38f)).size(px(48f), py(48f)), onFlash)
+        XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(48f), py(48f)), onTimer)
+        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f)), onHud)
 
-        XProGalleryButton(Modifier.offset(px(876f), py(78f)).size(px(76f), py(94f)), albumThumbnail, onGallery)
-        XProMenuButton(Modifier.offset(px(876f), py(236f)).size(px(76f), py(96f)), onSettings)
-        XProStandardButton(Modifier.offset(px(876f), py(397f)).size(px(76f), py(109f)), onReturnToStandard)
+        XProGalleryButton(Modifier.offset(px(876f), py(72f)).size(px(76f), py(92f)), albumThumbnail, onGallery)
+        XProMenuButton(Modifier.offset(px(876f), py(226f)).size(px(76f), py(92f)), onSettings)
+        XProStandardButton(Modifier.offset(px(876f), py(380f)).size(px(76f), py(102f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(18.dp)
         Box(
@@ -379,7 +379,7 @@ internal fun XPro3ModeUi(
 
         // The shutter shifts slightly left into the freed control space.
         Box(
-            Modifier.offset(px(1270f), py(438f)).size(px(176f), py(176f))
+            Modifier.offset(px(1260f), py(438f)).size(px(176f), py(176f))
                 .shadow(16.dp, CircleShape).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(Color(0xFF777D80), Color(0xFF24282A), Color(0xFF060708))))
                 .border(4.dp, Color(0xFFB6BBBD), CircleShape)
@@ -409,10 +409,10 @@ internal fun XPro3ModeUi(
             selectedMode = lunaMode, expanded = lunaMenuExpanded,
             onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
             onSelect = { selected -> onLunaModeSelect(selected); lunaMenuExpanded = false },
-            modifier = Modifier.offset(px(1008f), py(574f)).size(px(246f), py(54f))
+            modifier = Modifier.offset(px(1000f), py(574f)).size(px(246f), py(54f))
         )
         Image(logo, contentDescription = "FUJIFILM",
-            modifier = Modifier.offset(px(420f), py(618f)).size(px(210f), py(34f)),
+            modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
             contentScale = ContentScale.Fit)
     }
 }
@@ -481,7 +481,7 @@ private fun ColumnScope.XProHorizontalControl(
 ) {
     Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(label, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(27.dp))
-        XProSliderTrack(fraction, onChange, onFinished, Modifier.weight(1f).height(23.dp))
+        XProSliderTrack(fraction, onChange, onFinished, Modifier.weight(1f).height(29.dp))
         Text(value.removePrefix("ISO ").take(5), color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(35.dp))
         XProAutoKey(onAuto, Modifier.width(46.dp).height(25.dp))
     }
@@ -499,7 +499,7 @@ private fun ColumnScope.XProEvControl(
         horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(if (focusMode) "FOCUS" else "EV", color = Color.White, fontSize = 9.sp,
             fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(34.dp))
-        XProFocusModeToggle(focusMode, Modifier.size(21.dp), onToggleFocus)
+        XProFocusModeToggle(focusMode, Modifier.size(23.dp), onToggleFocus)
         XProSliderTrack(
             fraction = if (focusMode) focusFraction else evFraction,
             onChange = if (focusMode) onFocusChange else { p -> onEvChange(minimum + p * (maximum - minimum)) },
@@ -525,7 +525,13 @@ private fun XProFocusModeToggle(active: Boolean, modifier: Modifier, onClick: ()
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
-            drawCircle(Color.White.copy(alpha = if (active) 0.96f else 0.52f), radius = size.minDimension * 0.22f)
+            if (active) {
+                drawCircle(Color(0xFFFF514C).copy(alpha = 0.22f), radius = size.minDimension * 0.46f)
+                drawCircle(Color(0xFFFFC0BA).copy(alpha = 0.42f), radius = size.minDimension * 0.37f, style = Stroke(1.1.dp.toPx()))
+            } else {
+                drawCircle(Color.Black.copy(alpha = 0.26f), radius = size.minDimension * 0.37f, style = Stroke(1.dp.toPx()))
+            }
+            drawCircle(Color.White.copy(alpha = if (active) 0.98f else 0.58f), radius = size.minDimension * 0.22f)
         }
     }
 }
@@ -549,6 +555,7 @@ private fun XProSliderTrack(
                         currentOnChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
                     }
                     update(down.position.x)
+                    down.consume()
                     while (true) {
                         val event = awaitPointerEvent(PointerEventPass.Main)
                         val change = event.changes.firstOrNull { it.id == pointerId } ?: break
@@ -579,39 +586,27 @@ private fun XProAutoKey(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-@Composable
-private fun XProVerticalFocusSlider(fraction: Float, onChange: (Float) -> Unit, onFinished: () -> Unit, modifier: Modifier = Modifier) {
-    Box(
-        modifier.pointerInput(onChange, onFinished) {
-            detectVerticalDragGestures(
-                onDragStart = { start -> onChange((1f - start.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) },
-                onDragEnd = onFinished,
-                onDragCancel = onFinished
-            ) { change, _ -> change.consume(); onChange((1f - change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)) }
-        }.pointerInput(onChange, onFinished) {
-            detectTapGestures { onChange((1f - it.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)); onFinished() }
-        },
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.fillMaxSize()) {
-            val x = size.width / 2f
-            drawLine(Color.White.copy(alpha = 0.65f), Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), 3.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
-            val y = size.height * (1f - fraction.coerceIn(0f, 1f))
-            drawCircle(Color(0xFF25292B), 9.dp.toPx(), Offset(x, y + 1.dp.toPx()))
-            drawCircle(Color.White, 7.dp.toPx(), Offset(x, y))
-        }
-    }
-}
-
-@Composable
+Composable
 private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
-        modifier.shadow(8.dp, CircleShape).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF596064), Color(0xFF202426), Color(0xFF07090A))))
-            .border(1.2.dp, Color(0xFF9CA4A7), CircleShape).clickable(onClick = onClick),
+        modifier.shadow(11.dp, CircleShape).clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF737C80), Color(0xFF394144), Color(0xFF181D1F), Color(0xFF050708))))
+            .border(1.5.dp, Brush.verticalGradient(listOf(Color(0xFFE0E4E5), Color(0xFF737D81), Color(0xFF343B3E))), CircleShape)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(25.dp)) {
+        Canvas(Modifier.fillMaxSize().padding(2.dp)) {
+            val edge = size.minDimension
+            drawCircle(Color.Black.copy(alpha = 0.42f), radius = edge * 0.47f, style = Stroke(1.15.dp.toPx()))
+            drawArc(
+                color = Color.White.copy(alpha = 0.28f),
+                startAngle = 205f,
+                sweepAngle = 128f,
+                useCenter = false,
+                style = Stroke(1.15.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+            )
+        }
+        Canvas(Modifier.size(26.dp)) {
             val white = Color.White.copy(alpha = 0.94f)
             val stroke = 2.dp.toPx()
             val cx = size.width / 2f
@@ -714,16 +709,33 @@ private fun XProLunaModeSelector(
                     .border(1.2.dp, Color(0xFF9CA4A7), RoundedCornerShape(16.dp)).padding(4.dp),
                 horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf("luna20" to "LUNA\n2.0", "luna10" to "LUNA\n1.0", "raw" to "RAW", "off" to "ORIGINAL").forEach { (mode, text) ->
+                listOf(
+                    "luna20" to "LUNA\nDREAM 2.0",
+                    "luna10" to "LUNA\nDREAM 1.0",
+                    "raw" to "RAW",
+                    "off" to "ORIGINAL"
+                ).forEach { (mode, text) ->
                     Box(
                         Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
                             .background(if (selectedMode == mode) Brush.verticalGradient(listOf(Color(0xFF41656A), Color(0xFF183338))) else Brush.verticalGradient(listOf(Color(0xFF393E40), Color(0xFF151819))))
                             .border(1.dp, if (selectedMode == mode) Color(0xFF8BE4E5) else Color(0xFF555E61), RoundedCornerShape(10.dp))
-                            .clickable { onSelect(mode) },
+                            .clickable {
+                                if (selectedMode == mode) onToggle() else onSelect(mode)
+                            },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text, color = Color.White, fontSize = 7.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 9.sp)
+                        Text(text, color = Color.White, fontSize = 6.5.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 8.sp)
                     }
+                }
+                Box(
+                    Modifier.width(17.dp).fillMaxHeight()
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(Brush.verticalGradient(listOf(Color(0xFF464C4F), Color(0xFF171B1D))))
+                        .border(1.dp, Color(0xFF657074), RoundedCornerShape(7.dp))
+                        .clickable(onClick = onToggle),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("⌃", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
                 }
             }
         }
@@ -747,24 +759,7 @@ private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onCli
     }
 }
 
-@Composable
-private fun XProFocusLockButton(modifier: Modifier, locked: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier.shadow(8.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))
-            .background(Brush.verticalGradient(if (locked) listOf(Color(0xFF315E5A), Color(0xFF101F20)) else listOf(Color(0xFF4B4E50), Color(0xFF111314), Color(0xFF050606))))
-            .border(1.dp, if (locked) Color(0xFF75E2D7) else Color(0xFF8C9497), RoundedCornerShape(14.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(Modifier.size(30.dp)) {
-            drawRoundRect(Color.White.copy(alpha = 0.92f), topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-                size = Size(size.width * 0.76f, size.height * 0.76f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(2.dp.toPx()))
-            drawCircle(if (locked) Color(0xFF75E2D7) else Color(0xFF8AA5A2), size.minDimension * 0.16f, Offset(size.width / 2f, size.height / 2f))
-        }
-    }
-}
-
-@Composable
+Composable
 private fun XProSquareButton(label: String, modifier: Modifier, onClick: () -> Unit, large: Boolean = false, accent: Boolean = false) {
     Box(
         modifier.shadow(7.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))

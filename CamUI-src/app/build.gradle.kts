@@ -1964,7 +1964,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         Box(r(1230f, 132f, 519f, 180f)
             .background(if (state.lightUi) Color(0xFFF6F6F6) else Color(0xFF262729), RoundedCornerShape(d(20f)))
             .border(d(2f), if (state.lightUi) Color(0xFF4A4A4A) else Color(0xFF111315), RoundedCornerShape(d(20f)))) {
-            if (!state.filterExpanded) {
+            if (!state.filterExpanded && !state.hideOsd) {
                 Column(Modifier.fillMaxSize().padding(d(16f)), verticalArrangement = Arrangement.spacedBy(d(7f))) {
                     Tx(state.lunaSummary, fs(21f), if (state.lightUi) Color.Black else C.White, align = TextAlign.Start)
                     state.cameraSummary.take(3).forEachIndexed { index, line ->

@@ -27,7 +27,7 @@ jobs:
       - name: Install and verify the exact requested leather texture
         run: |
           set -euo pipefail
-          raw_url="https://raw.githubusercontent.com/BaoGiaHeo/-LunaDream-Private/main/625606c379fd4b2d8637f5122214b3ba.jpeg~tplv-3rsxbfecgb-ppe_i_pre_wm_16_marc_b_3_RGwwMTExTkExQ1YyWkM4RnVQWVg=.png"
+          raw_url="https://raw.githubusercontent.com/BaoGiaHeo/-LunaDream-Private/main/625606c379fd4b2d8637f5122214b3ba.jpeg~tplv-3rsxbfecgb-ppe_i_pre_wm_16_marc_b_3_RGwwMTExTkExQ1YyWkM4RnVQWVg%3D.png"
           curl -fsSL --retry 4 --retry-delay 2 "$raw_url" -o /tmp/fuji-leather-original.png
           echo "1e3d7680ef2fcb0d5de5531687467a37e4120917fef05dc7f14b903782c2e71a  /tmp/fuji-leather-original.png" | sha256sum -c -
           python3 - <<'PY'

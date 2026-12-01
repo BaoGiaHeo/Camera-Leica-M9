@@ -28,8 +28,8 @@ android {
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
         // 6.2.5 follows the 6.2.0 baseline; keep the monotonic install version code.
-        versionCode = 55
-        versionName = "6.3.5"
+        versionCode = 56
+        versionName = "6.3.6"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

@@ -26,7 +26,7 @@ internal data class LunaDreamSelfTestReport(
     val message: String
 ) {
     fun toText(): String = buildString {
-        appendLine("FujiFilm Mode — LunaDream 3.0 Self-test")
+        appendLine("FujiFilm Mode — LunaDream 2.0 Self-test")
         appendLine("Kết quả: ${if (success) "PASS" else "FAIL"}")
         appendLine("Thời điểm: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).format(java.util.Date())}")
         appendLine("Đầu ra: ${outputWidth}×${outputHeight} · ${String.format(Locale.US, "%.2f", outputMegapixels)} MP")
@@ -36,7 +36,7 @@ internal data class LunaDreamSelfTestReport(
         appendLine()
         appendLine(message)
         appendLine()
-        appendLine("Bài kiểm tra tạo 8 khung JPEG tổng hợp có dịch chuyển và nhiễu, chạy merge LunaDream 3.0, yêu cầu 180MP, chấp nhận tối thiểu an toàn 180MP bằng native JPEG tile 64 hàng, mã hóa và đọc xác minh JPEG đã ghi.")
+        appendLine("Bài kiểm tra tạo 8 khung JPEG tổng hợp có dịch chuyển và nhiễu, chạy merge LunaDream 2.0, yêu cầu 108MP, chấp nhận tối thiểu an toàn 108MP bằng native JPEG tile 64 hàng, mã hóa và đọc xác minh JPEG đã ghi.")
         appendLine("Bài kiểm tra này không thay thế việc kiểm tra chất lượng ảnh thực tế trên thiết bị.")
     }
 }
@@ -46,8 +46,8 @@ internal object LunaDreamSelfTest {
     private const val FRAME_WIDTH = 640
     private const val FRAME_HEIGHT = 480
     private const val FRAME_COUNT = 8
-    private const val TEST_REQUESTED_OUTPUT_PIXELS = Tuning.LUNA_DREAM_30_MAX_OUTPUT_PIXELS
-    private const val TEST_MINIMUM_OUTPUT_PIXELS = Tuning.LUNA_DREAM_30_MIN_OUTPUT_PIXELS
+    private const val TEST_REQUESTED_OUTPUT_PIXELS = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS
+    private const val TEST_MINIMUM_OUTPUT_PIXELS = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS
 
     fun run(context: Context): LunaDreamSelfTestReport {
         val startedAt = SystemClock.elapsedRealtime()
@@ -115,12 +115,12 @@ internal object LunaDreamSelfTest {
                 context = context,
                 frames = frames,
                 destinationUri = outputUri,
-                mode = NightShotProcessor.MergeMode.LUNA_DREAM_3_0,
+                mode = NightShotProcessor.MergeMode.LUNA_DREAM_20,
                 onFailure = { reason, failure ->
                     mergeFailure = reason + (failure?.let { ": ${it.message}" } ?: "")
                 }
             )
-            stages["Ghép LunaDream 3.0"] = SystemClock.elapsedRealtime() - mergeStart
+            stages["Ghép LunaDream 2.0"] = SystemClock.elapsedRealtime() - mergeStart
             peakHeap = maxOf(peakHeap, sampledPeakBytes.get())
             check(merged) { "Ghép thất bại: ${mergeFailure.ifBlank { "không có thông tin lỗi" }}" }
 
@@ -151,7 +151,7 @@ internal object LunaDreamSelfTest {
                 useNativeTileEncoder = true,
                 tileModeLabel = "Luna UP self-test",
                 tileResampler = JpegTileResampler.LUNA_UP_LANCZOS2
-            ) ?: error("Không đạt yêu cầu 180MP hoặc ngưỡng an toàn tối thiểu 180MP.")
+            ) ?: error("Không đạt yêu cầu 108MP hoặc ngưỡng an toàn tối thiểu 108MP.")
             stages["Upscale + mã hóa JPEG"] = SystemClock.elapsedRealtime() - upscaleStart
             peakHeap = maxOf(peakHeap, sampledPeakBytes.get())
 
@@ -167,7 +167,7 @@ internal object LunaDreamSelfTest {
             ) ?: error("JPEG self-test thiếu FM-WM-PHOTO-RECT sau khi nâng tile.")
             megapixels = photoContentPixels / 1_000_000.0
             check(photoContentPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L) {
-                "Vùng ảnh chụp thấp hơn ngưỡng an toàn self-test 180MP: photoPixels=$photoContentPixels canvasPixels=$canvasPixels."
+                "Vùng ảnh chụp thấp hơn ngưỡng an toàn self-test 108MP: photoPixels=$photoContentPixels canvasPixels=$canvasPixels."
             }
             check(output.length() > 64_000L) {
                 "JPEG đầu ra quá nhỏ; dữ liệu nén có thể bị thiếu."
@@ -180,15 +180,15 @@ internal object LunaDreamSelfTest {
             success = resized.reachedRequestedSize &&
                 photoContentPixels >= TEST_MINIMUM_OUTPUT_PIXELS * 995L / 1000L
             check(success) {
-                "Native tile encoder không đạt yêu cầu 180MP ảnh chụp hoặc mức an toàn 180MP: photoActual=${String.format(Locale.US, "%.2f", megapixels)}MP canvas=${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP."
+                "Native tile encoder không đạt yêu cầu 108MP ảnh chụp hoặc mức an toàn 108MP: photoActual=${String.format(Locale.US, "%.2f", megapixels)}MP canvas=${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP."
             }
-            message = "PASS: đã tạo 8 khung mẫu, chạy merge LunaDream 3.0, bật watermark, nâng ảnh bằng native JPEG tile 64 hàng, ghi và đọc xác minh JPEG mục tiêu 180MP cho vùng ảnh chụp. Ảnh chụp thực ${String.format(Locale.US, "%.2f", megapixels)}MP; canvas watermark ${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP (${width}x$height)."
+            message = "PASS: đã tạo 8 khung mẫu, chạy merge LunaDream 2.0, bật watermark, nâng ảnh bằng native JPEG tile 64 hàng, ghi và đọc xác minh JPEG mục tiêu 108MP cho vùng ảnh chụp. Ảnh chụp thực ${String.format(Locale.US, "%.2f", megapixels)}MP; canvas watermark ${String.format(Locale.US, "%.2f", canvasPixels / 1_000_000.0)}MP (${width}x$height)."
             LunaDreamDiagnostics.record(
                 context,
                 "SELF_TEST_TILE_STREAMING_SUCCESS",
                 "frames=$FRAME_COUNT; requestedMP=${TEST_REQUESTED_OUTPUT_PIXELS / 1_000_000L}; minimumMP=${TEST_MINIMUM_OUTPUT_PIXELS / 1_000_000L}; output=${width}x$height; mp=${String.format(Locale.US, "%.2f", megapixels)}; tileRows=64; stages=$stages; peakHeap=${sampledPeakBytes.get()}"
             )
-            CrashContextDiagnostics.recordUiEvent("LUNADREAM_30_SELF_TEST_TILE_STREAMING_PASS output=${width}x$height stages=$stages")
+            CrashContextDiagnostics.recordUiEvent("LUNADREAM_20_SELF_TEST_TILE_STREAMING_PASS output=${width}x$height stages=$stages")
         } catch (failure: Throwable) {
             message = "FAIL: ${failure.javaClass.simpleName}: ${failure.message ?: "không có chi tiết"}"
             Log.e(TAG, message, failure)
@@ -198,8 +198,8 @@ internal object LunaDreamSelfTest {
                 "stages=$stages; peakHeap=$peakHeap; reason=$message",
                 failure
             )
-            CrashContextDiagnostics.recordUiEvent("LUNADREAM_30_SELF_TEST_FAIL stages=$stages reason=$message")
-            CaptureDiagnostics.recordWarning(context, "LunaDream 3.0 self-test: $message")
+            CrashContextDiagnostics.recordUiEvent("LUNADREAM_20_SELF_TEST_FAIL stages=$stages reason=$message")
+            CaptureDiagnostics.recordWarning(context, "LunaDream 2.0 self-test: $message")
         } finally {
             sampling.set(false)
             memorySampler.interrupt()
@@ -236,7 +236,7 @@ internal object LunaDreamSelfTest {
             val directory = File(context.cacheDir, "shared_diagnostics").apply {
                 if (!exists()) check(mkdirs()) { "Không tạo được thư mục chia sẻ báo cáo." }
             }
-            val file = File(directory, "lunadream-30-self-test.txt")
+            val file = File(directory, "lunadream-20-self-test.txt")
             file.writeText(report.toText(), Charsets.UTF_8)
             val uri = FileProvider.getUriForFile(
                 context,
@@ -245,7 +245,7 @@ internal object LunaDreamSelfTest {
             )
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = "text/plain"
-                putExtra(Intent.EXTRA_SUBJECT, "FujiFilm Mode — LunaDream 3.0 Self-test")
+                putExtra(Intent.EXTRA_SUBJECT, "FujiFilm Mode — LunaDream 2.0 Self-test")
                 putExtra(Intent.EXTRA_STREAM, uri)
                 clipData = android.content.ClipData.newUri(context.contentResolver, file.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

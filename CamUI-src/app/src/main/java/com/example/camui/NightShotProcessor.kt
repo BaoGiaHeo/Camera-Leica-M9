@@ -765,7 +765,7 @@ object NightShotProcessor {
                             checkStageWatchdog()
                             runCatching { onProgress?.invoke(frameProgress) }
                         }
-                    } else {                    } else {
+                    } else {
                         val progressRowInterval = (height / 8).coerceAtLeast(1)
                         for (y in 0 until height) {
                             if (y % progressRowInterval == 0) {
@@ -1171,6 +1171,8 @@ object NightShotProcessor {
         val down = luma(lowerRow[x])
         return (kotlin.math.abs(left - right) + kotlin.math.abs(up - down)).coerceIn(0, 255)
     }
+
+    private data class NightStarPeak(val x: Int, val y: Int, val brightness: Int)
 
     private fun enhanceNightStarPeaks(bitmap: Bitmap) {
         val width = bitmap.width

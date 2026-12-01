@@ -9474,7 +9474,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     previewContent(Modifier.fillMaxSize())
                     BoxWithConstraints(Modifier.fillMaxSize()) {
                                     AnimatedVisibility(
-                                        visible = focusReticleVisible && !isProcessing,
+                                        visible = !xPro3ModeEnabled && focusReticleVisible && !isProcessing,
                                         modifier = Modifier.offset(
                                             x = maxWidth * focusReticleX - 32.dp,
                                             y = maxHeight * focusReticleY - 32.dp

@@ -66,6 +66,7 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/WatermarkGeometry.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkRenderer.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkFinalizer.kt \
+            CamUI-src/app/src/main/java/com/example/camui/WatermarkPreferences.kt \
             CamUI-src/app/src/main/java/com/example/camui/WatermarkPanelScreen.kt \
             CamUI-src/app/src/test/java/com/example/camui/ColorPipelineParamsPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/WatermarkLayoutMigrationTest.kt \
@@ -108,7 +109,7 @@ jobs:
           name: FujiFilm-Mode-2.6.1-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.2.0-source-files.zip
+            source-artifacts/FujiFilm-Mode-2.6.1-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

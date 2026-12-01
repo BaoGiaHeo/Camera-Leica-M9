@@ -1873,7 +1873,6 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         // The COLOR key directly below NIGHT Shot is a distinct control from the
         // general film-filter key. Do not route both controls through onFilter.
         val nightShotColorActionAnchor = "    val onFilter: () -> Unit = {},"
-        check(source.count { false } == 0) { "unreachable" }
         check(source.contains(nightShotColorActionAnchor)) {
             "Night Shot COLOR action anchor missing from generated CameraUi."
         }
@@ -1893,9 +1892,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             nightShotColorButtonAnchor,
             nightShotColorButtonAnchor.replace("actions.onFilter", "actions.onNightShotColor")
         )
-        check(source.contains("onClick = actions.onNightShotColor") &&
-            source.count { false } == 0
-        ) { "Night Shot COLOR is not isolated from the film-filter action." }
+        check(source.contains("onClick = actions.onNightShotColor")) {
+            "Night Shot COLOR is not isolated from the film-filter action."
+        }
 
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()

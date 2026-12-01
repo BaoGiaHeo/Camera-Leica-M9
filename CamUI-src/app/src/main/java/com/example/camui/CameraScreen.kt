@@ -4713,7 +4713,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         droppedFrameReportsAtCapture = CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount()
         val needsCriticalBatteryProtection = !batteryCharging &&
             batteryPercent in 0..5 &&
-            (nightShotMode != "off" || lunaDreamMode in setOf("luna20", "luna20", "luna20") || starTrailCaptureInProgress)
+            (nightShotMode != "off" || lunaDreamMode == "luna20" || starTrailCaptureInProgress)
         if (needsCriticalBatteryProtection) {
             localizedToast(
                 context,
@@ -6141,11 +6141,11 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                     processingLabel = when {
                                         captureUseLunaDream10 && lunaDreamApplied ->
-                                            "LunaDream Render · 1.5 đang phục hồi chi tiết"
+                                            "LunaDream 1.0 Render · đang phục hồi chi tiết"
                                         captureUseRawDream20 && lunaDreamStackFallbackApplied ->
                                             "RawDream 2.0 · đang hoàn tất JPEG bằng dự phòng LunaDream 1.0"
                                         captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
-                                            "LunaDream 2.0 · đang hoàn tất bằng dự phòng 1.5"
+                                            "LunaDream 2.0 · đang hoàn tất bằng dự phòng 1.0"
                                         captureUseRawDream20 && lunaDreamApplied ->
                                             "LunaDream Render · RawDream 2.0 đang xử lý JPEG ghép"
                                         captureUseLunaDream20 && lunaDreamApplied ->
@@ -8118,10 +8118,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     zebraPoints = zebraPoints,
                                     showStatus = false,
                                     resolutionText = when (lunaDreamMode) {
-                                        "luna20" -> "UHD"
-                                        "luna10" -> "FHD+"
-                                        "luna20" -> "UHD+"
-                                        "luna20" -> "EUHD"
+                                        "luna10" -> "50MP"
+                                        "luna20" -> "108MP"
                                         else -> "FHD"
                                     },
                                     previewFps = measuredPreviewFps.takeIf { it.isFinite() && it > 0f },
@@ -8458,10 +8456,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val nightMode = previewFreezeEffect == "night"
                                 val modeLabel = when {
                                     nightMode -> stringResource(R.string.mf_mode_night)
-                                    lunaDreamMode == "luna10" -> stringResource(R.string.mf_mode_ld15)
-                                    lunaDreamMode == "luna20" -> stringResource(R.string.mf_mode_ld25)
-                                    lunaDreamMode == "luna20" -> stringResource(R.string.mf_mode_ld30)
-                                    else -> stringResource(R.string.mf_mode_ld20)
+                                    lunaDreamMode == "luna10" -> "LunaDream 1.0"
+                                    lunaDreamMode == "luna20" -> "LunaDream 2.0"
+                                    else -> "Multi-frame"
                                 }
                                 val isCapturingMultiFrame = multiFrameHoldActive || nightShotCaptureInProgress
                                 val phase = resolveMultiFrameStage(
@@ -9192,7 +9189,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 verticalArrangement = Arrangement.spacedBy(4.dp * designScale)
                             ) {
                                 Text(
-                                    if (lunaDreamMode == "off") "PRO CAMERA" else "LUNADREAM ${lunaDreamMode.removePrefix("luna")}",
+                                    if (lunaDreamMode == "off") "PRO CAMERA" else "LUNADREAM " + if (lunaDreamMode == "luna10") "1.0" else "2.0",
                                     color = foreground,
                                     fontSize = 12.sp * designScale,
                                     fontWeight = FontWeight.ExtraBold,
@@ -9631,7 +9628,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val uiEvMax = ((evRange?.upper ?: 9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtLeast(1f)
             val uiLunaLabel = when (lunaDreamMode) {
                 "off" -> null
-                "luna10" -> "1.5"
+                "luna10" -> "1.0"
                 "luna20" -> "2.0"
                 else -> "3.0"
             }
@@ -10256,10 +10253,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         appPrefs.edit().putString("lunadream_mode", selected).apply()
                         if (selected != "off") {
                             val modelLabel = when (selected) {
-                                "luna10" -> "1.5"
+                                "luna10" -> "1.0"
                                 "luna20" -> "2.0"
-                                "luna20" -> "3.0"
-                                "luna20" -> "3.0"
                                 else -> selected
                             }
                             showLunaDream = false

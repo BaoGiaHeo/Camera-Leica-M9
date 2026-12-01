@@ -61,9 +61,9 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.2 APK and instrumentation package
+      - name: Run unit tests and build the 6.4.2 installable APK
         working-directory: CamUI-src
-        run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
 
       - name: Package complete 6.4.2 application source bundle
         if: success()

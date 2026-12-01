@@ -139,33 +139,88 @@ val downloadSairaFontResources = tasks.register("downloadSairaFontResources") {
     outputs.file(sairaLicenseFile)
     doLast {
         val upstream = "https://raw.githubusercontent.com/Omnibus-Type/Saira/master/Saira/fonts/ttf/"
+        val fallback = "https://cdn.jsdelivr.net/gh/Omnibus-Type/Saira@master/Saira/fonts/ttf/"
+
+        fun downloadWithRetry(
+            urls: List<String>,
+            destination: java.io.File,
+            minimumBytes: Long,
+            requiredSignature: ByteArray? = null
+        ) {
+            destination.parentFile.mkdirs()
+            val temporary = java.io.File(destination.parentFile, destination.name + ".download")
+            var lastFailure: Exception? = null
+
+            // Retry brief 503/rate-limit responses, then switch CDN rather than repeatedly
+            // depending on a single raw.githubusercontent.com edge.
+            for (url in urls) {
+                for (attempt in 1..2) {
+                    try {
+                        val connection = URL(url).openConnection() as HttpURLConnection
+                        connection.connectTimeout = 8_000
+                        connection.readTimeout = 15_000
+                        connection.setRequestProperty("User-Agent", "FujiFilm-Mode-Android-Build")
+                        try {
+                            connection.inputStream.use { input ->
+                                temporary.outputStream().use { output -> input.copyTo(output) }
+                            }
+                        } finally {
+                            connection.disconnect()
+                        }
+
+                        check(temporary.length() > minimumBytes) {
+                            "Downloaded resource from $url is unexpectedly small."
+                        }
+                        if (requiredSignature != null) {
+                            val signature = temporary.inputStream().use { it.readNBytes(requiredSignature.size) }
+                            check(signature.contentEquals(requiredSignature)) {
+                                "Downloaded resource from $url has an invalid file signature."
+                            }
+                        }
+                        if (destination.exists()) destination.delete()
+                        check(temporary.renameTo(destination)) {
+                            "Could not move downloaded resource into ${destination.absolutePath}"
+                        }
+                        println("DOWNLOAD_OK: ${destination.name} from $url")
+                        return
+                    } catch (failure: Exception) {
+                        lastFailure = failure
+                        temporary.delete()
+                        if (attempt < 2) Thread.sleep(600L)
+                    }
+                }
+            }
+            throw IllegalStateException(
+                "Could not download ${destination.name} from the primary or fallback source.",
+                lastFailure
+            )
+        }
+
         sairaFontFiles.forEach { (upstreamName, resourceName) ->
             val destination = kk7FontResourceDirectory.file(resourceName).asFile
             if (!destination.isFile || destination.length() < 20_000L) {
-                destination.parentFile.mkdirs()
-                val connection = URL(upstream + upstreamName).openConnection() as HttpURLConnection
-                connection.connectTimeout = 20_000
-                connection.readTimeout = 30_000
-                connection.setRequestProperty("User-Agent", "FujiFilm-Mode-Android-Build")
-                connection.getInputStream().use { input ->
-                    destination.outputStream().use { output -> input.copyTo(output) }
-                }
+                downloadWithRetry(
+                    urls = listOf(upstream + upstreamName, fallback + upstreamName),
+                    destination = destination,
+                    minimumBytes = 20_000L,
+                    requiredSignature = byteArrayOf(0, 1, 0, 0)
+                )
             }
             val signature = destination.inputStream().use { it.readNBytes(4) }
             check(signature.contentEquals(byteArrayOf(0, 1, 0, 0)) && destination.length() > 20_000L) {
                 "Downloaded Saira font $upstreamName is not a valid TrueType resource."
             }
         }
+
         if (!sairaLicenseFile.asFile.isFile || sairaLicenseFile.asFile.length() < 500L) {
-            sairaLicenseFile.asFile.parentFile.mkdirs()
-            val licenseUrl = "https://raw.githubusercontent.com/Omnibus-Type/Saira/master/OFL.txt"
-            val connection = URL(licenseUrl).openConnection() as HttpURLConnection
-            connection.connectTimeout = 20_000
-            connection.readTimeout = 30_000
-            connection.setRequestProperty("User-Agent", "FujiFilm-Mode-Android-Build")
-            connection.getInputStream().use { input ->
-                sairaLicenseFile.asFile.outputStream().use { output -> input.copyTo(output) }
-            }
+            downloadWithRetry(
+                urls = listOf(
+                    "https://raw.githubusercontent.com/Omnibus-Type/Saira/master/OFL.txt",
+                    "https://cdn.jsdelivr.net/gh/Omnibus-Type/Saira@master/OFL.txt"
+                ),
+                destination = sairaLicenseFile.asFile,
+                minimumBytes = 500L
+            )
         }
     }
 }

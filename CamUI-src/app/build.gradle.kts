@@ -1068,7 +1068,7 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         source = source.replace("HudText(s.iso,", "HudText(s.iso.value,")
         // 6.4.3 restores the original bottom SS / ISO / K / date-time HUD strip.
         // Fullscreen/HUD visibility remains controlled only by hideOsd/fullscreenPreview.
-        source = source.replace(oldLegacyStatusStrip, "")
+        // Intentionally keep the source SS / ISO / K / date-time HUD row.
         source = source.replace(
             """"K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished""",
             """"K", rememberUpdatedState(state.kelvin), rememberUpdatedState(state.kelvin01), "AUTO", actions.onKelvinFraction, actions.onSensorFinished,

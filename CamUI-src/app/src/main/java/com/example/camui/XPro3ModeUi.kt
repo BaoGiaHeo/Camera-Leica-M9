@@ -603,7 +603,7 @@ private fun XProAutoKey(onClick: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-Composable
+@Composable
 private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () -> Unit) {
     Box(
         modifier.shadow(11.dp, CircleShape).clip(CircleShape)
@@ -776,7 +776,7 @@ private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onCli
     }
 }
 
-Composable
+@Composable
 private fun XProSquareButton(label: String, modifier: Modifier, onClick: () -> Unit, large: Boolean = false, accent: Boolean = false) {
     Box(
         modifier.shadow(7.dp, RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp))

@@ -1920,6 +1920,10 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }"""
         source = source.substring(0, xPro3ButtonStart) +
             xPro3Button + source.substring(xButtonEnd)
+        // 6.4.1 moves X-Pro 3 into a horizontal hardware key below the shortened menu key.
+        // Do not leave the old round X3 quick button in the normal camera column.
+        check(source.contains(xPro3Button)) { "Old X-Pro 3 shortcut was not inserted." }
+        source = source.replace(xPro3Button, "")
         check(source.contains("onClick = actions.onXPro3Mode") &&
             source.contains("XPro3ModeGlyph()") &&
             source.contains("onXPro3Mode: () -> Unit") &&
@@ -1929,47 +1933,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
 
 
-        // 6.4.1: the fullscreen key hides only the HUD. AF brackets and the horizon
-        // remain independent overlays and must stay visible with the fixed X-Pro frame.
-        source = source.replace("if (!state.hideOsd && state.levelVisible) {", "if (state.levelVisible) {")
-        val afOld = """            if (!state.hideOsd || state.afState != AfState.IDLE) {
-                val col = when (state.afState) {
-                    AfState.LOCKED -> C.Green
-                    AfState.FAILED -> C.Red
-                    else -> Color.White
-                }
-                val cx = (131f + state.afX * 905f) * sx
-                val cy = (62f + state.afY * 669f) * sy
-
-            }"""
-        val afNew = """            if (state.afX in 0f..1f && state.afY in 0f..1f) {
-                val col = when (state.afState) {
-                    AfState.LOCKED -> Color(0xFF70E69B)
-                    AfState.FAILED -> Color(0xFFFF6262)
-                    else -> Color(0xFFFFC85A)
-                }
-                val cx = (131f + state.afX * 905f) * sx
-                val cy = (62f + state.afY * 669f) * sy
-                val side = 64f * u
-                val half = side * 0.5f
-                val arm = side * 0.24f
-                val inset = side * 0.075f
-                val left = cx - half + inset
-                val top = cy - half + inset
-                val right = cx + half - inset
-                val bottom = cy + half - inset
-                val stroke = 2f * u
-                drawLine(col, Offset(left, top), Offset(left + arm, top), stroke)
-                drawLine(col, Offset(left, top), Offset(left, top + arm), stroke)
-                drawLine(col, Offset(right - arm, top), Offset(right, top), stroke)
-                drawLine(col, Offset(right, top), Offset(right, top + arm), stroke)
-                drawLine(col, Offset(left, bottom - arm), Offset(left, bottom), stroke)
-                drawLine(col, Offset(left, bottom), Offset(left + arm, bottom), stroke)
-                drawLine(col, Offset(right - arm, bottom), Offset(right, bottom), stroke)
-                drawLine(col, Offset(right, bottom - arm), Offset(right, bottom), stroke)
-            }"""
-        check(source.contains(afOld)) { "6.4.1 AF reticle source anchor missing" }
-        source = source.replace(afOld, afNew)
+        // Fullscreen is HUD-only; frame, composition grid, horizon and AF overlay remain independent.
 
         val oldCameraControls = """        CameraValueSlider(
             r(1230f, 145f, 276f, 52f), "SS", state.ss, state.shutter01, "AUTO", actions.onShutterFraction, actions.onSensorFinished,

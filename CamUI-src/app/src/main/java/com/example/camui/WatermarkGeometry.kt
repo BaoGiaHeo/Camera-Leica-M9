@@ -40,24 +40,25 @@ internal fun resolveWatermarkAppearanceInvert(
 }
 
 internal enum class WatermarkLayoutType(val id: String) {
-    BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
+    MODERN("J"), BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
     DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");
 
     companion object {
         fun fromPreference(value: String?): WatermarkLayoutType = when (value?.lowercase()) {
             "caption", "b", "center_stack", "minimal_overlay" -> CAPTION
             "gallery", "d", "film_strip", "polaroid" -> GALLERY
-            "black", "e", "lcd_osd" -> BAR
+            "black", "e", "lcd_osd" -> MODERN
             // Legacy CARD and glass/data-card presets migrate to DOT LIGHT.
             "card", "c", "data_card", "glass_card", "dot", "dot_light", "dot-light", "f" -> DOT_LIGHT
             "dot_dark", "dot-dark", "viewfinder", "g" -> DOT_DARK
             "split", "h", "exposure_dial" -> SPLIT
             "palette", "i" -> PALETTE
-            "classic_bar", "corner_stamp" -> BAR
-            else -> BAR
+            "modern", "j", "classic_bar", "corner_stamp", "bar", "a" -> MODERN
+            else -> MODERN
         }
 
         fun preferenceValue(type: WatermarkLayoutType): String = when (type) {
+            MODERN -> "modern"
             BAR -> "bar"
             CAPTION -> "caption"
             GALLERY -> "gallery"
@@ -84,7 +85,7 @@ internal data class WatermarkFieldVisibility(
 )
 
 internal data class WatermarkLayoutSettings(
-    val layout: WatermarkLayoutType = WatermarkLayoutType.BAR,
+    val layout: WatermarkLayoutType = WatermarkLayoutType.MODERN,
     val sizeStep: Int = 0,
     val invert: Boolean = false,
     val fields: WatermarkFieldVisibility = WatermarkFieldVisibility(),
@@ -168,6 +169,30 @@ internal object WatermarkGeometry {
         val source = WatermarkRect(0f, 0f, sourceWidth.toFloat(), sourceHeight.toFloat())
 
         return when (settings.layout) {
+            WatermarkLayoutType.MODERN -> {
+                val pad = (s * 0.031f * scale).roundToInt().coerceAtLeast(1)
+                val footerTop = sourceHeight + pad * 2
+                val footerHeight = (s * 0.174f * scale).roundToInt().coerceAtLeast(1)
+                val cw = sourceWidth + pad * 2
+                val ch = footerTop + footerHeight + pad
+                val photo = WatermarkRect(pad.toFloat(), pad.toFloat(),
+                    (pad + sourceWidth).toFloat(), (pad + sourceHeight).toFloat())
+                val footer = WatermarkRect(0f, footerTop.toFloat(), cw.toFloat(), (footerTop + footerHeight).toFloat())
+                val logoHeight = s * 0.031f * scale
+                val logoWidth = logoHeight * 6.2f
+                val logoLeft = s * 0.060f * scale
+                val logo = WatermarkRect(
+                    logoLeft, footer.centerY - logoHeight * 0.5f,
+                    logoLeft + logoWidth, footer.centerY + logoHeight * 0.5f
+                )
+                WatermarkLayoutGeometry(
+                    WatermarkLayoutType.MODERN, sourceWidth, sourceHeight, s, cw, ch,
+                    photo, footer, null,
+                    WatermarkRect(logo.right + s * 0.055f, footer.top, footer.right - pad * 0.8f, footer.bottom),
+                    logo, null, lineCount
+                )
+            }
+
             WatermarkLayoutType.BAR -> {
                 val barHeight = (s * (10.35f + (lineCount - 1) * 4.06f) * scale / 100f)
                     .roundToInt().coerceAtLeast(1)

@@ -912,26 +912,8 @@ fun CameraScreen(
     }
 
     val appPrefs = remember { context.getSharedPreferences("fujifilm_settings", 0) }
-    var gridOverlayMode by remember {
-        mutableStateOf(appPrefs.getString("grid_overlay_mode", if (showGrid) "3x3" else "off") ?: "off")
-    }
-    var gridOverlayColor by remember {
-        mutableStateOf(appPrefs.getString("grid_overlay_color", "auto") ?: "auto")
-    }
-    var gridOverlayOpacity by remember {
-        mutableIntStateOf(appPrefs.getInt("grid_overlay_opacity", 50).coerceIn(30, 70))
-    }
-    DisposableEffect(appPrefs) {
-        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { preferences, key ->
-            when (key) {
-                "grid_overlay_mode" -> gridOverlayMode = preferences?.getString("grid_overlay_mode", "off") ?: "off"
-                "grid_overlay_color" -> gridOverlayColor = preferences?.getString("grid_overlay_color", "auto") ?: "auto"
-                "grid_overlay_opacity" -> gridOverlayOpacity = (preferences?.getInt("grid_overlay_opacity", 50) ?: 50).coerceIn(30, 70)
-            }
-        }
-        appPrefs.registerOnSharedPreferenceChangeListener(listener)
-        onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(listener) }
-    }
+    // Standard camera viewfinder intentionally has no composition grid.
+    // X-Pro 3 owns its fixed 3x3 reference grid in XPro3ModeUi.
     var livePhotoEnabled by remember {
         mutableStateOf(appPrefs.getBoolean("live_photo_enabled", false))
     }
@@ -1059,14 +1041,10 @@ fun CameraScreen(
     var showQuick by remember { mutableStateOf(false) }
     var xPro3ModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false)) }
     var xPro3TransitionMessage by remember { mutableStateOf("") }
+    var xPro3TransitionTarget by remember { mutableStateOf<Boolean?>(null) }
+    var xPro3TransitionTextVisible by remember { mutableStateOf(false) }
     LaunchedEffect(xPro3ModeEnabled) {
         appPrefs.edit().putBoolean("xpro3_mode_enabled", xPro3ModeEnabled).apply()
-    }
-    LaunchedEffect(xPro3TransitionMessage) {
-        if (xPro3TransitionMessage.isNotBlank()) {
-            delay(700L)
-            xPro3TransitionMessage = ""
-        }
     }
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     val previewFpsEstimator = remember { PreviewFpsEstimator() }
@@ -6271,19 +6249,18 @@ withContext(Dispatchers.Main.immediate) {
                                     var preflightFailureReason: String? = null
                                     val preflightReady = withContext(Dispatchers.IO) {
                                         runCatching {
-                                            applyCameraWatermark(
+                                            WatermarkFinalizer.ensure(
                                                 context = context,
                                                 uri = saved,
                                                 focal = focal,
                                                 aperture = aperture,
                                                 shutter = shutterLabel,
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
-                                                preservePhotoAspectRatio = true,
-                                                applyFilter = lookRequested,
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
                                                     exportStageDurations[stage] = duration
                                                 },
+                                                applyFilter = lookRequested,
                                                 onFilterCommitted = { committed ->
                                                     if (committed) filterCommittedDuringPreflight = true
                                                 }
@@ -7001,9 +6978,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
         val now = SystemClock.elapsedRealtimeNanos()
         val previous = zoomHoldLastFrameNanos
-        // Pointer callbacks can arrive at display refresh rate. Cap CameraControl updates
-        // to 30Hz; elapsed time accumulates between requests to keep zoom continuous.
-        if (previous != 0L && now - previous < 33_333_333L) return
+        // Keep the standard zoom hold loop at the same 60 Hz cadence as X-Pro 3.
+        if (previous != 0L && now - previous < 16_666_667L) return
         val elapsedSeconds = if (previous == 0L) 1f / 60f
             else ((now - previous).coerceAtLeast(0L) / 1_000_000_000f).coerceIn(0f, 0.08f)
         if (zoomHoldStartedNanos == 0L) zoomHoldStartedNanos = now
@@ -8078,9 +8054,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 modifier = Modifier.fillMaxSize().graphicsLayer { alpha = dispOsdAlpha.value },
                                 frame = PixelOsdFrame(
                                     showPixelTexture = false,
-                                    gridMode = gridOverlayMode,
-                                    gridColor = gridOverlayColor,
-                                    gridOpacity = gridOverlayOpacity,
+                                    gridMode = "off",
+                                    gridColor = "auto",
+                                    gridOpacity = 50,
                                     showGrid = false,
                                     faceCenter = null,
                                     faceSize = null,
@@ -9936,7 +9912,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
                     } else {
                         val enable = !xPro3ModeEnabled
-                        xPro3ModeEnabled = enable
+                        if (xPro3TransitionTarget == null) {
+                            xPro3TransitionMessage = if (enable) {
+                                "X-Pro 3 Đang khởi động vui lòng chờ"
+                            } else {
+                                "Đang quay lại chế độ chụp mặc định vui lòng chờ"
+                            }
+                            xPro3TransitionTextVisible = false
+                            xPro3TransitionTarget = enable
+                        }
                         showQuick = false
                         filterDialogVisible = false
                         nightShotTonePadVisible = false
@@ -9947,16 +9931,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             appPrefs.edit()
                                 .putString("nightshot_mode", "off")
                                 .apply()
-                            if (xPro3FilterPresets.none { it.first == activeFilter }) {
-                                activeFilter = "None"
-                                appPrefs.edit().putString("selected_filter", "None").apply()
-                                CameraLutPreviewEffect.updateRecipe(
-                                    context, previewView, "None", digitalZoomPreviewEffect.currentRenderEffect()
-                                )
-                            }
-                            xPro3TransitionMessage = "FujiFilm X-Pro 3 đã Bật"
-                        } else {
-                            xPro3TransitionMessage = "Giao diện mặc định đã bật"
+                            // The transition controller applies the shared default film look
+                            // and resets exposure controls after the one-second black-screen hold.
                         }
                     }
                 },
@@ -9969,6 +9945,31 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // "bg_leather", while the drawable in this project is
             // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.
             val bgLeatherPainter = painterResource(R.drawable.fuji_leather_texture)
+            LaunchedEffect(xPro3TransitionTarget) {
+                val targetMode = xPro3TransitionTarget ?: return@LaunchedEffect
+                // The overlay fades fully to black first, then the springing label appears.
+                delay(170L)
+                xPro3TransitionTextVisible = true
+                delay(1_000L)
+                xPro3ModeEnabled = targetMode
+                appPrefs.edit().putBoolean("xpro3_mode_enabled", targetMode).apply()
+
+                // Both camera surfaces start from the same neutral exposure and film defaults.
+                activeFilter = "None"
+                appPrefs.edit().putString("selected_filter", "None").apply()
+                CameraLutPreviewEffect.updateRecipe(
+                    context, previewView, "None", digitalZoomPreviewEffect.currentRenderEffect()
+                )
+                cameraUiActions.onShutterAuto()
+                cameraUiActions.onIsoAuto()
+                cameraUiActions.onKelvinAuto()
+
+                delay(120L)
+                xPro3TransitionTextVisible = false
+                delay(200L)
+                xPro3TransitionMessage = ""
+                xPro3TransitionTarget = null
+            }
             if (xPro3ModeEnabled) {
                 XPro3ModeUi(
                     modifier = Modifier.fillMaxSize(),
@@ -10009,9 +10010,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {
-                        xPro3ModeEnabled = false
-                        appPrefs.edit().putBoolean("xpro3_mode_enabled", false).apply()
-                        xPro3TransitionMessage = "Giao diện mặc định đã bật"
+                        if (xPro3TransitionTarget == null) {
+                            xPro3TransitionMessage = "Đang quay lại chế độ chụp mặc định vui lòng chờ"
+                            xPro3TransitionTextVisible = false
+                            xPro3TransitionTarget = false
+                        }
                     },
                     onShutter = { cameraUiActions.onShutter() },
                     onShutterHoldStart = { cameraUiActions.onHoldStart() },
@@ -10117,19 +10120,37 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             AnimatedVisibility(
                 visible = xPro3TransitionMessage.isNotBlank(),
-                enter = fadeIn(tween(120)),
-                exit = fadeOut(tween(280)),
+                enter = fadeIn(tween(170)),
+                exit = fadeOut(tween(260)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                    Text(
-                        xPro3TransitionMessage,
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.padding(horizontal = 24.dp)
-                    )
+                    AnimatedVisibility(
+                        visible = xPro3TransitionTextVisible,
+                        modifier = Modifier.align(Alignment.Center),
+                        enter = fadeIn(tween(210)) +
+                            androidx.compose.animation.scaleIn(
+                                initialScale = 0.82f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = 0.48f,
+                                    stiffness = 360f
+                                )
+                            ),
+                        exit = fadeOut(tween(160)) +
+                            androidx.compose.animation.scaleOut(
+                                targetScale = 0.92f,
+                                animationSpec = androidx.compose.animation.core.tween(160)
+                            )
+                    ) {
+                        Text(
+                            xPro3TransitionMessage,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 24.dp)
+                        )
+                    }
                 }
             }
             NightShotTonePadReview(

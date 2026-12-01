@@ -1,0 +1,36 @@
+package com.example.camui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class XPro3ModePolicyTest {
+    @Test fun onlyFujifilmLooksAreAvailableInXProMode() {
+        val values = listOf(
+            "fuji_provia" to "Fujifilm Provia",
+            "builtin_camera_look:fujifilm_velvia" to "Velvia",
+            "leica_natural" to "Leica Natural",
+            "sony_cine" to "Sony S-Cinetone",
+            "fujifilm_acros" to "Fujifilm Acros"
+        )
+        assertEquals(
+            listOf(values[0], values[1], values[4]),
+            XPro3ModePolicy.visibleFujifilmLooks(values)
+        )
+    }
+
+    @Test fun xProDisablesComputationalCaptureModes() {
+        assertFalse(XPro3ModePolicy.allowsLunaDream(true))
+        assertFalse(XPro3ModePolicy.allowsNightShot(true))
+        assertFalse(XPro3ModePolicy.allowsRawDream(true))
+        assertTrue(XPro3ModePolicy.allowsLunaDream(false))
+        assertTrue(XPro3ModePolicy.allowsNightShot(false))
+    }
+
+    @Test fun zoomSpeedAcceleratesDuringHold() {
+        assertTrue(XPro3ModePolicy.zoomSpeed(0L) > 1.0f)
+        assertTrue(XPro3ModePolicy.zoomSpeed(450L) > XPro3ModePolicy.zoomSpeed(0L))
+        assertEquals(XPro3ModePolicy.zoomSpeed(450L), XPro3ModePolicy.zoomSpeed(5_000L), 0.0001f)
+    }
+}

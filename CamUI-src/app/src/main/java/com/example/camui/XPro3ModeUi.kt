@@ -406,19 +406,21 @@ internal fun XPro3ModeUi(
                     Modifier.weight(1f).fillMaxHeight().padding(start = 7.dp, end = 4.dp, top = 5.dp, bottom = 2.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Column(
-                        Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        statsLines.take(3).forEachIndexed { index, line ->
-                            Text(
-                                line,
-                                color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
-                                fontSize = 12.sp,
-                                fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                            )
+                    if (!hudHidden) {
+                        Column(
+                            Modifier.weight(1f).fillMaxWidth(),
+                            verticalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            statsLines.take(3).forEachIndexed { index, line ->
+                                Text(
+                                    line,
+                                    color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
+                                    fontSize = 12.sp,
+                                    fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                     XProEvControl(

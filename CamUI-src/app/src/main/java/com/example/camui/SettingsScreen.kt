@@ -79,7 +79,7 @@ private data class SettingItem(
     val titleResource: Int
 )
 private val settingItems = listOf(
-    SettingItem("tab_01", "Công cụ hỗ trợ", "Lưới · Nét đỉnh · Biểu đồ", R.string.settings_tab_assistive_tools),
+    SettingItem("tab_01", "Công cụ hỗ trợ", "Cân bằng · Nét đỉnh · Biểu đồ", R.string.settings_tab_assistive_tools),
     SettingItem("tab_02", "Lấy nét & Ống kính", "Camera · Ống kính · Cảm biến", R.string.settings_tab_focus_lens),
     SettingItem("tab_03", "Chụp & Chất lượng", "Tỉ lệ · Chất lượng ảnh · Watermark", R.string.settings_tab_capture_quality),
     SettingItem("tab_04", "Setup", "Flash · Hẹn giờ · HDR · RAW · Preview FPS", R.string.settings_tab_photo_mode),
@@ -523,7 +523,7 @@ var nightShotMode by remember {
             "Công cụ hỗ trợ" -> {
                 Text("Các lớp phủ màn ngắm được thiết lập trong Hộp công cụ.",
                     color = CamColors.Sub, fontSize = 12.sp, modifier = Modifier.padding(bottom = 12.dp))
-                SettingsGroupRow("Hộp công cụ", "MỞ", "sliders", onClick = onOpenToolbox, description = "Lưới · Cân bằng · Biểu đồ · Nét đỉnh · HUD")
+                SettingsGroupRow("Hộp công cụ", "MỞ", "sliders", onClick = onOpenToolbox, description = "Cân bằng · Biểu đồ · Nét đỉnh · HUD")
                 SettingsGroupRow("Quản lý LUT", "MỞ", "film", onClick = onOpenContentsManagement, description = "Nhập và quản lý LUT")
                 SettingsGroupRow("Nhật ký chẩn đoán", "MỞ", "display", onClick = onOpenDiagnostics, description = "30 lần chụp gần nhất · xuất tệp TXT")
             }
@@ -622,8 +622,8 @@ var nightShotMode by remember {
                 }
                 Text("Ảnh được lưu vào Pictures/FujifilmMode.",
                     color = CamColors.Sub, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp))
-                SettingsGroupRow("Watermark", "MỞ", "camera", onClick = onOpenWatermarkPanel,
-                    description = "Bật/tắt, kiểu, nội dung, ngày giờ và vị trí")
+                SettingsGroupRow("Watermark Studio", "MỞ", "camera", onClick = onOpenWatermarkPanel,
+                    description = "Canvas xem trước chính xác · khung ảnh · thông số · logo · bố cục")
                 SettingsGroupRow("Sao lưu & Khôi phục", "SAO LƯU", "settings", onClick = onOpenBackup,
                     description = "Lưu hoặc nạp lại các thiết lập camera")
             }

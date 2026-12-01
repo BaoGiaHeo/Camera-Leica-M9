@@ -28,8 +28,8 @@ android {
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
         // 6.4.1 continues the monotonic install version-code sequence.
-        versionCode = 59
-        versionName = "6.4.2"
+        versionCode = 60
+        versionName = "6.4.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1066,20 +1066,8 @@ private fun FilterLookSwatch(id: String, selected: Boolean) {
         )
         source = source.replace("HudText(s.ss,", "HudText(s.ss.value,")
         source = source.replace("HudText(s.iso,", "HudText(s.iso.value,")
-        // 6.4.2 removes the obsolete SS/ISO/K/date strip. The live three-line status
-        // panel now owns temperature, wall clock and storage-aware remaining shots.
-        val oldLegacyStatusStrip = """    Row(
-        r(184f, 650f, 790f, 32f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(d(20f))
-    ) {
-        HudText(s.ss.value, fs(26f), C.White, family = FontFamily.SansSerif)
-        HudText(s.iso.value, fs(26f), C.White, family = FontFamily.SansSerif)
-        HudText(s.kelvin, fs(26f), C.White, family = FontFamily.SansSerif, shadowEnabled = true)
-        Box(Modifier.width(d(1.5f)).height(d(25f)).background(Color.White.copy(alpha = 0.72f)))
-        HudText(dateTime, fs(24f), C.White, family = FontFamily.SansSerif)
-    }"""
-        check(source.contains(oldLegacyStatusStrip)) { "6.4.2 legacy SS/ISO/K HUD strip anchor missing" }
+        // 6.4.3 restores the original bottom SS / ISO / K / date-time HUD strip.
+        // Fullscreen/HUD visibility remains controlled only by hideOsd/fullscreenPreview.
         source = source.replace(oldLegacyStatusStrip, "")
         source = source.replace(
             """"K", state.kelvin, state.kelvin01, "AUTO", actions.onKelvinFraction, actions.onSensorFinished""",
@@ -1960,25 +1948,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
                     }
                 }
             }"""
-        val newCameraControls = """        // 6.4.1 removes SS/ISO/K sliders and AUTO keys from both camera surfaces.
-        // A shared three-line status panel reports battery temperature, live clock and
-        // a storage/mode-aware remaining-shot estimate. EV remains the manual exposure control.
-        Box(r(1230f, 132f, 519f, 180f)
-            .background(if (state.lightUi) Color(0xFFF6F6F6) else Color(0xFF262729), RoundedCornerShape(d(20f)))
-            .border(d(2f), if (state.lightUi) Color(0xFF4A4A4A) else Color(0xFF111315), RoundedCornerShape(d(20f)))) {
-            if (!state.filterExpanded && !state.hideOsd) {
-                Column(Modifier.fillMaxSize().padding(d(16f)), verticalArrangement = Arrangement.spacedBy(d(7f))) {
-                    Tx(state.lunaSummary, fs(21f), if (state.lightUi) Color.Black else C.White, align = TextAlign.Start)
-                    state.cameraSummary.take(3).forEachIndexed { index, line ->
-                        Tx(
-                            line,
-                            fs(if (index == 2) 19f else 18f),
-                            if (state.lightUi) Color(0xFF262626) else if (index == 2) Color(0xFF79E8E0) else C.White,
-                            align = TextAlign.Start
-                        )
-                    }
-                }
-            }"""
+        val newCameraControls = oldCameraControls
         check(source.contains(oldCameraControls)) { "6.4.1 normal status-panel anchor missing" }
         source = source.replace(oldCameraControls, newCameraControls)
 

@@ -10119,6 +10119,31 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 logo = painterResource(if (lightUi) R.drawable.fujifilm_logo_black else R.drawable.fujifilm_logo_white),
                 preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
             )
+            AnimatedVisibility(
+                visible = portraitNoticeText != null,
+                enter = fadeIn(tween(180)) + scaleIn(initialScale = 0.96f),
+                exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.96f),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 14.dp)
+            ) {
+                val noticeShape = RoundedCornerShape(18.dp)
+                Row(
+                    modifier = Modifier.shadow(10.dp, noticeShape)
+                        .clip(noticeShape)
+                        .background(Color(0xE8202426))
+                        .border(1.dp, Color(0xAA7AE5DA), noticeShape)
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    PortraitModeGlyph()
+                    Text(
+                        text = portraitNoticeText.orEmpty(),
+                        color = Color(0xFFF4F7F6),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",
                 activeFilter = activeFilter,

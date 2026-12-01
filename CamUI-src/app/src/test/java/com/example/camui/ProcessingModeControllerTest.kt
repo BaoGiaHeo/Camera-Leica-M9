@@ -10,14 +10,14 @@ class ProcessingModeControllerTest {
     @Test
     fun enablingEachPrimaryModeDisablesAllConflictingModes() {
         val base = ProcessingModeSnapshot(
-            lunaDreamMode = "luna15",
+            lunaDreamMode = "luna10",
             nightShotMode = "star_trails",
             hdrToneMappingEnabled = true,
             nativeProcessingEnabled = true,
             livePhotoEnabled = true
         )
         val cases = listOf(
-            ProcessingPrimaryMode.LUNA_DREAM_15,
+            ProcessingPrimaryMode.LUNA_DREAM_10,
             ProcessingPrimaryMode.LUNA_DREAM_20,
             ProcessingPrimaryMode.NIGHT_SHOT,
             ProcessingPrimaryMode.HDR_TONE_MAPPING,
@@ -54,7 +54,7 @@ class ProcessingModeControllerTest {
     @Test
     fun disablingActiveModeDoesNotRestorePreviousProcessor() {
         val first = ProcessingModeController.transition(
-            ProcessingModeSnapshot(lunaDreamMode = "luna15"),
+            ProcessingModeSnapshot(lunaDreamMode = "luna10"),
             ProcessingPrimaryMode.NIGHT_SHOT,
             true
         )

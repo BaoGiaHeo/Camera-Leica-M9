@@ -6584,11 +6584,13 @@ withContext(Dispatchers.Main.immediate) {
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            if (captureUseLunaDream20 || captureUseNightShot || captureUseRawDream20) {
+                                            if (captureUseLunaDream10 || captureUseLunaDream20 ||
+                                                captureUseNightShot || captureUseRawDream20
+                                            ) {
                                                 outputFailureReason = reason
                                                 CaptureDiagnostics.recordWarning(
                                                     context,
-                                                    "LunaDream high-resolution tile export failed: $reason"
+                                                    "$captureLunaDreamModeLabel high-resolution tile export failed: $reason"
                                                 )
                                             }
                                             android.util.Log.e(

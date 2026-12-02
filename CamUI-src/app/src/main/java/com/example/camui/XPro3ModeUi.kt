@@ -294,9 +294,9 @@ internal fun XPro3ModeUi(
                     Text(shutterText, color = Color.White, fontSize = spx(23f),
                         fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
-                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(23f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
-                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(23f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                 }
             }
             }

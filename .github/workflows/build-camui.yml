@@ -111,7 +111,7 @@ jobs:
               'FujiCameraKey(',
               'size(px(76f), py(68f))',
               'px(1280f), py(406f)',
-              'fontSize = 13.sp',
+              'fontSize = spx(13f)',
               'Modifier.weight(1.90f).fillMaxHeight()',
               'Modifier.weight(0.80f).height(146.dp)',
               'Modifier.shadow(5.dp, RoundedCornerShape(3.dp), clip = false)',

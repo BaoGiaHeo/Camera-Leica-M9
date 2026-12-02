@@ -5459,6 +5459,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0
                             LunaDreamProcessingScope.launch {
+                                var captureStageDurationMs =
+                                    (callbackAtMs - captureRequestAtMs).coerceAtLeast(0L)
+                                var mergeDurationMs = -1L
+                                var outputResolutionDurationMs = -1L
+                                var watermarkDurationMs = -1L
+                                var watermarkVerifiedForCapture = false
+                                val watermarkExpectedForCapture =
+                                    WatermarkPreferences.isEnabled(appPrefs) && !captureIsUltraHdr
+                                val exportStageDurations = linkedMapOf<String, Long>()
+                                val stageDimensions = linkedMapOf<String, String>()
+                                suspend fun recordStageDimensions(stage: String) {
+                                    if (!captureUseLunaDream) return
+                                    val dimensions = withContext(Dispatchers.IO) {
+                                        CaptureDiagnostics.readImageDimensions(context, saved)
+                                    }
+                                    if (dimensions.first > 0 && dimensions.second > 0) {
+                                        stageDimensions[stage] = "${dimensions.first}x${dimensions.second}"
+                                    }
+                                }
                                 try {
                                 // Publish a small preview of the first valid JPEG immediately,
                                 // before multi-frame stacking, AI render, HDR or watermark work.
@@ -5472,8 +5491,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     "FUJI_THUMBNAIL",
                                     "Capture JPEG and album thumbnail published immediately before post-processing uri=$saved"
                                 )
+                                recordStageDimensions("JPEG CameraX ban đầu")
                                 var nightShotMerged = false
-                                var mergeDurationMs = -1L
                                 var lunaDreamCapturedFrameCount = 0
                                 var lunaDreamFailureReason: String? = null
                                 var lunaDreamStackFallbackApplied = false
@@ -6101,6 +6120,10 @@ withContext(Dispatchers.Main.immediate) {
                                                     lunaDreamFailureReason = mergeFailureReason
                                                 }
                                                 mergeDurationMs = SystemClock.elapsedRealtime() - mergeStartedAtMs
+                                                if (captureUseLunaDream) {
+                                                    captureStageDurationMs = burstElapsedMs
+                                                    recordStageDimensions("Sau ghép")
+                                                }
                                                 if (!nightShotMerged && captureUseLunaDream20Stack) {
                                                     val failure = lunaDreamFailureReason
                                                         ?: "Selected LunaDream model returned no successful output"
@@ -6358,7 +6381,6 @@ withContext(Dispatchers.Main.immediate) {
                                 // Custom controls are scoped to an active film look, never to "None".
                                 val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
                                     !selectedLookForCapture.equals("None", ignoreCase = true)
-                                val exportStageDurations = linkedMapOf<String, Long>()
                                 // Stamp/filter the merged working-resolution JPEG before large resampling.
                                 // The resize path remaps the verification rectangle so the finalizer can
                                 // verify the stored watermark without decoding another huge output bitmap.
@@ -6461,6 +6483,11 @@ withContext(Dispatchers.Main.immediate) {
                                     preflightReady
                                 } else {
                                     false
+                                }
+                                watermarkVerifiedForCapture =
+                                    watermarkExpectedForCapture && lunaDreamTilePreflightReady
+                                if (captureUseLunaDream) {
+                                    recordStageDimensions("Sau look/watermark preflight")
                                 }
                                 // Filter commitment is independent from watermark/preflight success:
                                 // ImageSink may have published filtered pixels before watermark pixel
@@ -6569,7 +6596,10 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                     result
                                 } else null
-                                val outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
+                                outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
+                                if (captureUseLunaDream && outputResolutionResult != null) {
+                                    recordStageDimensions("Sau nâng tile")
+                                }
                                 val outputResolutionApplied = outputResolutionResult != null
                                 if (strictHighResolutionModelSelected && lunaDreamApplied && !outputResolutionApplied) {
                                     captureRejectionReason = CaptureRejectionReason.OUTPUT_PIXEL_COUNT
@@ -6650,7 +6680,13 @@ withContext(Dispatchers.Main.immediate) {
                                         android.util.Log.e("FUJI_WATERMARK", "Final watermark verification failed", it)
                                     }.getOrDefault(false)
                                 }
-                                val watermarkDurationMs = SystemClock.elapsedRealtime() - watermarkStartedAtMs
+                                watermarkDurationMs = SystemClock.elapsedRealtime() - watermarkStartedAtMs
+                                if (watermarkExpectedForCapture) {
+                                    watermarkVerifiedForCapture = stamped
+                                }
+                                if (captureUseLunaDream && stamped) {
+                                    recordStageDimensions("JPEG cuối đã xác minh")
+                                }
                                 val lookApplied = lookRequested && stamped
                                 CrashContextDiagnostics.recordUiEvent(
                                     "FILTER_EXPORT requested=$lookRequested applied=$lookApplied durationMs=${exportStageDurations["Bộ lọc"] ?: -1L} method=WatermarkStage"
@@ -6749,7 +6785,7 @@ withContext(Dispatchers.Main.immediate) {
                                         outputWidth = diagnosticDimensions.first,
                                         outputHeight = diagnosticDimensions.second,
                                         stageTimesMs = mapOf(
-                                            "Chụp" to (callbackAtMs - captureRequestAtMs).coerceAtLeast(0L),
+                                            "Chụp" to captureStageDurationMs,
                                             "Ghép" to mergeDurationMs,
                                             "Nâng" to outputResolutionDurationMs,
                                             "Bộ lọc" to (exportStageDurations["Bộ lọc"] ?: -1L),
@@ -6765,7 +6801,8 @@ zoomRecompositions = (UiRecompositionCounters.zoomCompositionCount() - zoomRecom
 droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount() - droppedFrameReportsAtCapture).coerceAtLeast(0L),
                                         errorMessage = if (captureUseLunaDream && !lunaDreamApplied) {
                                             "LunaDream dừng: " + (lunaDreamFailureReason ?: "Không hoàn tất ghép ảnh")
-                                        } else null
+                                        } else null,
+                                        stageDimensions = stageDimensions.toMap()
                                     )
                                 )
                                 val digitalXmpPublished = if (digitalZoomApplied) {
@@ -6923,6 +6960,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                             } catch (failure: Throwable) {
                                 if (failure is kotlinx.coroutines.CancellationException) throw failure
+                                if (captureUseLunaDream && captureRejectionReason == null) {
+                                    captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
+                                    CrashContextDiagnostics.recordUiEvent(
+                                        "LUNADREAM_REJECTED reason=unclassified_pipeline_failure no_gallery_publish=true"
+                                    )
+                                }
+                                runCatching { recordStageDimensions("Ảnh tại thời điểm lỗi") }
+                                    .onFailure { android.util.Log.w("FUJI_LUNADREAM", "Could not snapshot failed-stage dimensions", it) }
                                 val reason = failure.message?.takeIf { it.isNotBlank() }
                                     ?: failure.javaClass.simpleName
                                 android.util.Log.e(
@@ -6930,7 +6975,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     "Capture processing pipeline failed; publishing the last valid capture. reason=$reason",
                                     failure
                                 )
-                                val failedDimensions = if (captureRejectionReason != null) {
+                                val failedDimensions = if (
+                                    captureRejectionReason != null &&
+                                    rejectedOutputDimensions.first > 0 &&
+                                    rejectedOutputDimensions.second > 0
+                                ) {
                                     rejectedOutputDimensions
                                 } else withContext(Dispatchers.IO) {
                                     CaptureDiagnostics.readImageDimensions(context, saved)
@@ -6952,11 +7001,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         timestamp = captureTimestampMillis,
                                         mode = failedMode,
                                         filter = appPrefs.getString("selected_filter", "Không") ?: "Không",
-                                        watermarkEnabled = WatermarkPreferences.isEnabled(appPrefs),
-                                        watermarkPrinted = false,
+                                        watermarkEnabled = watermarkExpectedForCapture,
+                                        watermarkPrinted = watermarkExpectedForCapture && watermarkVerifiedForCapture,
                                         outputWidth = failedDimensions.first,
                                         outputHeight = failedDimensions.second,
-                                        stageTimesMs = mapOf("Lỗi hậu kỳ" to 0L),
+                                        stageTimesMs = mapOf(
+                                            "Chụp" to captureStageDurationMs,
+                                            "Ghép" to mergeDurationMs,
+                                            "Nâng" to outputResolutionDurationMs,
+                                            "Bộ lọc" to (exportStageDurations["Bộ lọc"] ?: -1L),
+                                            "Watermark" to (exportStageDurations["Watermark"] ?: watermarkDurationMs),
+                                            "Mã hóa" to (exportStageDurations["Mã hóa"] ?: -1L),
+                                            "Ghi file" to (exportStageDurations["Ghi file"] ?: -1L)
+                                        ),
+                                        stageDimensions = stageDimensions.toMap(),
                                         peakMemoryBytes = failedHeapBytes,
                                         hudRecompositions = (UiRecompositionCounters.hudCompositionCount() - hudRecompositionsAtCapture).coerceAtLeast(0L),
 zoomRecompositions = (UiRecompositionCounters.zoomCompositionCount() - zoomRecompositionsAtCapture).coerceAtLeast(0L),
@@ -6966,8 +7024,24 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 )
                                 CaptureDiagnostics.recordWarning(context, "$failedMode failed: $reason")
                                 if (captureRejectionReason != null) {
-                                    runCatching { context.contentResolver.delete(saved, null, null) }
-                                        .onFailure { android.util.Log.e("FUJI_LUNADREAM", "Could not delete rejected output", it) }
+                                    val deletedRows = runCatching {
+                                        withContext(Dispatchers.IO) {
+                                            context.contentResolver.delete(saved, null, null)
+                                        }
+                                    }.onFailure {
+                                        android.util.Log.e("FUJI_LUNADREAM", "Could not delete rejected output", it)
+                                    }.getOrDefault(0)
+                                    android.util.Log.e(
+                                        "FUJI_LUNADREAM",
+                                        "REJECTED_OUTPUT_CLEANUP uri=$saved deletedRows=$deletedRows " +
+                                            "reason=$captureRejectionReason; rejected IS_PENDING output is not published"
+                                    )
+                                    if (deletedRows == 0) {
+                                        CaptureDiagnostics.recordWarning(
+                                            context,
+                                            "Ảnh LunaDream bị từ chối và vẫn giữ IS_PENDING vì MediaStore không xác nhận xóa; uri=$saved"
+                                        )
+                                    }
                                 } else {
                                     runCatching {
                                         context.contentResolver.update(

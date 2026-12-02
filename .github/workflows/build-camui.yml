@@ -61,7 +61,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.4 installable APK
+      - name: Run unit tests and build the 6.4.5 installable APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
@@ -114,7 +114,9 @@ jobs:
               'fontSize = spx(13f)',
               'Modifier.weight(1.90f).fillMaxHeight()',
               'Modifier.weight(0.80f).height(146.dp)',
-              'Modifier.shadow(5.dp, RoundedCornerShape(3.dp), clip = false)',
+              '.shadow(5.dp, RoundedCornerShape(3.dp), clip = false)',
+              'XProMinimalZoomKey(',
+              'Color(0xFF202629)',
               'val color = Color(0xFFFFC85A)'
           ]
           missing = [item for item in required_xpro if item not in xpro]

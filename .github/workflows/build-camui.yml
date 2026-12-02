@@ -306,7 +306,7 @@ jobs:
           name: FujiFilm-Mode-6.4.5-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.4.5-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

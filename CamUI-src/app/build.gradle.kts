@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.6.5 DEV Test 1; keep Android install versionCode monotonic.
-        versionCode = 64
-        versionName = "6.6.5 DEV"
+        // 6.6.6 DEV; watermark photo-content verification fix.
+        versionCode = 65
+        versionName = "6.6.6 DEV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

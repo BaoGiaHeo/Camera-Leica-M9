@@ -74,6 +74,10 @@ jobs:
           standard = Path("CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt").read_text()
           xpro = Path("CamUI-src/app/src/main/java/com/example/camui/XPro3ModeUi.kt").read_text()
           screen = Path("CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt").read_text()
+          if 'context.getSharedPreferences("fujifilm_settings"' in screen:
+              raise SystemExit("CameraScreen/FilterLookDialog still opens SharedPreferences through the localized context.")
+          if "val preferencesContext = remember(context) { context.findHostActivity() ?: context }" not in screen:
+              raise SystemExit("Camera UI does not resolve its host Activity for SharedPreferences.")
 
           required_standard = [
               'CameraValueSlider(',

@@ -10850,6 +10850,7 @@ private fun FilterLookDialog(
     onPreviewColorTest: () -> Unit
 ) {
     val context = LocalContext.current
+    val preferencesContext = remember(context) { context.findHostActivity() ?: context }
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.screenWidthDp > configuration.screenHeightDp
     val dialogMaxHeight = (configuration.screenHeightDp * if (isLandscape) 0.94f else 0.84f).dp

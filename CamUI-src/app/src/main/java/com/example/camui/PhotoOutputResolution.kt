@@ -19,6 +19,16 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+/**
+ * High-resolution model output may start only after the merged working JPEG has passed
+ * the selected look/watermark preflight. A missing proof is a hard stop, never a reason
+ * to continue with an unverified tile source.
+ */
+internal fun shouldProceedWithLunaDreamTileExport(
+    tilePreflightRequired: Boolean,
+    preflightVerified: Boolean
+): Boolean = !tilePreflightRequired || preflightVerified
+
 data class PhotoOutputResult(
     val width: Int,
     val height: Int,

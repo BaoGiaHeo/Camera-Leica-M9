@@ -335,9 +335,9 @@ internal fun XPro3ModeUi(
             }
         }
 
-        XProRoundIconButton("flash", Modifier.offset(px(20f), py(38f)).size(px(48f), py(48f)), onFlash)
-        XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(48f), py(48f)), onTimer)
-        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f))) { hudHidden = !hudHidden }
+        XProRoundIconButton("flash", Modifier.offset(px(20f), py(38f)).size(px(52f), py(52f)), onFlash)
+        XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(52f), py(52f)), onTimer)
+        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(52f), py(52f))) { hudHidden = !hudHidden }
 
         // Shift the three hardware keys slightly right and extend their vertical rhythm.
         XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(93f)), albumThumbnail, onGallery)
@@ -392,7 +392,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(1) ?: "GIỜ: --",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 8.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -402,7 +402,7 @@ internal fun XPro3ModeUi(
                         Text(
                             "PIN: " + batteryPercent.coerceIn(0, 100) + "%",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 8.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -411,7 +411,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(2) ?: "CÒN: -- ẢNH",
                             color = Color(0xFF86E5DF),
-                            fontSize = 8.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,

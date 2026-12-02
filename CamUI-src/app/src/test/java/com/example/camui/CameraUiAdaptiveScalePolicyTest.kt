@@ -23,8 +23,8 @@ class CameraUiAdaptiveScalePolicyTest {
     @Test
     fun compactSmallestWidthStillGetsReadableTextFloor() {
         val scale = CameraUiAdaptiveScalePolicy.calculate(
-            availableWidthDp = 760f,
-            availableHeightDp = 340f,
+            availableWidthDp = 520f,
+            availableHeightDp = 230f,
             smallestScreenWidthDp = 350,
             densityDpi = 320,
             designWidthDp = 1536f,

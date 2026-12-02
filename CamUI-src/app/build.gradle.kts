@@ -2094,13 +2094,16 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             designWidthDp = RW,
             designHeightDp = RH
         )
-        val designWidth = RW.dp * adaptiveScale.geometryScale
-        val designHeight = RH.dp * adaptiveScale.geometryScale
+        val canvasScale = if (state.fullscreenPreview) {
+            maxOf(maxWidth.value / RW, maxHeight.value / RH).coerceAtLeast(0.25f)
+        } else adaptiveScale.geometryScale
+        val designWidth = RW.dp * canvasScale
+        val designHeight = RH.dp * canvasScale
         Box(Modifier.align(Alignment.Center).size(designWidth, designHeight)) {
             CompositionLocalProvider(
                 LocalDensity provides Density(
-                    density = baseDensity.density * adaptiveScale.geometryScale,
-                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / adaptiveScale.geometryScale)
+                    density = baseDensity.density * canvasScale,
+                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / canvasScale)
                 )
             ) {
                 BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -2196,8 +2199,9 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         source = source.replace(standardRootEndOld, standardRootEndNew)
 
         check(source.contains("CameraUiAdaptiveScalePolicy.calculate(") &&
-            source.contains("val designWidth = RW.dp * adaptiveScale.geometryScale") &&
-            source.contains("fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / adaptiveScale.geometryScale)")
+            source.contains("val canvasScale = if (state.fullscreenPreview)") &&
+            source.contains("val designWidth = RW.dp * canvasScale") &&
+            source.contains("fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / canvasScale)")
         ) { "CameraUi normal mode responsive DPI/screen scaling was not generated." }
         check(source.contains("visible = afPointVisible") &&
             source.contains("drawReticle(") &&

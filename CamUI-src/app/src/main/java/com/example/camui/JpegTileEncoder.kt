@@ -13,7 +13,9 @@ internal object JpegTileEncoder {
     }
 
     /**
-     * Returns null on success, or a Vietnamese failure reason on error.
+     * Returns a TILE_TIMING;nangMs=...;jpegMs=... record on success, or a Vietnamese
+     * failure reason on error. The caller parses the success record into separate
+     * upscale-resampling and JPEG-encoding diagnostics.
      *
      * deadlineElapsedRealtimeMs uses Android SystemClock.elapsedRealtime() time base.
      */

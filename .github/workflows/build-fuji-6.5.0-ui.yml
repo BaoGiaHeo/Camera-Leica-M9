@@ -138,8 +138,10 @@ jobs:
 
           required_positions = [
               'px(884f), py(66f)',
-              'px(884f), py(174f)',
-              'px(884f), py(326f)',
+              'px(884f), py(197f)',
+              'px(884f), py(314.5f)',
+              'px(1202f), py(362.5f)',
+              'px(1202f), py(425.5f)',
               'size(px(76f), py(93f))',
               'size(px(76f), py(93f))',
               'size(px(76f), py(93f))',

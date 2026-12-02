@@ -6,6 +6,8 @@ internal enum class CaptureRejectionReason {
     NIGHT_SHOT_MERGE,
     ORIENTATION_VERIFICATION,
     SELECTED_MODEL,
+    OUTPUT_PREFLIGHT,
+    OUTPUT_PROCESSING,
     OUTPUT_PIXEL_COUNT,
     FINAL_PIXEL_COUNT
 }
@@ -20,6 +22,10 @@ internal fun captureRejectionHeadline(reason: CaptureRejectionReason): String = 
         "Đã từ chối ảnh vì không xác minh được hướng ảnh/EXIF; ảnh không được lưu. Lý do:"
     CaptureRejectionReason.SELECTED_MODEL ->
         "Đã từ chối ảnh vì model xử lý đã chọn không hoàn tất hoặc không hợp lệ; ảnh không được lưu. Lý do:"
+    CaptureRejectionReason.OUTPUT_PREFLIGHT ->
+        "Đã từ chối ảnh vì ảnh ghép chưa vượt qua xác minh bộ lọc/watermark trước khi nâng; ảnh không được lưu. Lý do:"
+    CaptureRejectionReason.OUTPUT_PROCESSING ->
+        "Đã từ chối ảnh vì bước nâng hoặc xuất JPEG không hoàn tất; ảnh không được lưu. Lý do:"
     CaptureRejectionReason.OUTPUT_PIXEL_COUNT ->
         "Đã hủy ảnh vì đầu ra không đạt mục tiêu MP đã chọn; không lưu ảnh sai MP. Lý do:"
     CaptureRejectionReason.FINAL_PIXEL_COUNT ->

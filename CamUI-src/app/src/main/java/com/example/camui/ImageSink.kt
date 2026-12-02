@@ -344,7 +344,7 @@ internal object ImageSink {
                             "region=$safe decoded=${decoded.width}x${decoded.height} " +
                             "inSampleSize=${sample.inSampleSize}"
                     )
-                    encodeWatermarkBaseline(
+                    WatermarkStage.encodeWatermarkBaseline(
                         renderedBitmap = decoded,
                         region = Rect(0, 0, decoded.width, decoded.height),
                         backgroundColor = backgroundColor

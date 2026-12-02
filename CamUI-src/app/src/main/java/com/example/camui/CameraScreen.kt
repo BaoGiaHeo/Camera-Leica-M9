@@ -6509,7 +6509,11 @@ withContext(Dispatchers.Main.immediate) {
                                         val result = runCatching {
                                             val tilePreflightRequired = highResolutionLunaDream ||
                                                 captureUseLunaDream10 || (captureUseNightShot && nightShotMerged)
-                                            if (tilePreflightRequired && !lunaDreamTilePreflightReady) {
+                                            if (!shouldProceedWithLunaDreamTileExport(
+                                                    tilePreflightRequired = tilePreflightRequired,
+                                                    preflightVerified = lunaDreamTilePreflightReady
+                                                )
+                                            ) {
                                                 error(
                                                     "High-resolution tile output stopped because the merged JPEG " +
                                                         "could not be verified with its selected look/watermark: " +

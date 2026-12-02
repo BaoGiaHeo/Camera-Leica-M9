@@ -1,17 +1,25 @@
-name: CamUI PR compile and unit-test check
+name: Fujifilm Mode — Test 1 (6.6.5 DEV)
+run-name: Test 1 — Fujifilm Mode 6.6.5 DEV
 
 'on':
   workflow_dispatch:
+  push:
+    branches:
+      - fuji-6.6.4
+    paths:
+      - 'CamUI-src/**'
+      - '.github/workflows/camui-build.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
+  build-test-1:
+    name: Build and unit-test Test 1 APK
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 35
     steps:
-      - name: Checkout
+      - name: Checkout Test 1 source
         uses: actions/checkout@v4
 
       - name: Set up JDK 17
@@ -25,7 +33,7 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android 17 platform 37.0
+      - name: Install Android 17 platform and build tools
         run: |
           yes | sdkmanager --licenses --channel=3 >/dev/null
           sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" --channel=3
@@ -35,6 +43,25 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Build FujiFilm Mode Release APK
-        run: gradle -p CamUI-src testDebugUnitTest assembleDeveloper --no-daemon --stacktrace
+      - name: Run unit tests and build debug APK
+        run: gradle -p CamUI-src testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
+      - name: Verify and label Test 1 APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          mkdir -p output
+          cp "$APK" "output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk"
+          sha256sum "output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk" | tee output/SHA256SUMS.txt
+
+      - name: Upload Test 1 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Test-1-Fujifilm-Mode-6.6.5-DEV
+          path: |
+            output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk
+            output/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 14

@@ -111,6 +111,16 @@ class PhotoOutputResolutionWatermarkTest {
     }
 
     @Test
+    fun nativeTileTimingSeparatesResamplingFromJpegEncoding() {
+        val parsed = parseNativeTileStageDurations(
+            "TILE_TIMING;nangMs=1234;jpegMs=567"
+        )
+        assertEquals(NativeTileStageDurations(1234L, 567L), parsed)
+        assertEquals(null, parseNativeTileStageDurations("JPEG_TILE_FAILED"))
+        assertEquals(null, parseNativeTileStageDurations(null))
+    }
+
+    @Test
     fun anUnverifiedWatermarkPreflightCannotEnterTheTileExporter() {
         assertTrue(shouldProceedWithLunaDreamTileExport(
             tilePreflightRequired = false,

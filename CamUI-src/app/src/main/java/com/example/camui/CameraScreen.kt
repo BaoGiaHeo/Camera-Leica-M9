@@ -300,13 +300,50 @@ private val wbModes = listOf(
     "Fluorescent" to CaptureRequest.CONTROL_AWB_MODE_FLUORESCENT
 )
 
-private val systemShutterSound = MediaActionSound().apply {
-    load(MediaActionSound.SHUTTER_CLICK)
+/**
+ * Loads the platform shutter fallback away from the camera/UI thread.
+ * MediaActionSound.load() can block on cold storage; initializing it at file
+ * scope delayed the first Compose frame by more than a second on the CI device.
+ */
+private object SystemShutterSoundFallback {
+    private val executor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "FujiSystemShutterSound").apply { isDaemon = true }
+    }
+
+    @Volatile private var sound: MediaActionSound? = null
+    @Volatile private var loadQueued = false
+
+    fun preload() {
+        if (sound != null || loadQueued) return
+        synchronized(this) {
+            if (sound != null || loadQueued) return
+            loadQueued = true
+            executor.execute {
+                val prepared = runCatching {
+                    MediaActionSound().apply { load(MediaActionSound.SHUTTER_CLICK) }
+                }.onFailure {
+                    android.util.Log.w("FUJI_SHUTTER", "System shutter fallback preload failed", it)
+                }.getOrNull()
+                sound = prepared
+                if (prepared == null) {
+                    synchronized(this) { loadQueued = false }
+                }
+            }
+        }
+    }
+
+    fun play() {
+        preload()
+        executor.execute {
+            val current = sound ?: return@execute
+            runCatching { current.play(MediaActionSound.SHUTTER_CLICK) }
+                .onFailure { android.util.Log.w("FUJI_SHUTTER", "System shutter fallback failed", it) }
+        }
+    }
 }
 
 private fun playSystemShutterFallback() {
-    runCatching { systemShutterSound.play(MediaActionSound.SHUTTER_CLICK) }
-        .onFailure { android.util.Log.w("FUJI_SHUTTER", "System shutter fallback failed", it) }
+    SystemShutterSoundFallback.play()
 }
 
 private fun playConfiguredShutterSound(context: Context) {
@@ -598,6 +635,9 @@ fun CameraScreen(
     cameraScreenVisible: Boolean = true
 ) {
     val context = LocalContext.current
+    LaunchedEffect(Unit) {
+        SystemShutterSoundFallback.preload()
+    }
     val deepBurstEngine = remember(context) { UltraFastBurstEngine(context.applicationContext) }
     val deepBurstIso = remember { java.util.concurrent.atomic.AtomicInteger(200) }
     val deepBurstExposureNs = remember { java.util.concurrent.atomic.AtomicLong(10_000_000L) }

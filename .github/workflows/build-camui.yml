@@ -273,6 +273,17 @@ jobs:
           if crop_at > watermark_at:
               raise SystemExit("Selected frame crop must precede watermark rendering on model output.")
           print("PASS: XPAN 65:24 / 24:65 selection, persistence, native crop geometry and watermark-safe model framing")
+
+          if 'private val systemShutterSound = MediaActionSound().apply' in screen:
+              raise SystemExit("System shutter sound must not load synchronously during CameraScreen class initialization.")
+          if "SystemShutterSoundFallback.preload()" not in screen:
+              raise SystemExit("System shutter fallback is not preloaded asynchronously.")
+          components = Path("CamUI-src/app/src/main/java/com/example/camui/Components.kt").read_text()
+          if 'val prefs = context.getSharedPreferences("fujifilm_settings", 0)' in components:
+              raise SystemExit("CamTheme still opens SharedPreferences through the localized context.")
+          if 'val prefs = baseContext.getSharedPreferences("fujifilm_settings", 0)' not in components:
+              raise SystemExit("CamTheme does not reuse the Activity preference context.")
+          print("PASS: cold-start shutter sound and theme preference reads avoid duplicate UI-thread disk access")
           PY
 
       - name: Package complete 6.4.4 application source bundle
@@ -457,6 +468,9 @@ jobs:
             fi
             sleep 1
           done
+          # MainActivity's first frame may still be the 1-second boot-logo overlay.
+          # Allow the splash fade and camera composition to finish before inspection.
+          sleep 2
           adb -s emulator-5554 shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
           adb -s emulator-5554 exec-out screencap -p > emulator-artifacts/camera-startup.png 2> emulator-artifacts/screencap-error.txt || true
           adb -s emulator-5554 logcat -d -v threadtime -t 12000 > emulator-artifacts/logcat-startup.txt 2>&1 || true
@@ -468,7 +482,15 @@ jobs:
             echo "fatal_startup_exception=1" > emulator-artifacts/result.txt
             exit 24
           fi
-          echo "PASS: WebP BitmapFactory decode passed; MainActivity displayed; process stayed alive" > emulator-artifacts/result.txt
+          if ! grep -q "CAMERAX_TARGET_ROTATION" emulator-artifacts/logcat-startup.txt; then
+            echo "camera_composition_not_confirmed=1" > emulator-artifacts/result.txt
+            exit 25
+          fi
+          if ! grep -q "FUJI_ZOOM_PREVIEW_TRANSFORM" emulator-artifacts/logcat-startup.txt; then
+            echo "camera_preview_layout_not_confirmed=1" > emulator-artifacts/result.txt
+            exit 26
+          fi
+          echo "PASS: WebP decode, splash completed, CameraScreen composed and preview layout reported" > emulator-artifacts/result.txt
       - name: Upload emulator inspection
         if: always()
         uses: actions/upload-artifact@v4

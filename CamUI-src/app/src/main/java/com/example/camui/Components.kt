@@ -107,7 +107,10 @@ fun CamTheme(content: @Composable () -> Unit) {
         ?: error("CamTheme must be hosted by an ActivityResultRegistryOwner.")
     val activeLanguage = AppLanguageManager.currentLanguage
     val context = AppLanguageManager.localizedContext(baseContext, activeLanguage)
-    val prefs = context.getSharedPreferences("fujifilm_settings", 0)
+    // MainActivity already opens this preference file before Compose starts.
+    // Reuse the Activity context so the localized configuration wrapper does not
+    // trigger a second cold SharedPreferences disk read during the first frame.
+    val prefs = baseContext.getSharedPreferences("fujifilm_settings", 0)
     val shutterHex = prefs.getString("shutter_button_color", "#FFFFFFFF")
     SideEffect {
         val fixedBackground = Color(0xFF121212)

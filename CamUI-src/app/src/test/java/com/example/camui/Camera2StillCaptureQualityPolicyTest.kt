@@ -86,6 +86,16 @@ class Camera2StillCaptureQualityPolicyTest {
         assertFalse(captureRejectionHeadline(CaptureRejectionReason.NIGHT_SHOT_FRAME_COUNT).contains("MP"))
         assertFalse(captureRejectionHeadline(CaptureRejectionReason.NIGHT_SHOT_MERGE).contains("MP"))
         assertFalse(captureRejectionHeadline(CaptureRejectionReason.SELECTED_MODEL).contains("MP"))
+        assertFalse(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PREFLIGHT).contains("MP"))
+        assertFalse(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PROCESSING).contains("MP"))
+    }
+
+    @Test
+    fun preflightAndTileFailuresAreNotMisreportedAsMegapixelFailures() {
+        assertTrue(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PREFLIGHT).contains("watermark"))
+        assertTrue(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PROCESSING).contains("xuất JPEG"))
+        assertFalse(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PREFLIGHT).contains("MP"))
+        assertFalse(captureRejectionHeadline(CaptureRejectionReason.OUTPUT_PROCESSING).contains("MP"))
     }
 
     @Test

@@ -412,9 +412,22 @@ internal object ImageSink {
             // one side sampled a full-resolution pixel and the other side sampled a
             // downsampled JPEG pixel.
             val verificationBaseline = if (frame.watermarkPrinted) {
-                val region = frame.verificationRegion
-                    ?: error("Watermark verification region is missing before final JPEG write")
-                encodeWatermarkBaseline(finalInput, region, frame.verificationBackgroundColor)
+                if (encodedJpeg != null) {
+                    // A native tile JPEG must be checked against the watermark proof
+                    // carried forward from the already-verified working-resolution
+                    // preflight. Never derive a new proof from the tile output itself:
+                    // that would allow damaged/changed footer pixels to become their
+                    // own expected baseline.
+                    frame.verificationBaseline?.takeIf { it.isNotBlank() }
+                        ?: error("Watermarked tile JPEG has no verified preflight pixel baseline")
+                } else {
+                    // For a bitmap finalization there is no transform after this JPEG
+                    // encode; sample this exact compressed input so the MediaStore
+                    // round-trip verifier compares equivalent decoded JPEG pixels.
+                    val region = frame.verificationRegion
+                        ?: error("Watermark verification region is missing before final JPEG write")
+                    encodeWatermarkBaseline(finalInput, region, frame.verificationBackgroundColor)
+                }
             } else null
             val writeStarted = android.os.SystemClock.elapsedRealtime()
             val written = context.contentResolver.openOutputStream(frame.uri, "wt")?.use { destination ->

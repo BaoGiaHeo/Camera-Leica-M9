@@ -114,12 +114,18 @@ jobs:
 
           required_positions = [
               'px(884f), py(66f)',
-              'px(884f), py(224f)',
-              'px(884f), py(382f)'
+              'px(884f), py(174f)',
+              'px(884f), py(326f)',
+              'size(px(76f), py(93f))',
+              'size(px(76f), py(139f))',
+              'size(px(76f), py(70f))',
+              'Modifier.fillMaxSize().padding(6.dp)',
+              'Text("CAMERA"',
+              'val gap = size.minDimension * 0.19f'
           ]
           missing = [item for item in required_positions if item not in xpro]
           if missing:
-              raise SystemExit("X-Pro 3 hardware-button placement changed: " + ", ".join(missing))
+              raise SystemExit("X-Pro 3 hardware-key sizing, shared Album presentation or touch-focus reticle changed: " + ", ".join(missing))
 
           if 'var previewHudHidden by remember { mutableStateOf(false) }' not in screen:
               raise SystemExit("Camera HUD is not visible by default.")

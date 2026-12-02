@@ -1,5 +1,6 @@
 package com.example.camui
 
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -52,15 +53,37 @@ internal object PhotoOutputGeometry {
         // Keep the requested pixel budget and preserve the requested block alignment.
         // LunaDream 3.0 requests 16-pixel dimensions for block/tile-friendly processing.
         while (outputWidth.toLong() * outputHeight.toLong() > targetPixels) {
-            val actualAspect = outputWidth.toDouble() / outputHeight.toDouble()
-            if (actualAspect > requestedWidthOverHeight && outputWidth > dimensionAlignment) {
-                outputWidth -= dimensionAlignment
-            } else if (outputHeight > dimensionAlignment) {
-                outputHeight -= dimensionAlignment
-            } else if (outputWidth > dimensionAlignment) {
+            val canReduceWidth = outputWidth > dimensionAlignment
+            val canReduceHeight = outputHeight > dimensionAlignment
+            if (!canReduceWidth && !canReduceHeight) {
+                error("Cannot fit output dimensions into target pixel budget")
+            }
+
+            // Choose the one-pixel/block reduction that keeps the requested frame ratio
+            // closest. Always reduce a dimension before returning, so the pixel budget
+            // remains a hard upper bound. This matters for very wide 65:24 XPan frames:
+            // dropping one full row can distort the ratio more than dropping one column.
+            val widthCandidateError = if (canReduceWidth) {
+                abs(
+                    (outputWidth - dimensionAlignment).toDouble() / outputHeight -
+                        requestedWidthOverHeight
+                )
+            } else {
+                Double.POSITIVE_INFINITY
+            }
+            val heightCandidateError = if (canReduceHeight) {
+                abs(
+                    outputWidth.toDouble() / (outputHeight - dimensionAlignment) -
+                        requestedWidthOverHeight
+                )
+            } else {
+                Double.POSITIVE_INFINITY
+            }
+
+            if (widthCandidateError <= heightCandidateError) {
                 outputWidth -= dimensionAlignment
             } else {
-                error("Cannot fit output dimensions into target pixel budget")
+                outputHeight -= dimensionAlignment
             }
         }
 

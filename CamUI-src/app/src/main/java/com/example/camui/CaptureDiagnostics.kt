@@ -1,5 +1,7 @@
 package com.example.camui
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -22,11 +24,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,9 +42,6 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 internal data class CaptureDiagnosticEntry(
@@ -242,10 +237,16 @@ internal object CaptureDiagnostics {
             appendLine("Phiên bản: ${BuildConfig.VERSION_NAME}")
             appendLine("Số lần chụp: ${entries.size}")
             appendLine(UiRecompositionCounters.snapshot())
+            appendLine("FrameMetrics callback drops: ${CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount()}")
             appendLine("Cảnh báo gần đây: ${warnings.size}")
             warnings.forEach { appendLine("! $it") }
             appendLine()
             appendLine(CrashContextDiagnostics.snapshot())
+            if (BuildConfig.DEVELOPER_LOG_ENABLED) {
+                appendLine()
+                appendLine("LunaDream Working log:")
+                appendLine(LunaDreamDiagnostics.read(context))
+            }
             appendLine()
             entries.forEachIndexed { index, entry ->
                 appendLine("#${index + 1} ${dateFormat.format(Date(entry.timestamp))}")
@@ -281,6 +282,25 @@ internal object CaptureDiagnostics {
                 appendLine()
             }
             if (entries.isEmpty()) appendLine("Chưa có bản ghi chụp.")
+        }
+    }
+
+    fun copyToClipboard(context: Context) {
+        runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: error("Dịch vụ clipboard không khả dụng")
+            val report = exportText(context)
+            clipboard.setPrimaryClip(
+                ClipData.newPlainText("FujiFilm Mode — Nhật ký chẩn đoán", report)
+            )
+            Toast.makeText(context, "Đã sao chép toàn bộ nhật ký.", Toast.LENGTH_SHORT).show()
+        }.onFailure {
+            android.util.Log.e(TAG, "Could not copy diagnostic report", it)
+            Toast.makeText(
+                context,
+                "Không thể sao chép nhật ký: ${it.message ?: it.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
@@ -327,9 +347,6 @@ internal fun CaptureDiagnosticsDialog(onDismiss: () -> Unit) {
     val entries = remember { CaptureDiagnostics.read(context) }
     val warnings = remember { CaptureDiagnostics.readWarnings(context) }
     val uiCounterSummary = remember { UiRecompositionCounters.snapshot() }
-    var selfTestRunning by remember { mutableStateOf(false) }
-    var selfTestReport by remember { mutableStateOf<LunaDreamSelfTestReport?>(null) }
-    val scope = rememberCoroutineScope()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
@@ -460,48 +477,16 @@ internal fun CaptureDiagnosticsDialog(onDismiss: () -> Unit) {
                 Modifier.fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF303A40))
-                    .clickable(enabled = !selfTestRunning) {
-                        if (!selfTestRunning) {
-                            selfTestRunning = true
-                            selfTestReport = null
-                            scope.launch {
-                                val report = withContext(Dispatchers.IO) {
-                                    LunaDreamSelfTest.run(context)
-                                }
-                                selfTestReport = report
-                                selfTestRunning = false
-                            }
-                        }
-                    }
-                    .padding(vertical = 11.dp),
+                    .clickable { CaptureDiagnostics.copyToClipboard(context) }
+                    .padding(vertical = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    if (selfTestRunning) "ĐANG KIỂM TRA LUNADREAM 3.0…" else "CHẠY SELF-TEST LUNADREAM 3.0",
+                    stringResource(R.string.capture_diagnostics_copy),
                     color = Color.White,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold
                 )
-            }
-            selfTestReport?.let { report ->
-                Text(
-                    (if (report.success) "SELF-TEST PASS" else "SELF-TEST FAIL") +
-                        " · ${report.outputWidth}×${report.outputHeight} · " +
-                        String.format(Locale.US, "%.2f MP", report.outputMegapixels) +
-                        " · RAM ${report.peakHeapBytes / (1024L * 1024L)} MB\n" + report.message,
-                    color = if (report.success) Color(0xFF9FE0A8) else Color(0xFFFF8D84),
-                    fontSize = 9.sp
-                )
-                Box(
-                    Modifier.fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF46545B))
-                        .clickable { LunaDreamSelfTest.share(context, report) }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("CHIA SẺ BÁO CÁO SELF-TEST (.TXT)", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
             }
             Box(
                 Modifier.fillMaxWidth()

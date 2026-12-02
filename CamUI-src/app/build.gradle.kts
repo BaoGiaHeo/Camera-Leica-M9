@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.4.1 continues the monotonic install version-code sequence.
-        versionCode = 60
-        versionName = "6.4.3"
+        // 6.4.4 continues the monotonic install version-code sequence.
+        versionCode = 61
+        versionName = "6.4.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

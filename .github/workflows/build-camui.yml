@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.4.3 UI restore and WebP validation
+name: FujiFilm Mode 6.4.4 diagnostics copy and emulator validation
 # Build and test the watermark-aware photo/canvas pixel budgeting while keeping LunaDream merge and resampler algorithms unchanged.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.3"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.4"]
   workflow_dispatch:
 
 permissions:
@@ -61,7 +61,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.3 installable APK
+      - name: Run unit tests and build the 6.4.4 installable APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
@@ -141,14 +141,32 @@ jobs:
               raise SystemExit("Camera HUD is not visible by default.")
           if 'rememberFujiLeatherPainter()' not in screen:
               raise SystemExit("Safe texture decoding/fallback helper is missing.")
-          print("PASS: standard/X-Pro SS/ISO/K + AUTO, mini status displays, animated HUD and X-Pro 3 button positions restored")
+
+          diagnostics = Path("CamUI-src/app/src/main/java/com/example/camui/CaptureDiagnostics.kt").read_text()
+          required_diagnostics = [
+              'fun copyToClipboard(context: Context)',
+              'ClipData.newPlainText("FujiFilm Mode — Nhật ký chẩn đoán", report)',
+              'val report = exportText(context)',
+              'appendLine(CrashContextDiagnostics.snapshot())',
+              'CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount()',
+              'stringResource(R.string.capture_diagnostics_copy)',
+              'CaptureDiagnostics.copyToClipboard(context)'
+          ]
+          missing = [item for item in required_diagnostics if item not in diagnostics]
+          if missing:
+              raise SystemExit("Diagnostics copy/export regression: " + ", ".join(missing))
+          if 'LunaDreamSelfTest.run(context)' in diagnostics or 'CHẠY SELF-TEST LUNADREAM 3.0' in diagnostics:
+              raise SystemExit("LunaDream 3.0 self-test action must be removed from the diagnostics screen.")
+          if 'appendLine(LunaDreamDiagnostics.read(context))' not in diagnostics:
+              raise SystemExit("Developer LunaDream log is not included when developer diagnostics are enabled.")
+          print("PASS: independent camera HUDs, full diagnostics clipboard export and removed LunaDream 3.0 self-test UI")
           PY
 
-      - name: Package complete 6.4.3 application source bundle
+      - name: Package complete 6.4.4 application source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.4.3-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
@@ -205,6 +223,12 @@ jobs:
             CamUI-src/app/src/main/java/com/example/camui/NightShotProcessor.kt \
             CamUI-src/app/src/main/java/com/example/camui/LunaDreamStageWatchdog.kt \
             CamUI-src/app/src/main/java/com/example/camui/FaceDetectionFrameLimiter.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CaptureDiagnostics.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CrashContextDiagnostics.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CameraFrameMetricsDiagnostics.kt \
+            CamUI-src/app/src/main/java/com/example/camui/UiRecompositionCounters.kt \
+            CamUI-src/app/src/main/java/com/example/camui/LunaDreamDiagnostics.kt \
+            CamUI-src/app/src/test/java/com/example/camui/CrashContextDiagnosticsTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraLookCatalog.kt \
             CamUI-src/app/src/test/java/com/example/camui/LandscapeRotationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/PhotoOutputResolutionWatermarkTest.kt \
@@ -214,14 +238,14 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.4.3 APK and source
+      - name: Upload installable 6.4.4 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.4.3-APK-and-source
+          name: FujiFilm-Mode-6.4.4-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.4.3-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -230,6 +254,17 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p emulator-artifacts
+          # GitHub-hosted runner may expose /dev/kvm without granting the runner user access.
+          # Fix permissions in this isolated CI VM before starting x86_64 QEMU.
+          if [ -e /dev/kvm ]; then
+            echo "KVM before: $(stat -c '%A %U:%G' /dev/kvm)" | tee emulator-artifacts/kvm-preflight.txt
+            sudo chmod 666 /dev/kvm
+            test -r /dev/kvm && test -w /dev/kvm
+            echo "KVM_ACCESS=PASS" | tee -a emulator-artifacts/kvm-preflight.txt
+          else
+            echo "KVM device /dev/kvm is absent; x86_64 Android emulator cannot start on this runner." | tee emulator-artifacts/kvm-preflight.txt
+            exit 20
+          fi
           # Prefer the same Android 17/API 37 image used by the affected device;
           # use Android 15 only when the preview image is not published to this SDK channel.
           if sdkmanager --list --channel=3 2>/dev/null | grep -Fq "system-images;android-37;google_apis;x86_64"; then

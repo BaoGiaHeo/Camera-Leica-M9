@@ -318,6 +318,8 @@ Java_com_example_camui_JpegTileEncoder_encode(
     }
 
     int cachedTopY = 0;
+    int64_t resamplingDurationMs = 0;
+    int64_t jpegEncodingDurationMs = 0;
     if (resamplerAlgorithm == 0) {
         if (!readOneSourceRow(&decoder, sourceRowA)) {
             snprintf(error.message, sizeof(error.message), "%s", "Không giải mã được hàng JPEG nguồn đầu tiên.");
@@ -360,6 +362,7 @@ Java_com_example_camui_JpegTileEncoder_encode(
 
         const int rowsInTile = (tileStartY + FUJI_TILE_ROWS <= targetHeight)
             ? FUJI_TILE_ROWS : (targetHeight - tileStartY);
+        const int64_t resamplingStartedAtMs = elapsedRealtimeMs();
         for (int tileRow = 0; tileRow < rowsInTile; ++tileRow) {
             const int outputY = tileStartY + tileRow;
             unsigned char* outputRow = tileBuffer + static_cast<size_t>(tileRow) * outputRowBytes;
@@ -491,12 +494,15 @@ Java_com_example_camui_JpegTileEncoder_encode(
             }
             tileRows[tileRow] = outputRow;
         }
+        resamplingDurationMs += elapsedRealtimeMs() - resamplingStartedAtMs;
 
+        const int64_t jpegTileStartedAtMs = elapsedRealtimeMs();
         JDIMENSION written = jpeg_write_scanlines(
             &encoder,
             tileRows,
             static_cast<JDIMENSION>(rowsInTile)
         );
+        jpegEncodingDurationMs += elapsedRealtimeMs() - jpegTileStartedAtMs;
         if (written != static_cast<JDIMENSION>(rowsInTile)) {
             snprintf(error.message, sizeof(error.message), "%s", "JPEG encoder không ghi đủ hàng của tile.");
             cleanup();
@@ -531,7 +537,9 @@ Java_com_example_camui_JpegTileEncoder_encode(
             return result;
         }
     }
+    const int64_t jpegFinishStartedAtMs = elapsedRealtimeMs();
     jpeg_finish_compress(&encoder);
+    jpegEncodingDurationMs += elapsedRealtimeMs() - jpegFinishStartedAtMs;
     jpeg_finish_decompress(&decoder);
     cleanup();
 
@@ -557,14 +565,25 @@ Java_com_example_camui_JpegTileEncoder_encode(
     __android_log_print(
         ANDROID_LOG_INFO,
         FUJI_TAG,
-        "JPEG_TILE_ENCODE_SUCCESS size=%dx%d quality=%d bytes=%ld tileRows=%d",
+        "JPEG_TILE_ENCODE_SUCCESS size=%dx%d quality=%d bytes=%ld tileRows=%d " 
+            "resampleMs=%lld jpegEncodeMs=%lld",
         targetWidth,
         targetHeight,
         quality,
         fileBytes,
-        FUJI_TILE_ROWS
+        FUJI_TILE_ROWS,
+        static_cast<long long>(resamplingDurationMs),
+        static_cast<long long>(jpegEncodingDurationMs)
+    );
+    char timingResult[128];
+    snprintf(
+        timingResult,
+        sizeof(timingResult),
+        "TILE_TIMING;nangMs=%lld;jpegMs=%lld",
+        static_cast<long long>(resamplingDurationMs),
+        static_cast<long long>(jpegEncodingDurationMs)
     );
     env->ReleaseStringUTFChars(sourcePathValue, sourcePath);
     env->ReleaseStringUTFChars(outputPathValue, outputPath);
-    return nullptr;
+    return env->NewStringUTF(timingResult);
 }

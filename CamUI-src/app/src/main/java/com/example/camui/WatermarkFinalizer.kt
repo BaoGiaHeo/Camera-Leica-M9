@@ -105,7 +105,15 @@ internal object WatermarkFinalizer {
             }.getOrDefault(false)
             actual = ImageSink.readWatermarkMarker(context, uri)
         }
-        val pixelVerified = !enabled || (actual == "FM-WM=1" && ImageSink.verifyStoredWatermark(context, uri))
+        // A successful applyCameraWatermark() means ImageSink.write() has already
+        // reopened the just-published JPEG and verified its watermark pixel region
+        // before writing FM-WM=1. Avoid decoding and sampling that same region again.
+        // When rendering failed or only partially changed the JPEG, keep the defensive
+        // stored-image verification path unchanged.
+        val pixelVerified = !enabled || (
+            actual == "FM-WM=1" &&
+                (rendered || ImageSink.verifyStoredWatermark(context, uri))
+            )
         val finalPhotoContentPixels = if (enabled && actual == "FM-WM=1") {
             PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
         } else null

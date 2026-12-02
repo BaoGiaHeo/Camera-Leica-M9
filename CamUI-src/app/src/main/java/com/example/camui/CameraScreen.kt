@@ -10023,7 +10023,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
                     isoText = cameraUiIsoText.value,
-                    kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
                     evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                     evMinimum = uiEvMin,
                     evMaximum = uiEvMax,

@@ -97,8 +97,9 @@ jobs:
           required_xpro = [
               '"FUJIFILM X-Pro 3 MODE"',
               'XProBatteryGlyph(',
-              'Text("WB: $kelvinText"',
-              'DR400 | ',
+              'Text(shutterText',
+              'Text("EV: ${String.format(Locale.US, "%.1f", evValue)}"',
+              'isoText.removePrefix("ISO ")',
               'var hudHidden by remember { mutableStateOf(false) }',
               'visible = !hudHidden',
               'XProFilterDisplay(',

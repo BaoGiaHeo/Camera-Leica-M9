@@ -4447,7 +4447,7 @@ fun CameraScreen(
                                     ) else "AUTO",
                                     if (manualSensorSupported) effectiveIso.toString() else "AUTO",
                                                                         onStageDuration = { stage, duration ->
-                                        exportStageDurations[stage] = duration
+                                        recordStageDuration(stage, duration)
                                     },
                                     captureTimestampMillis = captureTimestampMillis
                                 )
@@ -5011,7 +5011,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 bracketAperture,
                                 if (useHdrBracket) "HDR Bracketing" else "Focus Stack",
                                 latestCamera2Iso.get().takeIf { it > 0 }?.toString() ?: "AUTO",
-                                                                onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
+                                                                onStageDuration = { stage, duration -> recordStageDuration(stage, duration) },
                                 captureTimestampMillis = captureTimestampMillis
                             )
                         }.onFailure {
@@ -5469,6 +5469,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     WatermarkPreferences.isEnabled(appPrefs) && !captureIsUltraHdr
                                 val exportStageDurations = linkedMapOf<String, Long>()
                                 val stageDimensions = linkedMapOf<String, String>()
+                                fun recordStageDuration(stage: String, duration: Long) {
+                                    exportStageDurations[stage] =
+                                        (exportStageDurations[stage] ?: 0L) + duration.coerceAtLeast(0L)
+                                }
                                 suspend fun recordStageDimensions(stage: String) {
                                     if (!captureUseLunaDream) return
                                     val dimensions = withContext(Dispatchers.IO) {
@@ -6455,7 +6459,7 @@ withContext(Dispatchers.Main.immediate) {
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
                                                 captureTimestampMillis = captureTimestampMillis,
                                                 onStageDuration = { stage, duration ->
-                                                    exportStageDurations[stage] = duration
+                                                    recordStageDuration(stage, duration)
                                                 },
                                                 applyFilter = lookRequested,
                                                 onFilterCommitted = { committed ->
@@ -6563,7 +6567,10 @@ withContext(Dispatchers.Main.immediate) {
                                                     adaptiveMinimumPixels = null,
                                                     useNativeTileEncoder = captureUseNightShot || captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20,
                                                     tileModeLabel = tileModeLabel,
-                                                    tileResampler = tileResampler
+                                                    tileResampler = tileResampler,
+                                                onStageDuration = { stage, duration ->
+                                                    recordStageDuration(stage, duration)
+                                                }
                                                 )
                                             } else {
                                                 PhotoOutputResolution.applyAspectRatio(
@@ -6669,7 +6676,7 @@ withContext(Dispatchers.Main.immediate) {
                                         WatermarkFinalizer.ensure(
                                             context, saved, focal, aperture, shutterLabel,
                                             if (actualIso > 0) actualIso.toString() else "AUTO",
-                                            onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
+                                            onStageDuration = { stage, duration -> recordStageDuration(stage, duration) },
                                             captureTimestampMillis = captureTimestampMillis,
                                             applyFilter = shouldApplyCameraLookInFinalizer(
                                                  lookRequestedAtCapture = lookRequested,
@@ -6787,7 +6794,7 @@ withContext(Dispatchers.Main.immediate) {
                                         stageTimesMs = mapOf(
                                             "Chụp" to captureStageDurationMs,
                                             "Ghép" to mergeDurationMs,
-                                            "Nâng" to outputResolutionDurationMs,
+                                            "Nâng" to (exportStageDurations["Nâng"] ?: outputResolutionDurationMs),
                                             "Bộ lọc" to (exportStageDurations["Bộ lọc"] ?: -1L),
                                             "Watermark" to (exportStageDurations["Watermark"] ?: watermarkDurationMs),
                                             "Mã hóa" to (exportStageDurations["Mã hóa"] ?: -1L),
@@ -6972,7 +6979,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     ?: failure.javaClass.simpleName
                                 android.util.Log.e(
                                     "FUJI_LUNADREAM",
-                                    "Capture processing pipeline failed; publishing the last valid capture. reason=$reason",
+                                    if (captureUseLunaDream) {
+                                        "Selected LunaDream output rejected; no fallback JPEG will be published. reason=$reason"
+                                    } else {
+                                        "Capture processing pipeline failed; preserving the valid capture where permitted. reason=$reason"
+                                    },
                                     failure
                                 )
                                 val failedDimensions = if (
@@ -7008,7 +7019,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         stageTimesMs = mapOf(
                                             "Chụp" to captureStageDurationMs,
                                             "Ghép" to mergeDurationMs,
-                                            "Nâng" to outputResolutionDurationMs,
+                                            "Nâng" to (exportStageDurations["Nâng"] ?: outputResolutionDurationMs),
                                             "Bộ lọc" to (exportStageDurations["Bộ lọc"] ?: -1L),
                                             "Watermark" to (exportStageDurations["Watermark"] ?: watermarkDurationMs),
                                             "Mã hóa" to (exportStageDurations["Mã hóa"] ?: -1L),

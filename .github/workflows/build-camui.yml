@@ -461,6 +461,14 @@ jobs:
             > emulator-artifacts/leather-decode-instrumentation.txt 2>&1
           grep -Eq "OK \\([0-9]+ tests?\\)" emulator-artifacts/leather-decode-instrumentation.txt
 
+          # Exercise real JPEG encoding, MediaStore overwrite and EXIF marker read-back
+          # for both FM-WM=1 (pixel-verified) and FM-WM=0 (intentional skip).
+          timeout 90s adb -s emulator-5554 shell am instrument -w -r \\
+            -e class com.example.camui.ImageSinkWatermarkRoundTripTest \\
+            com.fujiflim.mode.test/androidx.test.runner.AndroidJUnitRunner \\
+            > emulator-artifacts/watermark-round-trip-instrumentation.txt 2>&1
+          grep -Eq "OK \\([0-9]+ tests?\\)" emulator-artifacts/watermark-round-trip-instrumentation.txt
+
           adb -s emulator-5554 shell pm grant com.fujiflim.mode android.permission.CAMERA
           adb -s emulator-5554 logcat -c
           timeout 45s adb -s emulator-5554 shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emulator-artifacts/start-result.txt 2>&1

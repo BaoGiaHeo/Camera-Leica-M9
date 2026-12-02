@@ -3011,6 +3011,11 @@ fun CameraScreen(
                 }
                 val lunaDreamRequestedInPrefs = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                     appPrefs.getString("lunadream_mode", "off") != "off"
+                val preferQualityForOrdinaryStill = outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG &&
+                    !rawCaptureActive && !livePhotoEnabled && !lunaDreamRequestedInPrefs &&
+                    !(mode == "Pro" && nightShotMode != "off") &&
+                    !uhdCaptureEnabled && !fhdCaptureEnabled && !uhdPlusCaptureEnabled &&
+                    !hdrExtensionActive && !nightExtensionActive && !nativeProcessingExtensionActive
                 val captureBuilder = ImageCapture.Builder()
                     .also { builder ->
                         if (distortionCorrectionMode != null &&
@@ -3031,10 +3036,10 @@ fun CameraScreen(
                         }
                     }
                     .setCaptureMode(
-                        if (!rawCaptureActive && !livePhotoEnabled) {
-                            ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
-                        } else {
-                            ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+                        when {
+                            preferQualityForOrdinaryStill -> ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
+                            !rawCaptureActive && !livePhotoEnabled -> ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY
+                            else -> ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY
                         }
                     )
                     .setTargetRotation(rotation)
@@ -3170,12 +3175,17 @@ fun CameraScreen(
                     val availableEdgeModes = stillCharacteristics
                         ?.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES)
                         ?.toSet().orEmpty()
+                    val availableAberrationModes = stillCharacteristics
+                        ?.get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES)
+                        ?.toSet().orEmpty()
                     val qualityModes = selectCamera2StillCaptureQualityModes(
                         ordinarySinglePhoto = isSingleJpegPhotoCapture,
                         availableNoiseReductionModes = availableNoiseModes,
                         availableEdgeModes = availableEdgeModes,
                         highQualityNoiseReductionMode = CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY,
-                        highQualityEdgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY
+                        highQualityEdgeMode = CaptureRequest.EDGE_MODE_HIGH_QUALITY,
+                        availableAberrationModes = availableAberrationModes,
+                        highQualityAberrationMode = CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE_HIGH_QUALITY
                     )
                     val stillQualityExtender = Camera2Interop.Extender(captureBuilder)
                     qualityModes.noiseReduction?.let { selected ->
@@ -3190,12 +3200,20 @@ fun CameraScreen(
                             selected
                         )
                     }
+                    qualityModes.aberrationCorrection?.let { selected ->
+                        stillQualityExtender.setCaptureRequestOption(
+                            CaptureRequest.COLOR_CORRECTION_ABERRATION_MODE,
+                            selected
+                        )
+                    }
                     android.util.Log.i(
                         "FUJI_STILL_QUALITY",
                         "ordinarySinglePhoto=$isSingleJpegPhotoCapture noiseReduction=" +
                             (qualityModes.noiseReduction?.toString() ?: "HAL_DEFAULT") +
                             " edge=" + (qualityModes.edge?.toString() ?: "HAL_DEFAULT") +
-                            " advertisedNoise=$availableNoiseModes advertisedEdge=$availableEdgeModes"
+                            " aberration=" + (qualityModes.aberrationCorrection?.toString() ?: "HAL_DEFAULT") +
+                            " advertisedNoise=$availableNoiseModes advertisedEdge=$availableEdgeModes " +
+                            "advertisedAberration=$availableAberrationModes"
                     )
                 }
                 if (rawCaptureActive) {
@@ -5359,7 +5377,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 if (manualColorTempEnabled) applyManualWhiteBalance(activeCamera, manualColorTemp)
                                 if (manualFocus > 0f) applyManualFocus(activeCamera, manualFocus)
                             }
-                            var rejectSavedCaptureForFailure = false
+                            var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0
                             LunaDreamProcessingScope.launch {
                                 try {
@@ -5862,7 +5880,7 @@ withContext(Dispatchers.Main.immediate) {
                                             if (captureUseNightShot && stackedFrames.size < minimumFramesRequired) {
                                                 val reason =
                                                     "Night Shot needs at least $minimumFramesRequired valid frames; only ${stackedFrames.size} remained after capture/cache verification."
-                                                rejectSavedCaptureForFailure = true
+                                                captureRejectionReason = CaptureRejectionReason.NIGHT_SHOT_FRAME_COUNT
                                                 android.util.Log.e("FUJI_NIGHTSHOT", reason)
                                                 CaptureDiagnostics.recordWarning(context, reason)
                                                 error("NIGHTSHOT_FRAME_COUNT_REJECTED: $reason")
@@ -5996,7 +6014,7 @@ withContext(Dispatchers.Main.immediate) {
                                                 if (captureUseNightShot && (!nightShotMerged || mergeFailureReason != null)) {
                                                     val reason = mergeFailureReason
                                                         ?: "LunaDream 2.0 merge returned false without a failure detail."
-                                                    rejectSavedCaptureForFailure = true
+                                                    captureRejectionReason = CaptureRejectionReason.NIGHT_SHOT_MERGE
                                                     CaptureDiagnostics.recordWarning(context, "Night Shot merge failed: $reason")
                                                     error("NIGHTSHOT_MERGE_FAILED: $reason")
                                                 }
@@ -6053,7 +6071,7 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                 }
                                 if (captureUseNightShot && !nightShotMerged && !captureNightShotExtension) {
-                                    rejectSavedCaptureForFailure = true
+                                    captureRejectionReason = CaptureRejectionReason.NIGHT_SHOT_MERGE
                                     CrashContextDiagnostics.recordUiEvent(
                                         "NIGHTSHOT_REJECTED reason=incomplete_stack no_gallery_publish=true"
                                     )
@@ -6078,7 +6096,7 @@ withContext(Dispatchers.Main.immediate) {
                                     }.getOrDefault(false)
                                 }
                                 if (!orientationNormalized) {
-                                    rejectSavedCaptureForFailure = true
+                                    captureRejectionReason = CaptureRejectionReason.ORIENTATION_VERIFICATION
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
@@ -6107,7 +6125,7 @@ withContext(Dispatchers.Main.immediate) {
                                 if (strictHighResolutionModelSelected &&
                                     (!lunaDreamApplied || lunaDreamStackFallbackApplied)
                                 ) {
-                                    rejectSavedCaptureForFailure = true
+                                    captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
@@ -6422,7 +6440,7 @@ withContext(Dispatchers.Main.immediate) {
                                 val outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
                                 val outputResolutionApplied = outputResolutionResult != null
                                 if (strictHighResolutionModelSelected && lunaDreamApplied && !outputResolutionApplied) {
-                                    rejectSavedCaptureForFailure = true
+                                    captureRejectionReason = CaptureRejectionReason.OUTPUT_PIXEL_COUNT
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
@@ -6513,7 +6531,7 @@ withContext(Dispatchers.Main.immediate) {
                                 }
 
                                 if (captureUseLunaDream && !lunaDreamApplied) {
-                                    rejectSavedCaptureForFailure = true
+                                    captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
                                     CrashContextDiagnostics.recordUiEvent(
                                         "LUNADREAM_REJECTED reason=model_not_applied no_gallery_publish=true"
                                     )
@@ -6563,7 +6581,7 @@ withContext(Dispatchers.Main.immediate) {
                                     android.util.Log.i("FUJI_LUNADREAM_MP", "FINAL_JPEG_MP $report")
                                     LunaDreamDiagnostics.record(context, "FINAL_JPEG_MP", report)
                                     if (!withinOnePercent) {
-                                        rejectSavedCaptureForFailure = true
+                                        captureRejectionReason = CaptureRejectionReason.FINAL_PIXEL_COUNT
                                         rejectedOutputDimensions = finalJpegDimensionsFromHeader
                                         lunaDreamFailureReason =
                                             "Vùng ảnh chụp thực ${"%.3f".format(Locale.US, finalLunaDreamPhotoPixels / 1_000_000.0)}MP " +
@@ -6780,7 +6798,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     "Capture processing pipeline failed; publishing the last valid capture. reason=$reason",
                                     failure
                                 )
-                                val failedDimensions = if (rejectSavedCaptureForFailure) {
+                                val failedDimensions = if (captureRejectionReason != null) {
                                     rejectedOutputDimensions
                                 } else withContext(Dispatchers.IO) {
                                     CaptureDiagnostics.readImageDimensions(context, saved)
@@ -6815,7 +6833,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     )
                                 )
                                 CaptureDiagnostics.recordWarning(context, "$failedMode failed: $reason")
-                                if (rejectSavedCaptureForFailure) {
+                                if (captureRejectionReason != null) {
                                     runCatching { context.contentResolver.delete(saved, null, null) }
                                         .onFailure { android.util.Log.e("FUJI_LUNADREAM", "Could not delete rejected output", it) }
                                 } else {
@@ -6831,7 +6849,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     }
                                 }
                                 withContext(Dispatchers.Main) {
-                                    lastUri = if (rejectSavedCaptureForFailure) null else saved
+                                    lastUri = if (captureRejectionReason != null) null else saved
                                     thumbnailRequestKey++
                                     isProcessing = false
                                     processingProgress = 0
@@ -6839,11 +6857,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     nightShotCaptureInProgress = false
                                     multiFrameHoldActive = false
                                     multiFrameRenderStarted = false
-                                    val failureText = if (rejectSavedCaptureForFailure) {
-                                        "Đã hủy ảnh vì model/MP không đạt yêu cầu; không lưu ảnh sai model hoặc sai MP. Lý do:"
-                                    } else {
-                                        "Ảnh đã chụp nhưng hậu kỳ gặp lỗi; tệp ảnh hợp lệ gần nhất đã được giữ. Lý do:"
-                                    }
+                                    val failureText = captureRejectionReason?.let(::captureRejectionHeadline)
+                                        ?: "Ảnh đã chụp nhưng hậu kỳ gặp lỗi; tệp ảnh hợp lệ gần nhất đã được giữ. Lý do:"
                                     localizedToast(
                                         context,
                                         localizedUiText(context, failureText) + " " + reason,

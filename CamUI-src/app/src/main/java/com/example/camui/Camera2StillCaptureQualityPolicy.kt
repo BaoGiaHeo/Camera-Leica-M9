@@ -9,7 +9,8 @@ package com.example.camui
  */
 internal data class Camera2StillCaptureQualityModes(
     val noiseReduction: Int?,
-    val edge: Int?
+    val edge: Int?,
+    val aberrationCorrection: Int?
 )
 
 internal fun selectCamera2StillCaptureQualityModes(
@@ -17,15 +18,23 @@ internal fun selectCamera2StillCaptureQualityModes(
     availableNoiseReductionModes: Set<Int>,
     availableEdgeModes: Set<Int>,
     highQualityNoiseReductionMode: Int,
-    highQualityEdgeMode: Int
+    highQualityEdgeMode: Int,
+    availableAberrationModes: Set<Int> = emptySet(),
+    highQualityAberrationMode: Int? = null
 ): Camera2StillCaptureQualityModes {
     if (!ordinarySinglePhoto) {
-        return Camera2StillCaptureQualityModes(noiseReduction = null, edge = null)
+        return Camera2StillCaptureQualityModes(
+            noiseReduction = null,
+            edge = null,
+            aberrationCorrection = null
+        )
     }
     return Camera2StillCaptureQualityModes(
         noiseReduction = highQualityNoiseReductionMode
             .takeIf { it in availableNoiseReductionModes },
         edge = highQualityEdgeMode
-            .takeIf { it in availableEdgeModes }
+            .takeIf { it in availableEdgeModes },
+        aberrationCorrection = highQualityAberrationMode
+            ?.takeIf { it in availableAberrationModes }
     )
 }

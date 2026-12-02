@@ -1113,11 +1113,14 @@ object NightShotProcessor {
                         val localY = index / width
                         val x = index % width
                         val y = top + localY
-                        val sourceX = alignment.sourceX(x.toFloat(), y.toFloat())
-                            .roundToInt().coerceIn(0, width - 1)
-                        val sourceY = alignment.sourceY(x.toFloat(), y.toFloat())
-                            .roundToInt().coerceIn(sourceTop, sourceBottom)
-                        val b = sourcePixels[(sourceY - sourceTop) * width + sourceX]
+                        val sourceSample = alignedFrameSample(
+                            alignment.sourceX(x.toFloat(), y.toFloat()),
+                            alignment.sourceY(x.toFloat(), y.toFloat()),
+                            width,
+                            height
+                        ) ?: continue
+                        if (sourceSample.y !in sourceTop..sourceBottom) continue
+                        val b = sourcePixels[(sourceSample.y - sourceTop) * width + sourceSample.x]
                         val a = oldPixels[index]
                         val ar = (a ushr 16) and 0xFF
                         val ag = (a ushr 8) and 0xFF

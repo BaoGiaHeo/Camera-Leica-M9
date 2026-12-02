@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.4.5 adds the Camera2 ID inspector and completes the pending UI/watermark changes.
-        versionCode = 62
-        versionName = "6.4.5"
+        // 6.4.4 XPAN-reference update; keep Android install versionCode monotonic.
+        versionCode = 63
+        versionName = "6.4.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

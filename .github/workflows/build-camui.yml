@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.4.5 Camera2 inspection and camera UI validation
-# Adds a read-only Camera2 ID inspector and completes pending camera UI/watermark work; LunaDream/Night Shot algorithms are unchanged.
+name: FujiFilm Mode 6.4.4 Camera2 inspection and camera UI validation
+# Separates actual MP failures from orientation/stack failures; applies advertised Camera2 high-quality still modes and bounded CPU fusion.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.4", "fuji-6.4.5"]
+    branches: [main, "fuji-6.4.4-xpan", "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.4", "fuji-6.4.4"]
   workflow_dispatch:
 
 permissions:
@@ -61,7 +61,7 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Run unit tests and build the 6.4.5 installable APK
+      - name: Run unit tests and build the 6.4.4 installable APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest --stacktrace
 
@@ -219,14 +219,37 @@ jobs:
           ]:
               if required not in screen:
                   raise SystemExit("Watermark integration missing for standard/LunaDream/Night Shot: " + required)
-          print("PASS: 6.3.0 watermark layouts, CameraIDs MIT source, all-mode finalizer routes and revised X-Pro controls")
+          rejection_policy = Path("CamUI-src/app/src/main/java/com/example/camui/CaptureRejectionPolicy.kt").read_text()
+          rejection_tests = Path("CamUI-src/app/src/test/java/com/example/camui/Camera2StillCaptureQualityPolicyTest.kt").read_text()
+          quality_policy = Path("CamUI-src/app/src/main/java/com/example/camui/Camera2StillCaptureQualityPolicy.kt").read_text()
+          alignment_policy = Path("CamUI-src/app/src/main/java/com/example/camui/NightShotAlignmentPolicy.kt").read_text()
+          alignment_test = Path("CamUI-src/app/src/test/java/com/example/camui/NightShotAlignmentPolicyTest.kt").read_text()
+          night_processor = Path("CamUI-src/app/src/main/java/com/example/camui/NightShotProcessor.kt").read_text()
+          if "captureRejectionReason?.let(::captureRejectionHeadline)" not in screen:
+              raise SystemExit("Capture rejection toast no longer uses typed rejection reasons.")
+          if "Đã hủy ảnh vì model/MP không đạt yêu cầu" in screen:
+              raise SystemExit("Generic false MP rejection message remains.")
+          for token in ["ORIENTATION_VERIFICATION", "OUTPUT_PIXEL_COUNT", "FINAL_PIXEL_COUNT"]:
+              if token not in rejection_policy:
+                  raise SystemExit("Missing typed capture rejection category: " + token)
+          if "onlyPixelCountRejectionsMentionMegapixels" not in rejection_tests:
+              raise SystemExit("Non-MP rejection regression test is missing.")
+          if "aberrationCorrection" not in quality_policy or "COLOR_CORRECTION_ABERRATION_MODE" not in screen:
+              raise SystemExit("Camera2 HQ aberration correction is not connected.")
+          if "LUNA_DREAM_WORKER_COUNT = 8" not in Path("CamUI-src/app/src/main/java/com/example/camui/Tuning.kt").read_text():
+              raise SystemExit("LunaDream 2.0 CPU worker target is not eight.")
+          if "alignedFrameSample(" not in night_processor or "rejectsOutOfBoundsWarpSamplesInsteadOfRepeatingEdgePixels" not in alignment_test:
+              raise SystemExit("Night Shot warp edge-boundary regression test is missing.")
+          if "sourceSample.y !in sourceTop..sourceBottom" not in night_processor:
+              raise SystemExit("Night Shot fusion still clamps invalid affine samples.")
+          print("PASS: typed rejection messages, Camera2 HQ single-JPEG modes, eight CPU workers and warp edge checks")
           PY
 
-      - name: Package complete 6.4.5 application source bundle
+      - name: Package complete 6.4.4 application source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.4.5-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
@@ -253,8 +276,11 @@ jobs:
             CamUI-src/app/src/test/java/com/example/camui/WatermarkLayoutMigrationTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraLookApplicationPolicy.kt \
             CamUI-src/app/src/main/java/com/example/camui/Camera2StillCaptureQualityPolicy.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CaptureRejectionPolicy.kt \
+            CamUI-src/app/src/main/java/com/example/camui/NightShotAlignmentPolicy.kt \
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/Camera2StillCaptureQualityPolicyTest.kt \
+            CamUI-src/app/src/test/java/com/example/camui/NightShotAlignmentPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraIdsScreen.kt \
             CamUI-src/app/src/main/assets/licenses/CameraIDs-MIT-LICENSE.txt \
@@ -301,14 +327,14 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.4.5 APK and source
+      - name: Upload installable 6.4.4 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.4.5-APK-and-source
+          name: FujiFilm-Mode-6.4.4-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
-            source-artifacts/FujiFilm-Mode-6.4.5-source-files.zip
+            source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip
           if-no-files-found: error
           retention-days: 14
 

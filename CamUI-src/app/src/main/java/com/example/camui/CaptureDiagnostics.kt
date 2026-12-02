@@ -448,9 +448,9 @@ internal fun CaptureDiagnosticsDialog(onDismiss: () -> Unit) {
                         Text(
                             "Lọc: ${entry.filter} · WM: " +
                                 when {
-                                    entry.watermarkEnabled && entry.watermarkPrinted -> "ĐÃ IN"
+                                    entry.watermarkEnabled && entry.watermarkPrinted -> "ĐÃ IN · ĐÃ XÁC MINH"
                                     !entry.watermarkEnabled -> "TẮT CÓ CHỦ Ý"
-                                    else -> "KHÔNG IN"
+                                    else -> "CHƯA XÁC MINH"
                                 },
                             color = Color(0xFFD0D0D0),
                             fontSize = 10.sp
@@ -490,7 +490,7 @@ internal fun CaptureDiagnosticsDialog(onDismiss: () -> Unit) {
                         )
                         Text(
                             entry.stageTimesMs.entries.joinToString(" · ") { (name, millis) ->
-                                "$name: ${if (millis >= 0L) millis.toString() + " ms" else "Chưa đo"}"
+                                "$name: ${if (millis >= 0L) millis.toString() + " ms" else "Không chạy"}"
                             },
                             color = Color(0xFFB0B0B0),
                             fontSize = 9.sp

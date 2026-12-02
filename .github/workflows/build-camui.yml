@@ -99,7 +99,7 @@ jobs:
               'XProBatteryGlyph(',
               'Text("WB: $kelvinText"',
               'DR400 | ',
-              'if (!hudHidden)' ,
+              'visible = !hudHidden',
               'XProHorizontalControl(',
               '"SS", shutterText, shutterFraction',
               '"ISO", isoText.removePrefix("ISO ")',

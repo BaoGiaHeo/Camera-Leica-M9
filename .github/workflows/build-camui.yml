@@ -108,7 +108,7 @@ jobs:
               'statsLines.getOrNull(1)',
               'statsLines.getOrNull(2)',
               'val designScale = minOf(maxWidth / 1536.dp, maxHeight / 688.dp)',
-              'FujiCameraKey(',
+              'XProMinimalZoomKey(',
               'size(px(76f), py(68f))',
               'px(1280f), py(406f)',
               'fontSize = spx(13f)',

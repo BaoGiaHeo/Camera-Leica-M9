@@ -710,13 +710,27 @@ fun ToolboxScreen(
 
 
 internal val watermarkStudioLayouts = listOf(
-    "modern" to "MODERN"
+    "bar" to "BAR",
+    "caption" to "CAPTION",
+    "gallery" to "GALLERY",
+    "black" to "BLACK",
+    "dot_light" to "DOT LIGHT",
+    "dot_dark" to "DOT DARK",
+    "split" to "SPLIT",
+    "palette" to "PALETTE"
 )
 
 private data class WatermarkLayoutResource(val id: String, val title: Int, val description: Int)
 
 private val watermarkStudioLayoutResources = listOf(
-    WatermarkLayoutResource("modern", R.string.watermark_layout_modern, R.string.watermark_layout_modern_description)
+    WatermarkLayoutResource("bar", R.string.watermark_layout_bar, R.string.watermark_layout_bar_description),
+    WatermarkLayoutResource("caption", R.string.watermark_layout_caption, R.string.watermark_layout_caption_description),
+    WatermarkLayoutResource("gallery", R.string.watermark_layout_gallery, R.string.watermark_layout_gallery_description),
+    WatermarkLayoutResource("black", R.string.watermark_layout_black, R.string.watermark_layout_black_description),
+    WatermarkLayoutResource("dot_light", R.string.watermark_layout_dot_light, R.string.watermark_layout_dot_light_description),
+    WatermarkLayoutResource("dot_dark", R.string.watermark_layout_dot_dark, R.string.watermark_layout_dot_dark_description),
+    WatermarkLayoutResource("split", R.string.watermark_layout_split, R.string.watermark_layout_split_description),
+    WatermarkLayoutResource("palette", R.string.watermark_layout_palette, R.string.watermark_layout_palette_description)
 )
 
 /**

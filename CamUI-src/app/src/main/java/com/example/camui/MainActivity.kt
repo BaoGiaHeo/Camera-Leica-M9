@@ -443,7 +443,7 @@ class MainActivity : AppCompatActivity() {
 
                 BackHandler(enabled = page != "camera" && page != "activation") {
                     page = when (page) {
-                        "toolbox", "contents", "watermark_panel" -> settingsSubpageReturnTarget
+                        "toolbox", "contents", "watermark_panel", "camera_ids" -> settingsSubpageReturnTarget
                         else -> "camera"
                     }
                 }
@@ -538,6 +538,10 @@ class MainActivity : AppCompatActivity() {
                                             settingsSubpageReturnTarget = "settings"
                                             page = "watermark_panel"
                                         },
+                                        onOpenCameraIds = {
+                                            settingsSubpageReturnTarget = "settings"
+                                            page = "camera_ids"
+                                        },
                                         modifier = settingsPanelModifier
                                     )
                                 }
@@ -556,6 +560,7 @@ class MainActivity : AppCompatActivity() {
                                     },
                                 )
                                 "watermark_panel" -> WatermarkPanelScreen(onBack = { page = settingsSubpageReturnTarget })
+                                "camera_ids" -> CameraIdsScreen(onBack = { page = settingsSubpageReturnTarget })
                                 "contents" -> ContentManagementScreen(onBack = { page = settingsSubpageReturnTarget })
                                 else -> Spacer(Modifier.fillMaxSize())
                             }

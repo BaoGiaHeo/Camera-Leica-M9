@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.4.4 continues the monotonic install version-code sequence.
-        versionCode = 61
-        versionName = "6.4.4"
+        // 6.4.5 adds the Camera2 ID inspector and completes the pending UI/watermark changes.
+        versionCode = 62
+        versionName = "6.4.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1781,6 +1781,13 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
             }
             source = source.replace(before, after)
         }
+        for ((before, after) in listOf(
+            "r(1639f, 427f, 152f, 159f)" to "r(1628f, 416f, 174f, 174f)",
+            "r(1639f, 594f, 152f, 159f)" to "r(1628f, 587f, 174f, 174f)"
+        )) {
+            check(source.contains(before)) { "Standard zoom key correction anchor missing: $before" }
+            source = source.replace(before, after)
+        }
         val focusActionOld = "    val onFocusChange: (Float) -> Unit = {},"
         check(source.contains(focusActionOld)) { "CameraUiActions focus action anchor missing." }
         source = source.replace(
@@ -2009,7 +2016,7 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         ).value
     } else 0f
     Box(
-        modifier.pointerInput(Unit) {
+        modifier.zIndex(12f).pointerInput(Unit) {
             detectTapGestures(onPress = {
                 pressed = true
                 val released = withTimeoutOrNull(350L) { tryAwaitRelease() }
@@ -2027,9 +2034,15 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.fillMaxSize(0.88f).graphicsLayer { scaleX = scale; scaleY = scale }) {"""
+        Canvas(Modifier.fillMaxSize(0.77f).graphicsLayer { scaleX = scale; scaleY = scale }) {"""
         check(source.contains(oldShutter)) { "6.4.1 default shutter hit target anchor missing" }
         source = source.replace(oldShutter, newShutter)
+        if (!source.contains("import androidx.compose.ui.zIndex")) {
+            source = source.replace(
+                "import androidx.compose.ui.graphics.graphicsLayer",
+                "import androidx.compose.ui.graphics.graphicsLayer\nimport androidx.compose.ui.zIndex"
+            )
+        }
         val oldClose = """    }
 }
 
@@ -2044,9 +2057,13 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         check(source.contains(oldClose)) { "6.4.1 shutter close anchor missing" }
         source = source.replace(oldClose, newClose)
         source = source.replace("Shutter(r(1302f, 514f, 250f, 250f), state.busy, actions)",
-            "Shutter(r(1287f, 499f, 280f, 280f), state.busy, actions)")
-        check(source.contains("Shutter(r(1287f, 499f, 280f, 280f), state.busy, actions)")) {
-            "6.4.1 expanded shutter call was not applied"
+            "Shutter(r(1267f, 479f, 320f, 320f), state.busy, actions)")
+        check(source.contains("Shutter(r(1267f, 479f, 320f, 320f), state.busy, actions)")) {
+            "6.4.5 enlarged shutter hit area was not generated"
+        }
+        check(source.contains("r(1628f, 416f, 174f, 174f)") &&
+            source.contains("r(1628f, 587f, 174f, 174f)")) {
+            "6.4.5 standard zoom key sizing regression."
         }
 
         val target = fuji320UiGeneratedSource.asFile

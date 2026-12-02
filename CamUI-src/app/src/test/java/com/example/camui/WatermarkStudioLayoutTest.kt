@@ -6,9 +6,12 @@ import org.junit.Test
 
 class WatermarkStudioLayoutTest {
     @Test
-    fun studioExposesOnlyTheNewModernWatermarkStyle() {
-        assertEquals(listOf("modern"), watermarkStudioLayouts.map { it.first })
-        assertEquals(1, watermarkStudioLayouts.size)
+    fun studioExposesExactlyEightSupportedWatermarkStyles() {
+        assertEquals(
+            listOf("bar", "caption", "gallery", "black", "dot_light", "dot_dark", "split", "palette"),
+            watermarkStudioLayouts.map { it.first }
+        )
+        assertEquals(8, watermarkStudioLayouts.size)
         assertTrue(watermarkStudioLayouts.none { it.first.contains("card", ignoreCase = true) })
     }
 

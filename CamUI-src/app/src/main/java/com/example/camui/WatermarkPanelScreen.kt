@@ -66,7 +66,12 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
     var enabled by remember { mutableStateOf(WatermarkPreferences.isEnabled(prefs)) }
-    var layout by remember { mutableStateOf(WatermarkLayoutType.MODERN) }
+    var layout by remember {
+        mutableStateOf(
+            WatermarkLayoutType.fromPreference(prefs.getString("watermark_template", "bar"))
+                .let { if (it == WatermarkLayoutType.BLACK) WatermarkLayoutType.BAR else it }
+        )
+    }
     var invert by remember { mutableStateOf(prefs.getBoolean("watermark_invert", false)) }
     var sizeStep by remember { mutableStateOf(prefs.getInt("watermark_size_step", 0).coerceIn(-2, 2)) }
     var fields by remember {
@@ -298,7 +303,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    listOf(WatermarkLayoutType.MODERN).forEach { item ->
+                    WatermarkLayoutType.values().filterNot { it == WatermarkLayoutType.BLACK }.forEach { item ->
                         WatermarkChoice(
                             selected = layout == item,
                             label = stringResource(item.watermarkLayoutString()),
@@ -399,7 +404,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                     stringResource(R.string.watermark_reset),
                     onClick = {
                         enabled = true
-                        layout = WatermarkLayoutType.MODERN
+                        layout = WatermarkLayoutType.BAR
                         invert = false
                         sizeStep = 0
                         fields = WatermarkFieldVisibility()
@@ -485,7 +490,6 @@ private fun WatermarkChoice(selected: Boolean, label: String, onClick: () -> Uni
 }
 
 private fun WatermarkLayoutType.watermarkLayoutString(): Int = when (this) {
-    WatermarkLayoutType.MODERN -> R.string.watermark_layout_modern
     WatermarkLayoutType.BAR -> R.string.watermark_layout_bar
     WatermarkLayoutType.CAPTION -> R.string.watermark_layout_caption
     WatermarkLayoutType.GALLERY -> R.string.watermark_layout_gallery

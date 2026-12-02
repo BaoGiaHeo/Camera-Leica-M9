@@ -1,9 +1,9 @@
-name: FujiFilm Mode 6.4.4 diagnostics copy and emulator validation
-# Build and test the watermark-aware photo/canvas pixel budgeting while keeping LunaDream merge and resampler algorithms unchanged.
+name: FujiFilm Mode 6.4.5 Camera2 inspection and camera UI validation
+# Adds a read-only Camera2 ID inspector and completes pending camera UI/watermark work; LunaDream/Night Shot algorithms are unchanged.
 
 on:
   push:
-    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.4"]
+    branches: [main, "feature/fujifilm-mode-1.6", "feature/lunadream-2.5.0dream", "fuji-2.5.0-round1-spec", "fuji-2.5.0-round1-stage", "fuji-2.5.0-full-work", "fuji-2.5.0-prompt-2026-11-22-round1", "fuji-2.7.0", "fuji-2.8.0", "fuji-5.6.0", "fuji-5.7.0", "fuji-5.8.0", "fuji-5.8.1", "fuji-5.9.0", "fuji-5.9.5", "fuji-6.0.0", "fuji-6.1.0", "fuji-6.2.0", "fuji-2.6.1", "fuji-6.2.5", "fuji-6.3.0", "fuji-6.3.5", "fuji-6.3.6", "fuji-6.4.0", "fuji-6.4.2", "fuji-6.4.4", "fuji-6.4.5"]
   workflow_dispatch:
 
 permissions:
@@ -109,9 +109,13 @@ jobs:
               'statsLines.getOrNull(2)',
               'val designScale = minOf(maxWidth / 1536.dp, maxHeight / 688.dp)',
               'FujiCameraKey(',
-              'size(px(60f), py(56f))',
-              'px(1300f), py(426f)',
-              'fontSize = 12.sp'
+              'size(px(76f), py(68f))',
+              'px(1280f), py(406f)',
+              'fontSize = 13.sp',
+              'Modifier.weight(1.90f).fillMaxHeight()',
+              'Modifier.weight(0.80f).height(146.dp)',
+              'Modifier.shadow(5.dp, RoundedCornerShape(3.dp), clip = false)',
+              'val color = Color(0xFFFFC85A)'
           ]
           missing = [item for item in required_xpro if item not in xpro]
           if missing:
@@ -159,14 +163,68 @@ jobs:
               raise SystemExit("LunaDream 3.0 self-test action must be removed from the diagnostics screen.")
           if 'appendLine(LunaDreamDiagnostics.read(context))' not in diagnostics:
               raise SystemExit("Developer LunaDream log is not included when developer diagnostics are enabled.")
-          print("PASS: independent camera HUDs, full diagnostics clipboard export and removed LunaDream 3.0 self-test UI")
+          watermark_panel = Path("CamUI-src/app/src/main/java/com/example/camui/WatermarkPanelScreen.kt").read_text()
+          watermark_geometry = Path("CamUI-src/app/src/main/java/com/example/camui/WatermarkGeometry.kt").read_text()
+          watermark_renderer = Path("CamUI-src/app/src/main/java/com/example/camui/WatermarkRenderer.kt").read_text()
+          watermark_preferences = Path("CamUI-src/app/src/main/java/com/example/camui/WatermarkPreferences.kt").read_text()
+          required_watermark = [
+              'WatermarkLayoutType.values().filterNot { it == WatermarkLayoutType.BLACK }',
+              'BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E")',
+              'DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I")',
+              'private fun drawBar(',
+              'private fun drawCaption(',
+              'private fun drawGallery(',
+              'private fun drawSplit(',
+              'private fun drawPalette(',
+              'const val DEFAULT_ENABLED = true'
+          ]
+          watermark_sources = watermark_panel + watermark_geometry + watermark_renderer + watermark_preferences
+          missing = [item for item in required_watermark if item not in watermark_sources]
+          if missing:
+              raise SystemExit("6.3.0 watermark restoration regression: " + ", ".join(missing))
+          if 'MODERN("J")' in watermark_geometry or 'fun fromPreference(value: String?): WatermarkLayoutType = MODERN' in watermark_geometry:
+              raise SystemExit("Watermark regression: legacy 6.3.0 styles were overridden by a modern-only migration.")
+
+          camera_ids = Path("CamUI-src/app/src/main/java/com/example/camui/CameraIdsScreen.kt").read_text()
+          camera_id_tests = Path("CamUI-src/app/src/test/java/com/example/camui/CameraIdsScreenTest.kt").read_text()
+          camera_ids_license = Path("CamUI-src/app/src/main/assets/licenses/CameraIDs-MIT-LICENSE.txt").read_text()
+          required_camera_id = [
+              'manager.cameraIdList',
+              'manager.getCameraCharacteristics(id)',
+              'physicalCameraIds',
+              'REQUEST_AVAILABLE_CAPABILITIES',
+              'toReportText()',
+              'CameraIDs by Vibhor Srivastava'
+          ]
+          missing = [item for item in required_camera_id if item not in camera_ids]
+          if missing:
+              raise SystemExit("CameraIDs integration incomplete: " + ", ".join(missing))
+          if 'for (id in 0..512)' in camera_ids or 'su -c' in camera_ids:
+              raise SystemExit("CameraIDs must not probe hard-coded IDs or invoke a root shell.")
+          if 'Copyright (c) 2021 Vibhor Srivastava' not in camera_ids_license or 'Permission is hereby granted' not in camera_ids_license:
+              raise SystemExit("CameraIDs MIT attribution/license is missing.")
+          if 'preservesNonNumericCameraIds' not in camera_id_tests:
+              raise SystemExit("Camera ID string-ID regression test is missing.")
+
+          finalizer_calls = screen.count('WatermarkFinalizer.ensure(')
+          if finalizer_calls < 5:
+              raise SystemExit(f"Watermark finalizer no longer covers all save paths: calls={finalizer_calls}")
+          for required in [
+              'val lunaDreamHighResPreflightNeeded',
+              'val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged',
+              'if (captureIsUltraHdr) false else withContext(Dispatchers.IO)',
+              'WatermarkFinalizer.ensure('
+          ]:
+              if required not in screen:
+                  raise SystemExit("Watermark integration missing for standard/LunaDream/Night Shot: " + required)
+          print("PASS: 6.3.0 watermark layouts, CameraIDs MIT source, all-mode finalizer routes and revised X-Pro controls")
           PY
 
-      - name: Package complete 6.4.4 application source bundle
+      - name: Package complete 6.4.5 application source bundle
         if: success()
         run: |
           mkdir -p source-artifacts
-          zip -q source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip \
+          zip -q source-artifacts/FujiFilm-Mode-6.4.5-source-files.zip \
             CamUI-src/app/build.gradle.kts \
             CamUI-src/app/src/main/java/com/example/camui/CaptureStorageEstimate.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraUi.kt \
@@ -196,6 +254,9 @@ jobs:
             CamUI-src/app/src/test/java/com/example/camui/CameraLookApplicationPolicyTest.kt \
             CamUI-src/app/src/test/java/com/example/camui/Camera2StillCaptureQualityPolicyTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/SettingsScreen.kt \
+            CamUI-src/app/src/main/java/com/example/camui/CameraIdsScreen.kt \
+            CamUI-src/app/src/main/assets/licenses/CameraIDs-MIT-LICENSE.txt \
+            CamUI-src/app/src/test/java/com/example/camui/CameraIdsScreenTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/AiHub.kt \
             CamUI-src/app/src/main/AndroidManifest.xml \
             CamUI-src/app/src/main/res/values/strings.xml \
@@ -238,11 +299,11 @@ jobs:
             .github/scripts/camui-emulator-smoke-test.sh \
             .github/workflows/build-camui.yml
 
-      - name: Upload installable 6.4.4 APK and source
+      - name: Upload installable 6.4.5 APK and source
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.4.4-APK-and-source
+          name: FujiFilm-Mode-6.4.5-APK-and-source
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
             source-artifacts/FujiFilm-Mode-6.4.4-source-files.zip
@@ -250,7 +311,7 @@ jobs:
           retention-days: 14
 
       - name: Fast app launch and leather WebP decode test on emulator
-        timeout-minutes: 8
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           mkdir -p emulator-artifacts
@@ -293,10 +354,10 @@ jobs:
             > emulator-artifacts/emulator.log 2>&1 &
           echo $! > emulator-artifacts/emulator.pid
           adb start-server
-          timeout 90s adb -s emulator-5554 wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
+          timeout 180s adb -s emulator-5554 wait-for-device > emulator-artifacts/adb-wait.txt 2>&1
 
           ready=0
-          for i in $(seq 1 60); do
+          for i in $(seq 1 120); do
             boot="$(adb -s emulator-5554 shell getprop sys.boot_completed 2>&1 | tr -d '\\r' || true)"
             package_service="$(adb -s emulator-5554 shell service check package 2>&1 | tr -d '\\r' || true)"
             activity_service="$(adb -s emulator-5554 shell service check activity 2>&1 | tr -d '\\r' || true)"

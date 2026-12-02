@@ -98,6 +98,7 @@ fun SettingsScreen(
     onOpenContentsManagement: () -> Unit = {},
     onReplayActivation: () -> Unit = {},
     onOpenWatermarkPanel: () -> Unit = {},
+    onOpenCameraIds: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -290,6 +291,7 @@ fun SettingsScreen(
                         onOpenContentsManagement = onOpenContentsManagement,
                         onReplayActivation = onReplayActivation,
                         onOpenWatermarkPanel = onOpenWatermarkPanel,
+                        onOpenCameraIds = onOpenCameraIds,
                         onOpenDiagnostics = { showCaptureDiagnostics = true }
                     )
                 }
@@ -355,6 +357,7 @@ private fun SettingsDetailPage(
     onOpenContentsManagement: () -> Unit = {},
     onReplayActivation: () -> Unit = {},
     onOpenWatermarkPanel: () -> Unit = {},
+    onOpenCameraIds: () -> Unit = {},
     onOpenDiagnostics: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -529,6 +532,13 @@ var nightShotMode by remember {
             }
             "Lấy nét & Ống kính" -> {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    SettingsGroupRow(
+                        "Camera ID & thông số",
+                        "MỞ",
+                        "camera",
+                        onClick = onOpenCameraIds,
+                        description = "Camera2 · ID hệ thống · cảm biến · RAW · camera logic/vật lý"
+                    )
                     Text(
                         stringResource(R.string.af_area_size_title),
                         color = FujiSkin.lcdGreen,

@@ -66,6 +66,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -322,6 +323,7 @@ internal fun XPro3ModeUi(
                     Modifier.align(Alignment.TopEnd)
                         .padding(end = px(100f), top = py(31f))
                         .size(px(42f), py(21f))
+                        .shadow(5.dp, RoundedCornerShape(3.dp), clip = false)
                         .graphicsLayer {
                             shadowElevation = 3.dp.toPx()
                             shape = RoundedCornerShape(3.dp)
@@ -335,12 +337,12 @@ internal fun XPro3ModeUi(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(px(10f))
                 ) {
-                    Text(shutterText, color = Color.White, fontSize = spx(11f),
+                    Text(shutterText, color = Color.White, fontSize = spx(13f),
                         fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
-                        fontSize = spx(11f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
-                        fontSize = spx(11f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                 }
             }
             }
@@ -350,18 +352,18 @@ internal fun XPro3ModeUi(
                     x = previewContainerWidth * focusReticleX.coerceIn(0f, 1f) - afReticleSize / 2,
                     y = previewContainerHeight * focusReticleY.coerceIn(0f, 1f) - afReticleSize / 2
                 ),
-                enter = fadeIn(tween(120)) + scaleIn(initialScale = 1.34f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f)),
-                exit = fadeOut(tween(220)) + scaleOut(targetScale = 0.82f, animationSpec = tween(200))
+                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f)),
+                exit = fadeOut(tween(220)) + scaleOut(
+                    targetScale = 0.76f,
+                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f)
+                )
             ) {
                 Canvas(Modifier.size(afReticleSize)) {
                     val stroke = size.minDimension * 0.03f
                     val arm = size.minDimension * 0.24f
                     val inset = size.minDimension * 0.075f
-                    val color = when {
-                        focusStatus < 0 -> Color(0xFFFF6262)
-                        focusStatus > 0 -> Color(0xFF70E69B)
-                        else -> Color(0xFFFFC85A)
-                    }
+                    // The X-Pro touch-focus box remains yellow, matching the user's phone reference.
+                    val color = Color(0xFFFFC85A)
                     val left = inset
                     val top = inset
                     val right = size.width - inset
@@ -407,13 +409,7 @@ internal fun XPro3ModeUi(
                 .padding(8.dp)
         ) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                AnimatedVisibility(
-                    visible = !hudHidden,
-                    modifier = Modifier.fillMaxWidth(),
-                    enter = fadeIn(tween(180)),
-                    exit = fadeOut(tween(180))
-                ) {
-                    Row(
+                Row(
                         Modifier.fillMaxWidth().height(50.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(Color(0xFF242729))
@@ -478,7 +474,6 @@ internal fun XPro3ModeUi(
                             modifier = Modifier.weight(1.05f)
                         )
                     }
-                }
                 Row(
                     Modifier.fillMaxWidth().weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -488,10 +483,10 @@ internal fun XPro3ModeUi(
                         activeFilter,
                         filterItems,
                         onFilterSelect,
-                        Modifier.weight(1.78f).fillMaxHeight()
+                        Modifier.weight(1.90f).fillMaxHeight()
                     )
                     Column(
-                        Modifier.weight(0.92f).fillMaxHeight()
+                        Modifier.weight(0.80f).height(146.dp)
                             .clip(RoundedCornerShape(9.dp))
                             .background(Color(0xFF242729))
                             .border(1.dp, Color(0xFF101314), RoundedCornerShape(9.dp))
@@ -517,23 +512,19 @@ internal fun XPro3ModeUi(
                                 maxLines = 1
                             )
                         }
-                        if (focusSliderActive) {
-                            XProSliderTrack(
-                                fraction = focusFraction,
-                                onChange = onFocusChange,
-                                onFinished = onFocusFinished,
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            )
-                        } else {
-                            val evFraction = ((evValue - evMinimum) /
-                                (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-                            XProEvTickRuler(
-                                fraction = evFraction,
-                                onChange = { fraction -> onEvChange(evMinimum + fraction * (evMaximum - evMinimum)) },
-                                onFinished = onEvFinished,
-                                modifier = Modifier.fillMaxWidth().height(42.dp)
-                            )
-                        }
+                        val evFraction = ((evValue - evMinimum) /
+                            (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                        XProEvTickRuler(
+                            fraction = if (focusSliderActive) focusFraction else evFraction,
+                            onChange = { fraction ->
+                                if (focusSliderActive) onFocusChange(fraction)
+                                else onEvChange(evMinimum + fraction * (evMaximum - evMinimum))
+                            },
+                            onFinished = {
+                                if (focusSliderActive) onFocusFinished() else onEvFinished()
+                            },
+                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                        )
                     }
                 }
             }
@@ -542,7 +533,7 @@ internal fun XPro3ModeUi(
         // Reuse the default camera's W/T keys and hold-repeat input behavior.
         FujiCameraKey(
             "T",
-            Modifier.offset(px(1210f), py(360f)).size(px(60f), py(56f)),
+            Modifier.offset(px(1202f), py(354f)).size(px(76f), py(68f)),
             secondary = "VÀO",
             onHold = { onZoomFrame(1) },
             onHoldEnd = onZoomFinished
@@ -552,7 +543,7 @@ internal fun XPro3ModeUi(
         }
         FujiCameraKey(
             "W",
-            Modifier.offset(px(1210f), py(423f)).size(px(60f), py(56f)),
+            Modifier.offset(px(1202f), py(417f)).size(px(76f), py(68f)),
             secondary = "RA",
             onHold = { onZoomFrame(-1) },
             onHoldEnd = onZoomFinished
@@ -564,12 +555,13 @@ internal fun XPro3ModeUi(
         // The focus-mode toggle now sits beside the shutter, leaving the EV track clear.
         XProFocusModeToggle(
             active = focusSliderActive,
-            modifier = Modifier.offset(px(1450f), py(400f)).size(px(30f), py(30f)),
+            modifier = Modifier.offset(px(1444f), py(356f)).size(px(42f), py(42f)),
             onClick = { focusSliderActive = !focusSliderActive }
         )
         // Match the default camera shutter's 88% chrome ring and concentric dark center.
         Box(
-            Modifier.offset(px(1300f), py(426f)).size(px(200f), py(200f))
+            Modifier.offset(px(1280f), py(406f)).size(px(240f), py(240f))
+                .zIndex(12f)
                 .pointerInput(onShutter, onShutterHoldStart, onShutterHoldEnd) {
                     detectTapGestures(onPress = {
                         var longPressTriggered = false
@@ -585,7 +577,7 @@ internal fun XPro3ModeUi(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(Modifier.fillMaxSize(0.88f)) {
+            Canvas(Modifier.size(px(176f))) {
                 val c = center
                 val rad = size.minDimension / 2f
                 drawCircle(Color(0x66000000), rad, c + Offset(0f, rad * 0.05f))

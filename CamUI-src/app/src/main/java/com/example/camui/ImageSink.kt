@@ -404,6 +404,8 @@ internal object ImageSink {
             }
 
             val finalInput = encodedJpeg ?: temp ?: error("ImageSink has no encoded JPEG source")
+            val watermarkVerificationStartedAtMs =
+                if (frame.watermarkPrinted) android.os.SystemClock.elapsedRealtime() else -1L
             // Generate the baseline from the JPEG bytes that are about to be published.
             // It uses the exact same region decoder, crop and sample-size policy as the
             // post-write verifier, so a correct watermark is not rejected merely because
@@ -430,6 +432,12 @@ internal object ImageSink {
                     }
                 } == true
             } else null
+            if (frame.watermarkPrinted) {
+                onStageDuration?.invoke(
+                    "Watermark",
+                    android.os.SystemClock.elapsedRealtime() - watermarkVerificationStartedAtMs
+                )
+            }
             val verifiedMarker = when {
                 frame.watermarkPrinted && regionVerified == true -> WATERMARK_COMMENT
                 frame.intentionalSkip -> SKIPPED_COMMENT

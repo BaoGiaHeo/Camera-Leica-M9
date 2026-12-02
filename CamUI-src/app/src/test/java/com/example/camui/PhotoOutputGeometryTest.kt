@@ -16,6 +16,8 @@ class PhotoOutputGeometryTest {
         assertEquals("1:1", aspectRatioDisplayLabel(2, true))
         assertEquals("9:21", aspectRatioDisplayLabel(3, false))
         assertEquals("21:9", aspectRatioDisplayLabel(3, true))
+        assertEquals("XPAN 24:65", aspectRatioDisplayLabel(4, false))
+        assertEquals("XPAN 65:24", aspectRatioDisplayLabel(4, true))
     }
 
     @Test
@@ -24,6 +26,7 @@ class PhotoOutputGeometryTest {
         assertEquals(4f / 3f, aspectRatioForOrientation(1, false), 0.0001f)
         assertEquals(1f, aspectRatioForOrientation(2, false), 0.0001f)
         assertEquals(21f / 9f, aspectRatioForOrientation(3, false), 0.0001f)
+        assertEquals(65f / 24f, aspectRatioForOrientation(4, false), 0.0001f)
 
         // Physical landscape reverses height/width. CameraScreen passes this selected
         // ratio into the crop pipeline; null is reserved for callers that request no crop.
@@ -31,6 +34,7 @@ class PhotoOutputGeometryTest {
         assertEquals(3f / 4f, aspectRatioForOrientation(1, true), 0.0001f)
         assertEquals(1f, aspectRatioForOrientation(2, true), 0.0001f)
         assertEquals(9f / 21f, aspectRatioForOrientation(3, true), 0.0001f)
+        assertEquals(24f / 65f, aspectRatioForOrientation(4, true), 0.0001f)
     }
 
     @Test
@@ -85,7 +89,7 @@ class PhotoOutputGeometryTest {
 
     @Test
     fun allPortraitRatiosCropToTheRequestedOutputWithoutBackdropOrPadding() {
-        val ratios = listOf(4f / 3f, 1f, 16f / 9f, 21f / 9f)
+        val ratios = listOf(4f / 3f, 1f, 16f / 9f, 21f / 9f, 65f / 24f)
         ratios.forEach { heightOverWidth ->
             val geometry = PhotoOutputGeometry.calculate(4000, 3000, 50_000_000L, heightOverWidth)
             val expectedWidthOverHeight = 1.0 / heightOverWidth
@@ -132,7 +136,8 @@ class PhotoOutputGeometryTest {
     fun lunaDream20AllSupportedAspectRatiosStayWithinHalfPercentOf108Megapixels() {
         val ratios = listOf(
             4f / 3f, 1f, 16f / 9f, 21f / 9f,
-            3f / 4f, 9f / 16f, 9f / 21f
+            3f / 4f, 9f / 16f, 9f / 21f,
+            65f / 24f, 24f / 65f
         )
         ratios.forEach { heightOverWidth ->
             val geometry = PhotoOutputGeometry.calculate(
@@ -167,6 +172,7 @@ class PhotoOutputGeometryTest {
             (3f / 4f) to (4.0 / 3.0),
             (9f / 16f) to (16.0 / 9.0),
             (9f / 21f) to (21.0 / 9.0),
+            (24f / 65f) to (65.0 / 24.0),
             1f to 1.0
         )
         ratios.forEach { (heightOverWidth, expectedWidthOverHeight) ->
@@ -190,6 +196,39 @@ class PhotoOutputGeometryTest {
             assertTrue(abs(geometry.sourceLeft - (4000 - geometry.sourceWidth) / 2) <= 1)
             assertTrue(abs(geometry.sourceTop - (3000 - geometry.sourceHeight) / 2) <= 1)
         }
+    }
+
+    @Test
+    fun xpanLandscapeUsesACenteredNative65By24Crop() {
+        val geometry = PhotoOutputGeometry.calculate(
+            sourceWidth = 4000,
+            sourceHeight = 3000,
+            targetPixels = 12_000_000L,
+            targetHeightOverWidth = 24f / 65f
+        )
+
+        assertEquals(4000, geometry.sourceWidth)
+        assertEquals(1477, geometry.sourceHeight)
+        assertEquals(0, geometry.sourceLeft)
+        assertEquals(761, geometry.sourceTop)
+        assertTrue(abs(geometry.sourceWidth.toDouble() / geometry.sourceHeight - 65.0 / 24.0) < 0.001)
+        assertTrue(geometry.outputPixels <= 12_000_000L)
+    }
+
+    @Test
+    fun xpanPortraitUsesTheInverseNative24By65Crop() {
+        val geometry = PhotoOutputGeometry.calculate(
+            sourceWidth = 3000,
+            sourceHeight = 4000,
+            targetPixels = 12_000_000L,
+            targetHeightOverWidth = 65f / 24f
+        )
+
+        assertEquals(1477, geometry.sourceWidth)
+        assertEquals(4000, geometry.sourceHeight)
+        assertEquals(761, geometry.sourceLeft)
+        assertEquals(0, geometry.sourceTop)
+        assertTrue(abs(geometry.sourceWidth.toDouble() / geometry.sourceHeight - 24.0 / 65.0) < 0.001)
     }
 
     @Test(expected = IllegalArgumentException::class)

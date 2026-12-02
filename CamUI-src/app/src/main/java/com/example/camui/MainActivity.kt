@@ -432,13 +432,11 @@ class MainActivity : AppCompatActivity() {
                 var showGrid by remember { mutableStateOf(settingsPrefs.getBoolean("viewfinder_grid_enabled", true)) }
                 var showHist by remember { mutableStateOf(settingsPrefs.getBoolean("viewfinder_histogram_enabled", true)) }
                 var focusPeaking by remember { mutableStateOf(settingsPrefs.getBoolean("viewfinder_focus_peaking_enabled", false)) }
-                var ratioIdx by remember { mutableIntStateOf(1) }
-                LaunchedEffect(Unit) {
-                    settingsPrefs.edit()
-                        .putInt("capture_ratio_index", 1)
-                        .putBoolean("capture_ratio_index_v20202", true)
-                        .putBoolean("capture_ratio_index_v20203", true)
-                        .apply()
+                var ratioIdx by remember {
+                    mutableIntStateOf(
+                        settingsPrefs.getInt("capture_ratio_index", 1)
+                            .coerceIn(0, aspectRatios.lastIndex)
+                    )
                 }
 
                 BackHandler(enabled = page != "camera" && page != "activation") {
@@ -472,7 +470,14 @@ class MainActivity : AppCompatActivity() {
                         focusPeaking = focusPeaking,
                         onFocusPeaking = { focusPeaking = it; settingsPrefs.edit().putBoolean("viewfinder_focus_peaking_enabled", it).apply() },
                         ratioIdx = ratioIdx,
-                        onRatio = { ratioIdx = 1; settingsPrefs.edit().putInt("capture_ratio_index", 1).apply() },
+                        onRatio = { nextIndex ->
+                            ratioIdx = nextIndex.coerceIn(0, aspectRatios.lastIndex)
+                            settingsPrefs.edit()
+                                .putInt("capture_ratio_index", ratioIdx)
+                                .putBoolean("capture_ratio_index_v20202", true)
+                                .putBoolean("capture_ratio_index_v20203", true)
+                                .apply()
+                        },
                         performanceMode = animationPerformanceMode,
                         onOpenWatermarkPanel = { settingsSubpageReturnTarget = "camera"; page = "watermark_panel" },
                         cameraScreenVisible = page == "camera"
@@ -520,11 +525,12 @@ class MainActivity : AppCompatActivity() {
                                         onOpenToolbox = { settingsSubpageReturnTarget = "settings"; page = "toolbox" },
                                         onOpenContentsManagement = { settingsSubpageReturnTarget = "settings"; page = "contents" },
                                         ratioIdx = ratioIdx,
-                                        onRatio = {
-                                            ratioIdx = 1
+                                        onRatio = { nextIndex ->
+                                            ratioIdx = nextIndex.coerceIn(0, aspectRatios.lastIndex)
                                             settingsPrefs.edit()
-                                                .putInt("capture_ratio_index", 1)
+                                                .putInt("capture_ratio_index", ratioIdx)
                                                 .putBoolean("capture_ratio_index_v20202", true)
+                                                .putBoolean("capture_ratio_index_v20203", true)
                                                 .apply()
                                         },
                                         showGrid = showGrid,

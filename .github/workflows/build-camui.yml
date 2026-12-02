@@ -243,6 +243,27 @@ jobs:
           if "sourceSample.y !in sourceTop..sourceBottom" not in night_processor:
               raise SystemExit("Night Shot fusion still clamps invalid affine samples.")
           print("PASS: typed rejection messages, Camera2 HQ single-JPEG modes, eight CPU workers and warp edge checks")
+
+          components = Path("CamUI-src/app/src/main/java/com/example/camui/Components.kt").read_text()
+          quick_settings = Path("CamUI-src/app/src/main/java/com/example/camui/QuickSettings.kt").read_text()
+          main_activity = Path("CamUI-src/app/src/main/java/com/example/camui/MainActivity.kt").read_text()
+          geometry_tests = Path("CamUI-src/app/src/test/java/com/example/camui/PhotoOutputGeometryTest.kt").read_text()
+          if '"XPAN 24:65" to (65f / 24f)' not in components:
+              raise SystemExit("XPAN 65:24 ratio is missing from the selected frame catalog.")
+          if 'else -> if (isLandscape) "XPAN 65:24" else "XPAN 24:65"' not in components:
+              raise SystemExit("XPAN label does not follow the current capture orientation.")
+          if "aspectRatios.forEachIndexed" not in quick_settings:
+              raise SystemExit("Quick menu no longer exposes the complete selected-frame catalog.")
+          if 'onRatio = { nextIndex ->' not in main_activity or 'coerceIn(0, aspectRatios.lastIndex)' not in main_activity:
+              raise SystemExit("MainActivity does not persist the selected aspect-ratio index.")
+          if 'putInt("capture_ratio_index", 1)' in main_activity:
+              raise SystemExit("Camera ratio is still forcibly reset to 4:3 on startup or selection.")
+          for token in ["xpanLandscapeUsesACenteredNative65By24Crop", "xpanPortraitUsesTheInverseNative24By65Crop"]:
+              if token not in geometry_tests:
+                  raise SystemExit("Missing native XPan crop regression test: " + token)
+          if "val safeIndex = 1" in screen:
+              raise SystemExit("CameraScreen still overrides selected ratios with the fixed 4:3 index.")
+          print("PASS: XPAN 65:24 / 24:65 selection, persistence, CameraX binding and native center-crop geometry")
           PY
 
       - name: Package complete 6.4.4 application source bundle
@@ -261,6 +282,10 @@ jobs:
             CamUI-src/app/src/main/assets/fonts/SAIRA-OFL.txt \
             CamUI-src/app/src/test/java/com/example/camui/CaptureStorageEstimateTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraScreen.kt \
+            CamUI-src/app/src/main/java/com/example/camui/Components.kt \
+            CamUI-src/app/src/main/java/com/example/camui/QuickSettings.kt \
+            CamUI-src/app/src/main/java/com/example/camui/PhotoOutputGeometry.kt \
+            CamUI-src/app/src/test/java/com/example/camui/PhotoOutputGeometryTest.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraPreviewProcessingEffect.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraChrome.kt \
             CamUI-src/app/src/main/java/com/example/camui/CameraHardwareScanner.kt \

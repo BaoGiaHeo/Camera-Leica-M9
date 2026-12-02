@@ -75,7 +75,9 @@ val aspectRatios = listOf(
     "9:16" to (16f / 9f),
     "3:4" to (4f / 3f),
     "1:1" to 1f,
-    "9:21" to (21f / 9f)
+    "9:21" to (21f / 9f),
+    // XPAN is a 65:24 landscape frame; portrait orientation uses its inverse (24:65).
+    "XPAN 24:65" to (65f / 24f)
 )
 
 /** Returns height / width for the selected frame in its current physical orientation. */
@@ -90,7 +92,8 @@ fun aspectRatioDisplayLabel(index: Int, isLandscape: Boolean): String {
         0 -> if (isLandscape) "16:9" else "9:16"
         1 -> if (isLandscape) "4:3" else "3:4"
         2 -> "1:1"
-        else -> if (isLandscape) "21:9" else "9:21"
+        3 -> if (isLandscape) "21:9" else "9:21"
+        else -> if (isLandscape) "XPAN 65:24" else "XPAN 24:65"
     }
 }
 

@@ -675,16 +675,16 @@ fun CameraScreen(
     val ratioTransitionInProgress = ratioTransitionState != RatioUiTransitionState.Idle
 
     fun changeAspectRatio(nextIndex: Int) {
-        // 3.1.0 removes the aspect-ratio selector; camera preview and output stay at 4:3.
-        val safeIndex = 1
-        if (ratioIdx != 1) onRatio(1)
-        if (nextIndex == 1 || ratioTransitionState != RatioUiTransitionState.Idle) return
+        val selectedIndex = nextIndex.coerceIn(0, aspectRatios.lastIndex)
+        if (selectedIndex == ratioIdx || ratioTransitionState != RatioUiTransitionState.Idle) return
         scope.launch {
             try {
                 ratioTransitionState = RatioUiTransitionState.FadingOut
                 ratioUiAlpha.animateTo(0f, animationSpec = tween(100, easing = FastOutSlowInEasing))
                 ratioTransitionState = RatioUiTransitionState.Swapping
-                onRatio(safeIndex)
+                onRatio(selectedIndex)
+                // The selected ratio is part of the CameraX ViewPort. Give Compose one frame
+                // to publish the new state before the preview/session rebind starts.
                 delay(24L)
                 ratioTransitionState = RatioUiTransitionState.FadingIn
                 ratioUiAlpha.animateTo(1f, animationSpec = tween(120, easing = FastOutSlowInEasing))
@@ -697,8 +697,7 @@ fun CameraScreen(
         }
     }
 
-    // changeAspectRatio() restores the chrome alpha in NonCancellable finally;
-    // no background 100ms polling watchdog is needed for this fixed-4:3 camera UI.
+    // The ratio transition fades the viewfinder chrome while CameraX rebinds the ViewPort.
     // Track camera use-case geometry so the shutter waits until the landscape binding is current.
     var boundCameraRotation by remember { mutableIntStateOf(targetRotation) }
     var boundCameraLandscape by remember { mutableStateOf(DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)) }

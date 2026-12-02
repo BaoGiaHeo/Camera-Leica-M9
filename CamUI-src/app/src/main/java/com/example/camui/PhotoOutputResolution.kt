@@ -29,6 +29,20 @@ internal fun shouldProceedWithLunaDreamTileExport(
     preflightVerified: Boolean
 ): Boolean = !tilePreflightRequired || preflightVerified
 
+internal data class NativeTileStageDurations(
+    val resamplingMs: Long,
+    val jpegEncodingMs: Long
+)
+
+internal fun parseNativeTileStageDurations(result: String?): NativeTileStageDurations? {
+    val value = result ?: return null
+    val match = Regex("TILE_TIMING;nangMs=(\\d+);jpegMs=(\\d+)").matchEntire(value)
+        ?: return null
+    val resampling = match.groupValues[1].toLongOrNull() ?: return null
+    val encoding = match.groupValues[2].toLongOrNull() ?: return null
+    return NativeTileStageDurations(resampling, encoding)
+}
+
 data class PhotoOutputResult(
     val width: Int,
     val height: Int,
@@ -166,7 +180,8 @@ object PhotoOutputResolution {
         targetHeightOverWidth: Float? = null, adaptiveMinimumPixels: Long? = null,
         useNativeTileEncoder: Boolean = false,
         tileModeLabel: String? = null,
-        tileResampler: JpegTileResampler = JpegTileResampler.BILINEAR
+        tileResampler: JpegTileResampler = JpegTileResampler.BILINEAR,
+        onStageDuration: ((String, Long) -> Unit)? = null
     ): PhotoOutputResult? {
         require(targetPixels in MIN_OUTPUT_PIXELS..250_000_000L) {
             "Unsupported output pixel target"
@@ -203,7 +218,8 @@ object PhotoOutputResolution {
                 targetHeightOverWidth = targetHeightOverWidth,
                 minimumPixels = minimumPixels,
                 modeLabel = modeLabel,
-                tileResampler = tileResampler
+                tileResampler = tileResampler,
+                onStageDuration = onStageDuration
             )
         }
         require(tileResampler == JpegTileResampler.BILINEAR) {
@@ -294,6 +310,7 @@ object PhotoOutputResolution {
             }
 
             stageWatchdog?.beginStage("upscale và dựng ảnh đầu ra", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+            val resamplingStartedAtMs = SystemClock.elapsedRealtime()
             output = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
             Canvas(output!!).drawBitmap(
                 src,
@@ -303,11 +320,16 @@ object PhotoOutputResolution {
                     isAntiAlias = true
                 }
             )
+            onStageDuration?.invoke(
+                "Nâng",
+                SystemClock.elapsedRealtime() - resamplingStartedAtMs
+            )
             // Release the source before JPEG compression; the resized output is now complete.
             if (!src.isRecycled) src.recycle()
             source = null
             stageWatchdog?.checkpoint()
             stageWatchdog?.beginStage("mã hóa JPEG", Tuning.LUNA_DREAM_ENCODE_BUDGET_MS)
+            val jpegEncodeStartedAtMs = SystemClock.elapsedRealtime()
 // JPEG_INTERMEDIATE_ALLOWLIST: resolution-conversion staging/backup/rollback JPEG; final capture is written by ImageSink.
             FileOutputStream(temp).use { stream ->
 // JPEG_INTERMEDIATE_ALLOWLIST: resolution-conversion staging/backup/rollback JPEG; final capture is written by ImageSink.
@@ -317,6 +339,10 @@ object PhotoOutputResolution {
                 stream.flush()
                 stream.fd.sync()
             }
+            onStageDuration?.invoke(
+                "Mã hóa",
+                SystemClock.elapsedRealtime() - jpegEncodeStartedAtMs
+            )
             check(temp.length() > 0L)
             val outputTags = tags[ExifInterface.TAG_IMAGE_DESCRIPTION]?.let { description ->
                 val remapped = remapWatermarkVerificationRect(
@@ -334,6 +360,7 @@ object PhotoOutputResolution {
             writeExif(temp, outputTags)
             stageWatchdog?.checkpoint()
             stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.LUNA_DREAM_PUBLISH_BUDGET_MS)
+            val filePublishStartedAtMs = SystemClock.elapsedRealtime()
 
             context.contentResolver.openInputStream(uri)?.use { input ->
 // JPEG_INTERMEDIATE_ALLOWLIST: resolution-conversion staging/backup/rollback JPEG; final capture is written by ImageSink.
@@ -386,6 +413,10 @@ object PhotoOutputResolution {
 
             stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
             verifyStoredOutput(context, uri, width, height)
+            onStageDuration?.invoke(
+                "Ghi file",
+                SystemClock.elapsedRealtime() - filePublishStartedAtMs
+            )
             val actualAspect = width.toDouble() / height.toDouble()
             Log.i(
                 TAG,
@@ -442,7 +473,8 @@ object PhotoOutputResolution {
         targetHeightOverWidth: Float?,
         minimumPixels: Long,
         modeLabel: String,
-        tileResampler: JpegTileResampler
+        tileResampler: JpegTileResampler,
+        onStageDuration: ((String, Long) -> Unit)?
     ): PhotoOutputResult? {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val filePrefix = modeLabel.lowercase(Locale.US).replace(Regex("[^a-z0-9]+"), "-")
@@ -541,7 +573,7 @@ object PhotoOutputResolution {
 
             watchdog.beginStage("nâng ảnh và mã hóa JPEG theo tile 64 hàng", encodeBudgetMs)
             val deadlineMs = SystemClock.elapsedRealtime() + encodeBudgetMs * 2L - 2_000L
-            val nativeFailure = JpegTileEncoder.encode(
+            val nativeTimingResult = JpegTileEncoder.encode(
                 sourcePath = sourceBackup.absolutePath,
                 outputPath = encodedTemp.absolutePath,
                 targetWidth = width,
@@ -554,9 +586,10 @@ object PhotoOutputResolution {
                 resamplerAlgorithm = tileResampler.nativeMode,
                 deadlineElapsedRealtimeMs = deadlineMs
             )
-            check(nativeFailure == null) {
-                nativeFailure ?: "Native JPEG tile encoder không hoàn tất."
-            }
+            val nativeStageDurations = parseNativeTileStageDurations(nativeTimingResult)
+                ?: error(nativeTimingResult ?: "Native JPEG tile encoder không trả về số đo giai đoạn.")
+            onStageDuration?.invoke("Nâng", nativeStageDurations.resamplingMs)
+            onStageDuration?.invoke("Mã hóa", nativeStageDurations.jpegEncodingMs)
             check(encodedTemp.isFile && encodedTemp.length() > 0L) {
                 "Native JPEG tile encoder không tạo được file."
             }
@@ -597,7 +630,7 @@ object PhotoOutputResolution {
                 height = height
             )
             replacing = true
-            val sinkResult = ImageSink.write(context, tileFrame)
+            val sinkResult = ImageSink.write(context, tileFrame, onStageDuration)
             check(sinkResult.written) { "ImageSink không thể xuất JPEG LunaDream 2.0 theo tile." }
             check(sinkResult.marker == if (tileFrame.watermarkPrinted) "FM-WM=1" else "FM-WM=0") {
                 "ImageSink xác minh marker watermark của JPEG tile không thành công: ${sinkResult.marker}"

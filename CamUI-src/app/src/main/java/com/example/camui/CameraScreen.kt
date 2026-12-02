@@ -6442,6 +6442,8 @@ withContext(Dispatchers.Main.immediate) {
                                             selectedFramePreflightCropFailure
                                     CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
                                     android.util.Log.e("FUJI_OUTPUT", lunaDreamFailureReason!!)
+                                } else if (captureUseLunaDream) {
+                                    recordStageDimensions("Sau cắt tỷ lệ")
                                 }
                                 var filterCommittedDuringPreflight = false
                                 val lunaDreamTilePreflightReady =

@@ -349,8 +349,8 @@ internal fun XPro3ModeUi(
 
         // Shift the three hardware keys slightly right and extend their vertical rhythm.
         XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(93f)), albumThumbnail, onGallery)
-        XProMenuButton(Modifier.offset(px(884f), py(174f)).size(px(76f), py(93f)), onSettings)
-        XProStandardButton(Modifier.offset(px(884f), py(326f)).size(px(76f), py(93f)), onReturnToStandard)
+        XProMenuButton(Modifier.offset(px(884f), py(197f)).size(px(76f), py(93f)), onSettings)
+        XProStandardButton(Modifier.offset(px(884f), py(314.5f)).size(px(76f), py(93f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(22.dp)
         Box(
@@ -490,7 +490,7 @@ internal fun XPro3ModeUi(
         XProMinimalZoomKey(
             label = "T",
             secondary = "IN",
-            modifier = Modifier.offset(px(1202f), py(354f)).size(px(76f), py(51f)),
+            modifier = Modifier.offset(px(1202f), py(362.5f)).size(px(76f), py(51f)),
             onHold = { onZoomFrame(1) },
             onHoldEnd = onZoomFinished
         ) {
@@ -500,7 +500,7 @@ internal fun XPro3ModeUi(
         XProMinimalZoomKey(
             label = "W",
             secondary = "OUT",
-            modifier = Modifier.offset(px(1202f), py(417f)).size(px(76f), py(51f)),
+            modifier = Modifier.offset(px(1202f), py(425.5f)).size(px(76f), py(51f)),
             onHold = { onZoomFrame(-1) },
             onHoldEnd = onZoomFinished
         ) {

@@ -202,11 +202,11 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         // AnimatedVisibilityScope. Use screen configuration rather than implicit receivers.
         source = source.replace(
             "private fun BoxWithConstraintsScope.fs(px: Float): TextUnit = (px * maxWidth.value / RW).sp",
-            "@Composable\nprivate fun fs(px: Float): TextUnit = (px * LocalConfiguration.current.screenWidthDp.toFloat() / RW).sp"
+            "@Composable\nprivate fun fs(px: Float): TextUnit = px.sp"
         )
         source = source.replace(
             "private fun BoxWithConstraintsScope.d(px: Float): Dp = maxWidth * (px / RW)",
-            "@Composable\nprivate fun d(px: Float): Dp = (LocalConfiguration.current.screenWidthDp.toFloat() * (px / RW)).dp"
+            "@Composable\nprivate fun d(px: Float): Dp = px.dp"
         )
         source = source.replace(
             "private fun BoxWithConstraintsScope.CameraFilterRow(",
@@ -2065,6 +2065,145 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             source.contains("r(1628f, 587f, 174f, 174f)")) {
             "6.4.5 standard zoom key sizing regression."
         }
+
+        // 6.6.6: camera UI is laid out on a centered, uniform design canvas.
+        // The local density scales geometry to the actual width/height ratio while fontScale
+        // uses the adaptive typography factor, preserving readable HUD labels on phone screens.
+        val generatedImports = listOf(
+            "import androidx.compose.runtime.CompositionLocalProvider",
+            "import androidx.compose.runtime.LaunchedEffect",
+            "import androidx.compose.ui.platform.LocalDensity",
+            "import androidx.compose.ui.unit.Density"
+        )
+        generatedImports.forEach { importLine ->
+            if (!source.contains(importLine)) {
+                source = source.replace("package com.example.camui", "package com.example.camui\n" + importLine)
+            }
+        }
+
+        val standardRootOld = """    BoxWithConstraints(modifier.fillMaxSize().background(if (state.lightUi) Color(0xFFE6E6E6) else Color(0xFF080809))) {
+        if (state.fullscreenPreview) {"""
+        val standardRootNew = """    BoxWithConstraints(modifier.fillMaxSize().background(if (state.lightUi) Color(0xFFE6E6E6) else Color(0xFF080809))) {
+        val configuration = LocalConfiguration.current
+        val baseDensity = LocalDensity.current
+        val adaptiveScale = CameraUiAdaptiveScalePolicy.calculate(
+            availableWidthDp = maxWidth.value,
+            availableHeightDp = maxHeight.value,
+            smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+            densityDpi = configuration.densityDpi,
+            designWidthDp = RW,
+            designHeightDp = RH
+        )
+        val designWidth = RW.dp * adaptiveScale.geometryScale
+        val designHeight = RH.dp * adaptiveScale.geometryScale
+        Box(Modifier.align(Alignment.Center).size(designWidth, designHeight)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density * adaptiveScale.geometryScale,
+                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / adaptiveScale.geometryScale)
+                )
+            ) {
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    if (state.fullscreenPreview) {"""
+        check(source.contains(standardRootOld)) { "6.6.6 standard camera root anchor missing." }
+        source = source.replace(standardRootOld, standardRootNew)
+
+        // The previous generator removed the reticle draw call; remove its empty state
+        // block and replace it with a real animated overlay positioned at the tap point.
+        val afCanvasStart = source.indexOf("            if (!state.hideOsd || state.afState != AfState.IDLE) {")
+        val afCanvasEnd = source.indexOf("\n            if (state.levelVisible)", afCanvasStart)
+        check(afCanvasStart >= 0 && afCanvasEnd > afCanvasStart) {
+            "6.6.6 standard touch-focus canvas block anchor missing."
+        }
+        source = source.substring(0, afCanvasStart) + source.substring(afCanvasEnd)
+
+        val standardHudAnchor = """        if (!state.hideOsd) {
+            
+            Hud(state)
+        }"""
+        val animatedFocusOverlay = """        var lastAfPoint by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+        LaunchedEffect(state.afX, state.afY) {
+            if (state.afX.isFinite() && state.afY.isFinite() &&
+                state.afX in 0f..1f && state.afY in 0f..1f
+            ) {
+                lastAfPoint = Offset(state.afX, state.afY)
+            }
+        }
+        val afPointVisible = state.afX.isFinite() && state.afY.isFinite() &&
+            state.afX in 0f..1f && state.afY in 0f..1f
+        val afReticleColor = when (state.afState) {
+            AfState.LOCKED -> C.Green
+            AfState.FAILED -> C.Red
+            else -> Color(0xFFFFC85A)
+        }
+        AnimatedVisibility(
+            visible = afPointVisible,
+            modifier = r(
+                131f + lastAfPoint.x * 905f - 51f,
+                62f + lastAfPoint.y * 669f - 43f,
+                102f,
+                86f
+            ),
+            enter = fadeIn(tween(145)) + androidx.compose.animation.scaleIn(
+                initialScale = 0.56f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.34f,
+                    stiffness = 420f
+                )
+            ),
+            exit = fadeOut(tween(205)) + androidx.compose.animation.scaleOut(
+                targetScale = 0.62f,
+                animationSpec = androidx.compose.animation.core.spring(
+                    dampingRatio = 0.50f,
+                    stiffness = 460f
+                )
+            )
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                drawReticle(
+                    Offset(size.width * 0.5f, size.height * 0.5f),
+                    size.width / 102f,
+                    afReticleColor
+                )
+            }
+        }
+        if (!state.hideOsd) {
+            
+            Hud(state)
+        }"""
+        check(source.contains(standardHudAnchor)) { "6.6.6 standard HUD/focus overlay insertion anchor missing." }
+        source = source.replace(standardHudAnchor, animatedFocusOverlay)
+
+        // Close the inner BoxWithConstraints, density provider, centered canvas and outer root.
+        val standardRootEndOld = """
+    }
+}
+}
+
+// ---------------------------------------------------------------------
+// 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""
+        val standardRootEndNew = """
+    }
+        }
+    }
+}
+}
+}
+
+// ---------------------------------------------------------------------
+// 11. BẢN THỬ: gọi CameraUiDemo() để xem giao diện chạy được chưa"""
+        check(source.contains(standardRootEndOld)) { "6.6.6 centered standard camera root closing anchor missing." }
+        source = source.replace(standardRootEndOld, standardRootEndNew)
+
+        check(source.contains("CameraUiAdaptiveScalePolicy.calculate(") &&
+            source.contains("val designWidth = RW.dp * adaptiveScale.geometryScale") &&
+            source.contains("fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / adaptiveScale.geometryScale)")
+        ) { "CameraUi normal mode responsive DPI/screen scaling was not generated." }
+        check(source.contains("visible = afPointVisible") &&
+            source.contains("drawReticle(") &&
+            source.contains("dampingRatio = 0.34f") &&
+            source.contains("lastAfPoint = Offset(state.afX, state.afY)")
+        ) { "CameraUi touch-focus reticle or fade/spring animation was not generated." }
 
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()

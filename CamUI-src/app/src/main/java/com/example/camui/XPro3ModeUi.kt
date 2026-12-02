@@ -62,6 +62,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -128,7 +129,18 @@ internal fun XPro3ModeUi(
         // Fit the fixed camera-body design canvas uniformly to the available landscape bounds.
         // Scaling the local density keeps dp geometry and sp typography proportional on each device.
         val baseDensity = LocalDensity.current
-        val designScale = minOf(maxWidth / 1536.dp, maxHeight / 688.dp).coerceAtLeast(0.25f)
+        val configuration = LocalConfiguration.current
+        val adaptiveScale = remember(maxWidth, maxHeight, configuration.smallestScreenWidthDp, configuration.densityDpi) {
+            CameraUiAdaptiveScalePolicy.calculate(
+                availableWidthDp = maxWidth.value,
+                availableHeightDp = maxHeight.value,
+                smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+                densityDpi = configuration.densityDpi,
+                designWidthDp = 1536f,
+                designHeightDp = 688f
+            )
+        }
+        val designScale = adaptiveScale.geometryScale
         val designWidth = 1536.dp * designScale
         val designHeight = 688.dp * designScale
         val horizontalInset = (maxWidth - designWidth) / 2f
@@ -137,7 +149,9 @@ internal fun XPro3ModeUi(
             CompositionLocalProvider(
                 LocalDensity provides Density(
                     density = baseDensity.density * designScale,
-                    fontScale = baseDensity.fontScale
+                    // Keep dp geometry fitted to the canvas, but let typography scale
+                    // more gently so status text remains readable on dense phone screens.
+                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / designScale)
                 )
             ) {
                 Box(Modifier.fillMaxSize()) {
@@ -145,7 +159,7 @@ internal fun XPro3ModeUi(
                     fun py(value: Float): Dp = value.dp
                     val previewContainerWidth = px(748f)
                     val previewContainerHeight = py(552f)
-                    val afReticleSize = py(66f)
+                    val afReticleSize = py(76f)
                     fun spx(value: Float) = value.sp
                     var hudHidden by remember { mutableStateOf(false) }
                     var focusSliderActive by remember { mutableStateOf(false) }
@@ -261,7 +275,7 @@ internal fun XPro3ModeUi(
                     batteryPercent,
                     Modifier.align(Alignment.TopEnd)
                         .padding(end = px(100f), top = py(31f))
-                        .size(px(42f), py(21f))
+                        .size(px(50f), py(25f))
                         .shadow(5.dp, RoundedCornerShape(3.dp), clip = false)
                 )
                 Row(
@@ -284,10 +298,10 @@ internal fun XPro3ModeUi(
                     x = previewContainerWidth * focusReticleX.coerceIn(0f, 1f) - afReticleSize / 2,
                     y = previewContainerHeight * focusReticleY.coerceIn(0f, 1f) - afReticleSize / 2
                 ),
-                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 480f)),
-                exit = fadeOut(tween(220)) + scaleOut(
-                    targetScale = 0.76f,
-                    animationSpec = spring(dampingRatio = 0.55f, stiffness = 420f)
+                enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.58f, animationSpec = spring(dampingRatio = 0.34f, stiffness = 420f)),
+                exit = fadeOut(tween(210)) + scaleOut(
+                    targetScale = 0.58f,
+                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 460f)
                 )
             ) {
                 Canvas(Modifier.size(afReticleSize)) {
@@ -341,7 +355,7 @@ internal fun XPro3ModeUi(
         ) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 Row(
-                        Modifier.fillMaxWidth().height(50.dp)
+                        Modifier.fillMaxWidth().height(54.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF252B2E))
                             .border(1.dp, Color(0xFF3C474B), RoundedCornerShape(8.dp))
@@ -358,7 +372,7 @@ internal fun XPro3ModeUi(
                         Text(
                             modeLabel,
                             color = Color.White,
-                            fontSize = 9.sp,
+                            fontSize = 10.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                             softWrap = false,
@@ -368,7 +382,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(0) ?: "NHIỆT PIN: --°C",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 8.sp,
+                            fontSize = 9.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -417,7 +431,7 @@ internal fun XPro3ModeUi(
                         Modifier.weight(1.90f).fillMaxHeight()
                     )
                     Column(
-                        Modifier.weight(0.80f).height(146.dp)
+                        Modifier.weight(0.80f).height(118.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF252B2E))
                             .border(1.dp, Color(0xFF3C474B), RoundedCornerShape(8.dp))
@@ -454,7 +468,7 @@ internal fun XPro3ModeUi(
                             onFinished = {
                                 if (focusSliderActive) onFocusFinished() else onEvFinished()
                             },
-                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                            modifier = Modifier.fillMaxWidth().height(36.dp)
                         )
                     }
                 }
@@ -465,7 +479,7 @@ internal fun XPro3ModeUi(
         XProMinimalZoomKey(
             label = "T",
             secondary = "IN",
-            modifier = Modifier.offset(px(1202f), py(354f)).size(px(76f), py(68f)),
+            modifier = Modifier.offset(px(1202f), py(348f)).size(px(76f), py(68f)),
             onHold = { onZoomFrame(1) },
             onHoldEnd = onZoomFinished
         ) {
@@ -475,7 +489,7 @@ internal fun XPro3ModeUi(
         XProMinimalZoomKey(
             label = "W",
             secondary = "OUT",
-            modifier = Modifier.offset(px(1202f), py(417f)).size(px(76f), py(68f)),
+            modifier = Modifier.offset(px(1202f), py(430f)).size(px(76f), py(68f)),
             onHold = { onZoomFrame(-1) },
             onHoldEnd = onZoomFinished
         ) {
@@ -562,7 +576,7 @@ private fun XProFilterDisplay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("FUJIFILM FILM SIMULATION", color = Color(0xFF323536), fontSize = 7.sp, fontWeight = FontWeight.Black)
+        Text("FUJIFILM FILM SIMULATION", color = Color(0xFF323536), fontSize = 8.sp, fontWeight = FontWeight.Black)
         Box(
             Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp)
                 .clip(RoundedCornerShape(5.dp))
@@ -782,7 +796,7 @@ private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () ->
             val edge = size.minDimension
             drawCircle(Color.White.copy(alpha = 0.42f), radius = edge * 0.46f, style = Stroke(1.dp.toPx()))
         }
-        Canvas(Modifier.size(20.dp)) {
+        Canvas(Modifier.size(24.dp)) {
             val white = Color.White.copy(alpha = 0.96f)
             val stroke = 1.7.dp.toPx()
             val cx = size.width / 2f
@@ -979,8 +993,8 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        FujiIconGlyph("camera", Modifier.size(22.dp), Color.White.copy(alpha = 0.86f))
-        Text("CAMERA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        FujiIconGlyph("camera", Modifier.size(24.dp), Color.White.copy(alpha = 0.86f))
+        Text("CAMERA", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 

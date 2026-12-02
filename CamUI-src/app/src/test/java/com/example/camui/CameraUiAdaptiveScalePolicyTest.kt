@@ -1,0 +1,50 @@
+package com.example.camui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CameraUiAdaptiveScalePolicyTest {
+    @Test
+    fun phoneLandscapeKeepsUniformGeometryAndBoostsTypography() {
+        val scale = CameraUiAdaptiveScalePolicy.calculate(
+            availableWidthDp = 900f,
+            availableHeightDp = 412f,
+            smallestScreenWidthDp = 412,
+            densityDpi = 420,
+            designWidthDp = 1846f,
+            designHeightDp = 852f
+        )
+        assertEquals(412f / 852f, scale.geometryScale, 0.001f)
+        assertEquals(0.72f, scale.typographyScale, 0.001f)
+        assertTrue(scale.typographyScale > scale.geometryScale)
+    }
+
+    @Test
+    fun compactSmallestWidthStillGetsReadableTextFloor() {
+        val scale = CameraUiAdaptiveScalePolicy.calculate(
+            availableWidthDp = 760f,
+            availableHeightDp = 340f,
+            smallestScreenWidthDp = 350,
+            densityDpi = 320,
+            designWidthDp = 1536f,
+            designHeightDp = 688f
+        )
+        assertEquals(0.66f, scale.typographyScale, 0.001f)
+    }
+
+    @Test
+    fun largeLandscapeUsesScreenAspectWithoutUnboundedTextGrowth() {
+        val scale = CameraUiAdaptiveScalePolicy.calculate(
+            availableWidthDp = 1280f,
+            availableHeightDp = 720f,
+            smallestScreenWidthDp = 720,
+            densityDpi = 560,
+            designWidthDp = 1846f,
+            designHeightDp = 852f
+        )
+        assertTrue(scale.geometryScale > 0.68f)
+        assertTrue(scale.typographyScale <= 1.08f)
+        assertTrue(scale.typographyScale >= scale.geometryScale * 0.8f)
+    }
+}

@@ -92,13 +92,6 @@ internal object WatermarkStage {
         // The renderer adds an outer frame/footer to many templates. Verification covers
         // that footer, not the original photo rectangle, so the coordinate baseline is
         // the known flat template background rather than a differently-sized photo bitmap.
-        val baseline = verificationRegion?.let {
-            encodeWatermarkBaseline(
-                renderedBitmap = bitmap,
-                region = it,
-                backgroundColor = verificationBackgroundColor
-            )
-        }
         Log.i(
             "FUJI_WATERMARK",
             "BASELINE_READY source=${unwatermarkedBitmap.width}x${unwatermarkedBitmap.height} " +
@@ -115,7 +108,9 @@ internal object WatermarkStage {
             intentionalSkip = false,
             verificationRegion = verificationRegion,
             verificationBackgroundColor = verificationBackgroundColor,
-            verificationBaseline = baseline,
+            // ImageSink creates the authoritative baseline from the compressed JPEG.
+            // A native tile frame instead carries the already-verified preflight baseline.
+            verificationBaseline = null,
             photoContentRegion = photoContentRegion
         )
     }
@@ -227,7 +222,33 @@ internal object WatermarkStage {
         )
     }
 
-    internal fun encodeWatermarkBaseline(
+}
+
+/**
+ * One final JPEG sink. Encoders used to build intermediate merge/resize/rollback files
+ * are separate pipeline intermediates and must not publish a final camera photo.
+ */
+internal object ImageSink {
+    private const val TAG = "FUJI_IMAGE_SINK"
+    private const val WATERMARK_COMMENT = "FM-WM=1"
+    private const val SKIPPED_COMMENT = "FM-WM=0"
+
+    data class Result(
+        val written: Boolean,
+        val watermarkPrinted: Boolean,
+        val marker: String,
+        val regionVerified: Boolean?,
+        val encodeDurationMs: Long,
+        val writeDurationMs: Long
+    )
+
+    fun readWatermarkMarker(context: Context, uri: Uri): String? = runCatching {
+        context.contentResolver.openFileDescriptor(uri, "r")?.use {
+            ExifInterface(it.fileDescriptor).getAttribute(ExifInterface.TAG_USER_COMMENT)
+        }
+    }.getOrNull()
+
+    private fun encodeWatermarkBitmapBaseline(
         renderedBitmap: Bitmap,
         region: Rect,
         backgroundColor: Int
@@ -281,31 +302,7 @@ internal object WatermarkStage {
         payload[1] = (changedSamples and 0xff).toByte()
         return Base64.encodeToString(payload, Base64.NO_WRAP)
     }
-}
 
-/**
- * One final JPEG sink. Encoders used to build intermediate merge/resize/rollback files
- * are separate pipeline intermediates and must not publish a final camera photo.
- */
-internal object ImageSink {
-    private const val TAG = "FUJI_IMAGE_SINK"
-    private const val WATERMARK_COMMENT = "FM-WM=1"
-    private const val SKIPPED_COMMENT = "FM-WM=0"
-
-    data class Result(
-        val written: Boolean,
-        val watermarkPrinted: Boolean,
-        val marker: String,
-        val regionVerified: Boolean?,
-        val encodeDurationMs: Long,
-        val writeDurationMs: Long
-    )
-
-    fun readWatermarkMarker(context: Context, uri: Uri): String? = runCatching {
-        context.contentResolver.openFileDescriptor(uri, "r")?.use {
-            ExifInterface(it.fileDescriptor).getAttribute(ExifInterface.TAG_USER_COMMENT)
-        }
-    }.getOrNull()
 
     /**
      * Build the verification baseline from the exact encoded JPEG that will be copied to
@@ -344,7 +341,7 @@ internal object ImageSink {
                             "region=$safe decoded=${decoded.width}x${decoded.height} " +
                             "inSampleSize=${sample.inSampleSize}"
                     )
-                    WatermarkStage.encodeWatermarkBaseline(
+                    encodeWatermarkBitmapBaseline(
                         renderedBitmap = decoded,
                         region = Rect(0, 0, decoded.width, decoded.height),
                         backgroundColor = backgroundColor

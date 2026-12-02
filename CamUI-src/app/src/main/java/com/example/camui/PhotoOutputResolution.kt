@@ -125,18 +125,45 @@ object PhotoOutputResolution {
      * remains the effective image area.
      */
     fun readWatermarkedPhotoContentPixels(context: Context, uri: Uri): Long? = runCatching {
-        val descriptor = context.contentResolver.openFileDescriptor(uri, "r") ?: return@runCatching null
-        descriptor.use {
-            val exif = ExifInterface(it.fileDescriptor)
-            val description = exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty()
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                BitmapFactory.decodeStream(input, null, bounds)
-            } ?: return@runCatching null
-            val rect = parsePhotoContentRect(description, bounds.outWidth, bounds.outHeight)
-                ?: return@runCatching null
-            rect.width().toLong() * rect.height().toLong()
+        // Read EXIF and image bounds through separate, short-lived handles. Some MediaStore
+        // providers behave inconsistently when a file descriptor and input stream are held
+        // open at the same time for the same row.
+        val description = context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            ExifInterface(descriptor.fileDescriptor)
+                .getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty()
+        } ?: return@runCatching null
+
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        // decodeStream() intentionally returns null when inJustDecodeBounds=true. The
+        // authoritative success signal is the dimensions populated in Options, not the
+        // decoder's Bitmap return value. Treating that expected null as failure caused
+        // every watermarked photo-content proof to be rejected on the real capture path.
+        val boundsReadable = context.contentResolver.openInputStream(uri)?.use { input ->
+            BitmapFactory.decodeStream(input, null, bounds)
+            bounds.outWidth > 0 && bounds.outHeight > 0
+        } ?: false
+        if (!boundsReadable) {
+            Log.w(
+                TAG,
+                "PHOTO_CONTENT_RECT_READ_FAILED reason=dimensions uri=$uri " +
+                    "bounds=${bounds.outWidth}x${bounds.outHeight}"
+            )
+            return@runCatching null
         }
+
+        val rect = parsePhotoContentRect(description, bounds.outWidth, bounds.outHeight)
+        if (rect == null) {
+            val markerPresent = description.contains("FM-WM-PHOTO-RECT=")
+            Log.w(
+                TAG,
+                "PHOTO_CONTENT_RECT_READ_FAILED reason=${if (markerPresent) "invalid_rect" else "marker_missing"} " +
+                    "markerPresent=$markerPresent bounds=${bounds.outWidth}x${bounds.outHeight}"
+            )
+            return@runCatching null
+        }
+        rect.width().toLong() * rect.height().toLong()
+    }.onFailure {
+        Log.e(TAG, "Could not read persisted watermark photo-content rectangle uri=$uri", it)
     }.getOrNull()
 
     /**

@@ -69,6 +69,7 @@ import androidx.camera.extensions.ExtensionsManager
 import androidx.camera.view.PreviewView
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.face.FaceDetection
+import com.google.mlkit.vision.face.FaceDetector
 import com.google.mlkit.vision.face.FaceContour
 import com.google.mlkit.vision.face.FaceDetectorOptions
 import com.google.mlkit.vision.face.FaceLandmark
@@ -600,6 +601,26 @@ private fun preferredPhotoRawSize(
     )
 }
 
+private class MlKitFaceDetectorHolder {
+    private var detector: FaceDetector? = null
+    private var disposed = false
+
+    @Synchronized
+    fun install(candidate: FaceDetector) {
+        if (disposed) runCatching { candidate.close() } else detector = candidate
+    }
+
+    @Synchronized
+    fun current(): FaceDetector? = if (disposed) null else detector
+
+    @Synchronized
+    fun close() {
+        disposed = true
+        detector?.let { current -> runCatching { current.close() } }
+        detector = null
+    }
+}
+
 @Composable
 private fun rememberFujiLeatherPainter(): Painter {
     val context = LocalContext.current
@@ -660,23 +681,36 @@ fun CameraScreen(
             Thread(runnable, "FujiCameraAnalysis").apply { isDaemon = true }
         }
     }
-    val faceDetector = remember {
-        FaceDetection.getClient(
-            FaceDetectorOptions.Builder()
-                .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
-                .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
-                .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
-                // Face classification probabilities are not consumed by AF/eye selection.
-                .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
-                .setMinFaceSize(0.08f)
-                .enableTracking()
-                .build()
-        )
+    // Cold ML Kit initialization can scan model metadata; keep that disk work off the UI thread.
+    val faceDetector = remember { MlKitFaceDetectorHolder() }
+    val faceDetectorInitializer = remember {
+        Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "FujiFaceDetectorInit").apply { isDaemon = true }
+        }
     }
     val faceDetectionBusy = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
-    DisposableEffect(faceDetector, analysisExecutor) {
+    DisposableEffect(faceDetector, faceDetectorInitializer, analysisExecutor) {
+        faceDetectorInitializer.execute {
+            val created = runCatching {
+                FaceDetection.getClient(
+                    FaceDetectorOptions.Builder()
+                        .setPerformanceMode(FaceDetectorOptions.PERFORMANCE_MODE_FAST)
+                        .setLandmarkMode(FaceDetectorOptions.LANDMARK_MODE_ALL)
+                        .setContourMode(FaceDetectorOptions.CONTOUR_MODE_ALL)
+                        // Face classification probabilities are not consumed by AF/eye selection.
+                        .setClassificationMode(FaceDetectorOptions.CLASSIFICATION_MODE_NONE)
+                        .setMinFaceSize(0.08f)
+                        .enableTracking()
+                        .build()
+                )
+            }.onFailure {
+                android.util.Log.e("FUJI_FACE_TRACK", "ML Kit face detector initialization failed.", it)
+            }.getOrNull()
+            if (created != null) faceDetector.install(created)
+        }
         onDispose {
-            runCatching { faceDetector.close() }
+            faceDetector.close()
+            faceDetectorInitializer.shutdownNow()
             analysisExecutor.shutdownNow()
         }
     }
@@ -1258,9 +1292,9 @@ fun CameraScreen(
             hasSuppliedCameraLookLutPack(context)
         }
         suppliedCameraLookPackAvailable = suppliedPackAvailable
-        val activeCustomPresets = activeCustomCameraLutIds(context)
-            .map(::customCameraLutPreset)
-            .toSet()
+        val activeCustomPresets = withContext(Dispatchers.IO) {
+            activeCustomCameraLutIds(context)
+        }.map(::customCameraLutPreset).toSet()
         val activeLegacyPresets = builtInCameraLookPresetDefinitions
             .filter { definition ->
                 suppliedCameraLookLutIndex(definition.id) == null || suppliedPackAvailable
@@ -3398,8 +3432,10 @@ fun CameraScreen(
                         if (!cameraScreenVisibleState.value) return@Analyzer
                         // Deep Camera2 ZSL ingestion stays disabled with deepBurstEligible=false.
                         // Copying YUV frames every 160 ms had no active consumer and wasted CPU/RAM.
+                        val activeFaceDetector = faceDetector.current()
                         val faceDetectionNowMs = SystemClock.elapsedRealtime()
-                        if (useMlFaceDetectionState.value &&
+                        if (activeFaceDetector != null &&
+                            useMlFaceDetectionState.value &&
                             shouldRunFaceDetectionFrame(
                                 nowMs = faceDetectionNowMs,
                                 lastStartedAtMs = lastFaceDetectionStartAtMs,
@@ -3415,7 +3451,7 @@ fun CameraScreen(
                             val mediaImage = image.image
                             if (mediaImage != null) {
                                 val faceTask = runCatching {
-                                    faceDetector.process(
+                                    activeFaceDetector.process(
                                         InputImage.fromMediaImage(mediaImage, image.imageInfo.rotationDegrees)
                                     )
                                 }.getOrNull()

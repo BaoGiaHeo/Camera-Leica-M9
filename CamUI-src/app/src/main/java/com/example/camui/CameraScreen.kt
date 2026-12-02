@@ -10278,8 +10278,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onToolbox = { showQuick = false; onOpenToolbox() },
                 onWatermarkPanel = { showQuick = false; onOpenWatermarkPanel() },
                 watermarkEnabled = WatermarkPreferences.isEnabled(appPrefs),
-                watermarkLayoutLabel = when (WatermarkLayoutType.fromPreference(appPrefs.getString("watermark_template", "modern"))) {
-                    WatermarkLayoutType.MODERN -> stringResource(R.string.watermark_layout_modern)
+                watermarkLayoutLabel = when (WatermarkLayoutType.fromPreference(appPrefs.getString("watermark_template", "bar"))) {
                     WatermarkLayoutType.BAR -> stringResource(R.string.watermark_layout_bar)
                     WatermarkLayoutType.CAPTION -> stringResource(R.string.watermark_layout_caption)
                     WatermarkLayoutType.GALLERY -> stringResource(R.string.watermark_layout_gallery)

@@ -3591,11 +3591,11 @@ fun applyCameraWatermark(
         location = preferences.getBoolean("watermark_field_location", legacyLocationEnabled),
         filter = preferences.getBoolean("watermark_field_filter", true)
     )
-    val storedWatermarkLayout = preferences.getString("watermark_template", "modern")
+    val storedWatermarkLayout = preferences.getString("watermark_template", "bar")
     val effectiveWatermarkLayout = WatermarkLayoutType.fromPreference(storedWatermarkLayout)
     if (storedWatermarkLayout?.lowercase() in setOf("black", "e", "lcd_osd")) {
         preferences.edit()
-            .putString("watermark_template", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.MODERN))
+            .putString("watermark_template", WatermarkLayoutType.preferenceValue(WatermarkLayoutType.BAR))
             .apply()
     }
     val settings = WatermarkLayoutSettings(

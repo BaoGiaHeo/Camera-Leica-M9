@@ -146,6 +146,72 @@ class LunaDreamFinalExportMatrixTest {
         }
     }
 
+    @Test
+    fun ordinaryProModeStillPrintsAndVerifiesWatermark() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val resolver = context.contentResolver
+        val prefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+        val originalPreferences = prefs.all.toMap()
+        val source = Bitmap.createBitmap(640, 480, Bitmap.Config.ARGB_8888)
+        val uri = createPendingImage(context, "ordinary-pro-watermark")
+        try {
+            Canvas(source).apply {
+                drawColor(Color.rgb(52, 64, 78))
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = Color.WHITE
+                    textSize = 42f
+                }
+                drawText("STANDARD PRO", 42f, 210f, paint)
+                paint.color = Color.rgb(202, 150, 92)
+                paint.strokeWidth = 7f
+                drawLine(28f, 35f, 600f, 450f, paint)
+            }
+            assertTrue(prefs.edit()
+                .putBoolean(WatermarkPreferences.KEY_ENABLED, true)
+                .putString("lunadream_mode", "off")
+                .putString("nightshot_mode", "off")
+                .putString("camera_mode", "Pro")
+                .putString("selected_filter", "None")
+                .putString("watermark_template", "bar")
+                .putString("watermark_style", "White")
+                .putBoolean("watermark_appearance_mapping_v1", true)
+                .putBoolean("watermark_invert", false)
+                .putInt("watermark_size_step", 0)
+                .putString("watermark_save_mode", "watermarked")
+                .putString("watermark_brand", "fujifilm")
+                .putString("watermark_custom_model", "TEST CAMERA")
+                .putBoolean("watermark_location_enabled", false)
+                .putBoolean("watermark_field_location", false)
+                .putBoolean("watermark_field_name", true)
+                .putBoolean("watermark_field_lens", true)
+                .putBoolean("watermark_field_focal", true)
+                .putBoolean("watermark_field_aperture", true)
+                .putBoolean("watermark_field_shutter", true)
+                .putBoolean("watermark_field_iso", true)
+                .putBoolean("watermark_field_date", true)
+                .putBoolean("watermark_field_clock", false)
+                .putBoolean("watermark_field_filter", true)
+                .commit())
+            resolver.openOutputStream(uri, "wt")?.use { output ->
+                assertTrue(source.compress(Bitmap.CompressFormat.JPEG, 96, output))
+            } ?: throw AssertionError("Could not open standard Pro JPEG destination")
+
+            assertTrue(
+                "Standard Pro finalizer failed",
+                WatermarkFinalizer.ensure(
+                    context, uri, "24 mm", "f/1.8", "1/125 s", "200",
+                    captureTimestampMillis = System.currentTimeMillis()
+                )
+            )
+            assertEquals("FM-WM=1", ImageSink.readWatermarkMarker(context, uri))
+            assertTrue(ImageSink.verifyStoredWatermark(context, uri))
+        } finally {
+            if (!source.isRecycled) source.recycle()
+            resolver.delete(uri, null, null)
+            restorePreferences(prefs, originalPreferences)
+        }
+    }
+
     private fun createPendingImage(context: Context, name: String): Uri {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, "$name.jpg")

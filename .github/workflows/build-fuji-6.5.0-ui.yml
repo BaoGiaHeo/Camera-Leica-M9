@@ -111,11 +111,11 @@ jobs:
               'statsLines.getOrNull(2)',
               'val designScale = minOf(maxWidth / 1536.dp, maxHeight / 688.dp)',
               'XProMinimalZoomKey(',
-              'size(px(76f), py(68f))',
+              'size(px(76f), py(51f))',
               'px(1280f), py(406f)',
-              'fontSize = spx(13f)',
+              'fontSize = spx(23f)',
               'Modifier.weight(1.90f).fillMaxHeight()',
-              'Modifier.weight(0.80f).height(146.dp)',
+              'Modifier.weight(0.80f).height(84.dp)',
               '.shadow(5.dp, RoundedCornerShape(3.dp), clip = false)',
               'XProMinimalZoomKey(',
               'Color(0xFF202629)',
@@ -126,6 +126,12 @@ jobs:
               raise SystemExit("X-Pro 3 HUD/layout regression: " + ", ".join(missing))
           if 'XProHorizontalControl(' in xpro:
               raise SystemExit("X-Pro 3 must not render the SS/ISO/K slider column.")
+          if xpro.count('fontSize = spx(23f)') != 3:
+              raise SystemExit("All three X-Pro preview HUD values must use the enlarged typography.")
+          if xpro.count('size(px(76f), py(93f))') != 3:
+              raise SystemExit("Album/Menu/CAMERA physical keys must share the same 76x93dp design bounds.")
+          if xpro.count('size(px(76f), py(51f))') != 2:
+              raise SystemExit("T/W zoom keys must share 76x51dp bounds, leaving the requested 12dp gap.")
           if 'hudHidden = previewHudHidden' in screen or 'onHud = { cameraUiActions.onFullscreenPreview() }' in screen:
               raise SystemExit("X-Pro 3 HUD is incorrectly shared with the default camera HUD.")
           print("PASS: independent X-Pro HUD, expanded filter swipe area, EV ruler, adaptive DPI canvas, default zoom keys and shutter")
@@ -135,8 +141,8 @@ jobs:
               'px(884f), py(174f)',
               'px(884f), py(326f)',
               'size(px(76f), py(93f))',
-              'size(px(76f), py(139f))',
-              'size(px(76f), py(70f))',
+              'size(px(76f), py(93f))',
+              'size(px(76f), py(93f))',
               'Modifier.fillMaxSize().padding(6.dp)',
               'Text("CAMERA"',
               'val gap = size.minDimension * 0.19f'

@@ -94,7 +94,7 @@ internal object WatermarkStage {
         // the known flat template background rather than a differently-sized photo bitmap.
         Log.i(
             "FUJI_WATERMARK",
-            "BASELINE_READY source=${unwatermarkedBitmap.width}x${unwatermarkedBitmap.height} " +
+            "WATERMARK_RENDERED source=${unwatermarkedBitmap.width}x${unwatermarkedBitmap.height} " +
                 "rendered=${bitmap.width}x${bitmap.height} region=$verificationRegion photo=$photoContentRegion"
         )
         return WatermarkedFrame.fromWatermarkStage(
@@ -318,7 +318,7 @@ internal object ImageSink {
         require(encodedJpeg.isFile && encodedJpeg.length() > 0L) {
             "Cannot create watermark baseline from an empty JPEG"
         }
-        encodedJpeg.inputStream().use { source ->
+        return encodedJpeg.inputStream().use { source ->
             val decoder = BitmapRegionDecoder.newInstance(source, false)
                 ?: error("Cannot decode the encoded JPEG watermark region")
             try {

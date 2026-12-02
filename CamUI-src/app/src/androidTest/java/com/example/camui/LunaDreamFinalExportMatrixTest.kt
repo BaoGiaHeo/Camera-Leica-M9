@@ -107,6 +107,7 @@ class LunaDreamFinalExportMatrixTest {
                                 )
                                 assertNotNull("Selected frame crop failed for $caseName", cropped)
 
+                                var filterCommitted = false
                                 val finalized = WatermarkFinalizer.ensure(
                                     context = context,
                                     uri = uri,
@@ -114,9 +115,14 @@ class LunaDreamFinalExportMatrixTest {
                                     aperture = "f/1.8",
                                     shutter = "1/125 s",
                                     iso = "200",
-                                    captureTimestampMillis = System.currentTimeMillis()
+                                    captureTimestampMillis = System.currentTimeMillis(),
+                                    onFilterCommitted = { applied -> filterCommitted = applied }
                                 )
                                 assertTrue("Common finalizer failed for $caseName", finalized)
+                                if (!filter.equals("None", ignoreCase = true)) {
+                                    assertTrue("Selected filter pixels were not committed for $caseName",
+                                        filterCommitted)
+                                }
 
                                 val expectedMarker = if (watermarkEnabled) "FM-WM=1" else "FM-WM=0"
                                 assertEquals("Marker mismatch for $caseName",

@@ -4447,7 +4447,7 @@ fun CameraScreen(
                                     ) else "AUTO",
                                     if (manualSensorSupported) effectiveIso.toString() else "AUTO",
                                                                         onStageDuration = { stage, duration ->
-                                        recordStageDuration(stage, duration)
+                                        exportStageDurations[stage] = duration
                                     },
                                     captureTimestampMillis = captureTimestampMillis
                                 )
@@ -5011,7 +5011,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 bracketAperture,
                                 if (useHdrBracket) "HDR Bracketing" else "Focus Stack",
                                 latestCamera2Iso.get().takeIf { it > 0 }?.toString() ?: "AUTO",
-                                                                onStageDuration = { stage, duration -> recordStageDuration(stage, duration) },
+                                                                onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
                                 captureTimestampMillis = captureTimestampMillis
                             )
                         }.onFailure {

@@ -18,7 +18,7 @@ class FujiLeatherTextureDecodeTest {
         }
 
         assertNotNull("The bundled leather WebP must decode with BitmapFactory", bitmap)
-        assertEquals(640, bitmap!!.width)
-        assertEquals(303, bitmap.height)
+        assertEquals(1600, bitmap!!.width)
+        assertEquals(758, bitmap.height)
     }
 }

@@ -29,7 +29,7 @@ jobs:
           set -euo pipefail
           asset="CamUI-src/app/src/main/res/drawable-nodpi/fuji_leather_texture.webp"
           test -s "$asset"
-          file "$asset" | grep -q "640x303"
+          file "$asset" | grep -q "1600x758"
           python3 - "$asset" <<'PY'
           import pathlib, sys
           data = pathlib.Path(sys.argv[1]).read_bytes()
@@ -39,7 +39,7 @@ jobs:
           print(f"WEBP_PAYLOAD_VALID: {len(data)} bytes")
           PY
           echo "LEATHER_TEXTURE_SHA256=$(sha256sum "$asset" | cut -d ' ' -f 1)"
-          echo "LEATHER_TEXTURE_OK: 640x303 WebP"
+          echo "LEATHER_TEXTURE_OK: 1600x758 WebP"
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:

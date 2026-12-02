@@ -948,13 +948,18 @@ private fun XProLunaModeSelector(
                     "luna20" to "LUNA\nDREAM 2.0",
                     "luna10" to "LUNA\nDREAM 1.0",
                     "raw" to "RAW",
-                    "off" to "ORIGINAL"
+                    "off" to "NGUYÊN BẢN"
                 ).forEach { (mode, text) ->
+                    val optionInteraction = remember(mode) { MutableInteractionSource() }
+                    val optionScale = xProPressScale(optionInteraction)
                     Box(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
+                        Modifier.weight(1f).fillMaxHeight()
+                            .graphicsLayer { scaleX = optionScale; scaleY = optionScale }
+                            .shadow(5.dp, RoundedCornerShape(10.dp), clip = false)
+                            .clip(RoundedCornerShape(10.dp))
                             .background(if (selectedMode == mode) Color(0xFF31585A) else Color(0xFF2B3235))
                             .border(1.dp, if (selectedMode == mode) Color(0xFF91D3CC) else Color(0xFF566166), RoundedCornerShape(8.dp))
-                            .clickable {
+                            .clickable(interactionSource = optionInteraction, indication = null) {
                                 if (selectedMode == mode) onToggle() else onSelect(mode)
                             },
                         contentAlignment = Alignment.Center
@@ -962,12 +967,16 @@ private fun XProLunaModeSelector(
                         Text(text, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 9.5.sp, maxLines = 2)
                     }
                 }
+                val collapseInteraction = remember { MutableInteractionSource() }
+                val collapseScale = xProPressScale(collapseInteraction)
                 Box(
                     Modifier.width(17.dp).fillMaxHeight()
+                        .graphicsLayer { scaleX = collapseScale; scaleY = collapseScale }
+                        .shadow(5.dp, RoundedCornerShape(7.dp), clip = false)
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF30383B))
                         .border(1.dp, Color(0xFF596468), RoundedCornerShape(7.dp))
-                        .clickable(onClick = onToggle),
+                        .clickable(interactionSource = collapseInteraction, indication = null, onClick = onToggle),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("⌃", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)

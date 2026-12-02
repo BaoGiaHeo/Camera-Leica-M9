@@ -469,6 +469,14 @@ jobs:
             > emulator-artifacts/watermark-round-trip-instrumentation.txt 2>&1
           grep -Eq "OK \\([0-9]+ tests?\\)" emulator-artifacts/watermark-round-trip-instrumentation.txt
 
+          # Verify both LunaDream preference modes, WM on/off and None/Classic Chrome
+          # through the same production WatermarkFinalizer and ImageSink on 3 frame ratios.
+          timeout 180s adb -s emulator-5554 shell am instrument -w -r \
+            -e class com.example.camui.LunaDreamFinalExportMatrixTest \
+            com.fujiflim.mode.test/androidx.test.runner.AndroidJUnitRunner \
+            > emulator-artifacts/lunadream-final-export-matrix.txt 2>&1
+          grep -Eq "OK \\([0-9]+ tests?\\)" emulator-artifacts/lunadream-final-export-matrix.txt
+
           adb -s emulator-5554 shell pm grant com.fujiflim.mode android.permission.CAMERA
           adb -s emulator-5554 logcat -c
           timeout 45s adb -s emulator-5554 shell am start -W -n com.fujiflim.mode/com.example.camui.MainActivity > emulator-artifacts/start-result.txt 2>&1

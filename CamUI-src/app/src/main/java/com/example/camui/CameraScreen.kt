@@ -6611,18 +6611,30 @@ withContext(Dispatchers.Main.immediate) {
                                 }
                                 val outputResolutionApplied = outputResolutionResult != null
                                 if (strictHighResolutionModelSelected && lunaDreamApplied && !outputResolutionApplied) {
-                                    captureRejectionReason = CaptureRejectionReason.OUTPUT_PIXEL_COUNT
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
-                                    lunaDreamFailureReason =
-                                        "Không tạo được JPEG nội suy đúng kích thước cho $captureLunaDreamModeLabel; không lưu ảnh sai MP."
+                                    val preflightRejected = !lunaDreamTilePreflightReady
+                                    captureRejectionReason = if (preflightRejected) {
+                                        CaptureRejectionReason.OUTPUT_PREFLIGHT
+                                    } else {
+                                        CaptureRejectionReason.OUTPUT_PROCESSING
+                                    }
+                                    lunaDreamFailureReason = if (preflightRejected) {
+                                        "Ảnh ghép chưa vượt qua xác minh bộ lọc/watermark trước khi nâng $captureLunaDreamModeLabel; không được chạy tile hoặc lưu ảnh chưa xác minh."
+                                    } else {
+                                        "Không hoàn tất bước nâng/xuất JPEG của $captureLunaDreamModeLabel; ảnh nguồn chưa đạt điều kiện đầu ra nên không được lưu."
+                                    }
                                     LunaDreamDiagnostics.record(
                                         context,
-                                        "OUTPUT_MP_NOT_CREATED",
-                                        "mode=$captureLunaDreamModeLabel; reason=$lunaDreamFailureReason"
+                                        if (preflightRejected) "OUTPUT_PREFLIGHT_REJECTED" else "OUTPUT_PROCESSING_FAILED",
+                                        "mode=$captureLunaDreamModeLabel; preflightVerified=$lunaDreamTilePreflightReady; " +
+                                            "dimensions=${rejectedOutputDimensions.first}x${rejectedOutputDimensions.second}; reason=$lunaDreamFailureReason"
                                     )
-                                    error("LUNADREAM_OUTPUT_MP_REJECTED: $lunaDreamFailureReason")
+                                    error(
+                                        (if (preflightRejected) "LUNADREAM_PREFLIGHT_REJECTED: "
+                                        else "LUNADREAM_OUTPUT_PROCESSING_REJECTED: ") + lunaDreamFailureReason
+                                    )
                                 }
                                 if (captureUseLunaDream20 || captureUseNightShot) {
                                     val actualPixels = outputResolutionResult?.actualPixels ?: runCatching {

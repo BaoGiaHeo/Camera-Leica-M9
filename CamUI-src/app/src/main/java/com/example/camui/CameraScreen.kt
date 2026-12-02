@@ -348,7 +348,7 @@ private fun playSystemShutterFallback() {
 }
 
 private fun playConfiguredShutterSound(context: Context) {
-    val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+    val preferences = (context.findHostActivity() ?: context).getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     if (!preferences.getBoolean("shutter_sound_enabled", true)) {
         android.util.Log.d("LUNADREAM_SHUTTER", "SKIP shutter sound disabled by user")
         return
@@ -656,6 +656,10 @@ fun CameraScreen(
     cameraScreenVisible: Boolean = true
 ) {
     val context = LocalContext.current
+    // Reuse the Activity context whose preferences MainActivity opened before Compose starts.
+    // The localized LocalContext wrapper has a separate SharedPreferences cache; its first
+    // getSharedPreferences() call caused a multi-second stall during initial camera composition.
+    val preferencesContext = remember(context) { context.findHostActivity() ?: context }
     LaunchedEffect(Unit) {
         SystemShutterSoundFallback.preload()
     }
@@ -776,7 +780,7 @@ fun CameraScreen(
     var boundCameraRotation by remember { mutableIntStateOf(targetRotation) }
     var boundCameraLandscape by remember { mutableStateOf(DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)) }
     val focusPeakingEnabled = rememberUpdatedState(focusPeaking)
-    val facePreferences = remember { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
+    val facePreferences = remember(preferencesContext) { preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
     var faceTrackingMode by remember {
         mutableStateOf(
             facePreferences.getString(
@@ -840,7 +844,7 @@ fun CameraScreen(
             ?: sensorManager?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
     }
     var levelEnabled by remember {
-        mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0)
+        mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0)
             .getBoolean("viewfinder_level_enabled", true))
     }
     val horizonRollDegreesState = remember { mutableFloatStateOf(0f) }
@@ -920,7 +924,7 @@ fun CameraScreen(
             onDispose { sensorManager.unregisterListener(listener) }
         }
     }
-    var zebraEnabled by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getBoolean("viewfinder_zebra_enabled", false)) }
+    var zebraEnabled by remember { mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0).getBoolean("viewfinder_zebra_enabled", false)) }
 
     var batteryPercent by remember { mutableIntStateOf(-1) }
     var batteryCharging by remember { mutableStateOf(false) }
@@ -1013,7 +1017,7 @@ fun CameraScreen(
         if (!hasCam) permissionLauncher.launch(Manifest.permission.CAMERA)
     }
 
-    val appPrefs = remember { context.getSharedPreferences("fujifilm_settings", 0) }
+    val appPrefs = remember(preferencesContext) { preferencesContext.getSharedPreferences("fujifilm_settings", 0) }
     // Standard camera viewfinder intentionally has no composition grid.
     // X-Pro 3 owns its fixed 3x3 reference grid in XPro3ModeUi.
     var livePhotoEnabled by remember {
@@ -1239,7 +1243,7 @@ fun CameraScreen(
     var shutterButtonBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var filterDialogVisible by remember { mutableStateOf(false) }
     var nightShotTonePadVisible by remember { mutableStateOf(false) }
-    var activeFilter by remember { mutableStateOf(context.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
+    var activeFilter by remember { mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
     val camera310FilterPresets = remember(context, suppliedCameraLookPackAvailable) {
@@ -1286,7 +1290,7 @@ fun CameraScreen(
         appPrefs.edit().putString("lunadream_mode", lunaDreamMode).apply()
     }
     LaunchedEffect(Unit) {
-        val filterPrefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+        val filterPrefs = preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
         val storedFilter = filterPrefs.getString("selected_filter", "None") ?: "None"
         val suppliedPackAvailable = withContext(Dispatchers.IO) {
             hasSuppliedCameraLookLutPack(context)
@@ -10863,8 +10867,8 @@ private fun FilterLookDialog(
     var showAdjustmentControls by remember { mutableStateOf(false) }
     var showTonePad by remember { mutableStateOf(true) }
     var customPreviewRevision by remember { mutableIntStateOf(0) }
-    val recipePrefs = remember(context) {
-        context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+    val recipePrefs = remember(preferencesContext) {
+        preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     }
     var customHighlights by remember {
         mutableFloatStateOf(recipePrefs.getFloat("film_custom_highlight", 0f).coerceIn(-1f, 1f))
@@ -11402,8 +11406,9 @@ private fun NightShotTonePadReview(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    val settings = remember(context) {
-        context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+    val preferencesContext = remember(context) { context.findHostActivity() ?: context }
+    val settings = remember(preferencesContext) {
+        preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     }
     var point by remember(settings) {
         mutableStateOf(

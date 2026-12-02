@@ -326,16 +326,29 @@ class MainActivity : AppCompatActivity() {
                 val bootSplashAlpha = remember { Animatable(1f) }
                 LaunchedEffect(Unit) {
                     // Keep the camera/preview bound while an optional user-selected boot sound plays.
-                    val bootPrefs = getSharedPreferences("fujifilm_settings", MODE_PRIVATE)
-                    val bootUri = bootPrefs.getString("boot_sound_uri", null)
+                    // Reuse the preferences instance opened by onCreate before Compose starts.
+                    val bootUri = settingsPrefs.getString("boot_sound_uri", null)
+                    android.util.Log.i(
+                        "FUJI_BOOT_SPLASH",
+                        "SPLASH_START soundSelected=${!bootUri.isNullOrBlank()}"
+                    )
                     if (bootUri.isNullOrBlank()) {
                         delay(1_000L)
                     } else {
-                        val played = BootSoundEngine.play(this@MainActivity, bootUri)
-                        if (!played) delay(1_000L)
+                        // A broken document provider must not leave the boot screen covering
+                        // the camera indefinitely if MediaPlayer never reports prepare/error.
+                        val played = kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                            BootSoundEngine.play(this@MainActivity, bootUri)
+                        }
+                        if (played == null) {
+                            android.util.Log.w("FUJI_BOOT_SPLASH", "Boot audio preparation timed out; releasing player")
+                        } else if (!played) {
+                            delay(1_000L)
+                        }
                     }
                     bootSplashAlpha.animateTo(0f, tween(160, easing = FastOutSlowInEasing))
                     bootSplashVisible = false
+                    android.util.Log.i("FUJI_BOOT_SPLASH", "SPLASH_HIDDEN")
                 }
                 var page by remember { mutableStateOf("camera") }
                 val pageTransitionScope = rememberCoroutineScope()

@@ -468,9 +468,18 @@ jobs:
             fi
             sleep 1
           done
-          # MainActivity's first frame may still be the 1-second boot-logo overlay.
-          # Allow the splash fade and camera composition to finish before inspection.
-          sleep 2
+          # Wait until the Compose boot overlay actually clears, not just until the Activity
+          # draws its first frame. A cold SharedPreferences read can delay the splash coroutine
+          # while CameraScreen has already emitted preview/session logs.
+          splash_hidden=0
+          for i in $(seq 1 40); do
+            if adb -s emulator-5554 logcat -d -v brief -s FUJI_BOOT_SPLASH:I 2>/dev/null | grep -q "SPLASH_HIDDEN"; then
+              splash_hidden=1
+              break
+            fi
+            sleep 0.5
+          done
+          sleep 1
           adb -s emulator-5554 shell pidof com.fujiflim.mode > emulator-artifacts/app-pid.txt 2>&1 || true
           adb -s emulator-5554 exec-out screencap -p > emulator-artifacts/camera-startup.png 2> emulator-artifacts/screencap-error.txt || true
           adb -s emulator-5554 logcat -d -v threadtime -t 12000 > emulator-artifacts/logcat-startup.txt 2>&1 || true
@@ -486,11 +495,27 @@ jobs:
             echo "camera_composition_not_confirmed=1" > emulator-artifacts/result.txt
             exit 25
           fi
+          if [ "$splash_hidden" -ne 1 ] || ! grep -q "FUJI_BOOT_SPLASH.*SPLASH_HIDDEN" emulator-artifacts/logcat-startup.txt; then
+            echo "boot_splash_not_hidden=1" > emulator-artifacts/result.txt
+            exit 27
+          fi
           if ! grep -q "FUJI_ZOOM_PREVIEW_TRANSFORM" emulator-artifacts/logcat-startup.txt; then
             echo "camera_preview_layout_not_confirmed=1" > emulator-artifacts/result.txt
             exit 26
           fi
-          echo "PASS: WebP decode, splash completed, CameraScreen composed and preview layout reported" > emulator-artifacts/result.txt
+          python3 - <<'PY'
+          from PIL import Image
+          image = Image.open("emulator-artifacts/camera-startup.png").convert("RGB").resize((80, 45))
+          pixels = list(image.getdata())
+          near_white = sum(1 for r, g, b in pixels if r > 238 and g > 238 and b > 238)
+          ratio = near_white / max(1, len(pixels))
+          with open("emulator-artifacts/screenshot-check.txt", "w") as report:
+              report.write(f"near_white_ratio={ratio:.4f} sampled_pixels={len(pixels)}\\n")
+          if ratio > 0.80:
+              raise SystemExit(f"Screenshot still resembles the white boot splash (near-white ratio {ratio:.3f}).")
+          print(f"PASS: camera screenshot is not the white boot splash (near-white ratio {ratio:.3f})")
+          PY
+          echo "PASS: WebP decode, splash hidden, CameraScreen composed, preview reported and screenshot is not boot logo" > emulator-artifacts/result.txt
       - name: Upload emulator inspection
         if: always()
         uses: actions/upload-artifact@v4

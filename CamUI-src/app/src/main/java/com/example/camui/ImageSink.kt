@@ -227,6 +227,57 @@ internal object WatermarkStage {
         )
     }
 
+    /**
+     * Build the verification baseline from the exact encoded JPEG that will be copied to
+     * MediaStore. This deliberately uses the same BitmapRegionDecoder + inSampleSize path
+     * as verifyWatermarkRegion(); sampling an uncompressed full-resolution Bitmap here
+     * would compare a sharp source pixel with a downsampled/averaged JPEG pixel later.
+     */
+    private fun encodeWatermarkBaseline(
+        encodedJpeg: File,
+        region: Rect,
+        backgroundColor: Int
+    ): String {
+        require(encodedJpeg.isFile && encodedJpeg.length() > 0L) {
+            "Cannot create watermark baseline from an empty JPEG"
+        }
+        encodedJpeg.inputStream().use { source ->
+            val decoder = BitmapRegionDecoder.newInstance(source, false)
+                ?: error("Cannot decode the encoded JPEG watermark region")
+            try {
+                val safe = Rect(
+                    region.left.coerceIn(0, decoder.width - 1),
+                    region.top.coerceIn(0, decoder.height - 1),
+                    region.right.coerceIn(1, decoder.width),
+                    region.bottom.coerceIn(1, decoder.height)
+                )
+                require(safe.width() > 1 && safe.height() > 1) {
+                    "Encoded JPEG watermark verification region is empty"
+                }
+                val sample = BitmapFactoryOptions.regionSample(safe.width(), safe.height())
+                val decoded = decoder.decodeRegion(safe, sample)
+                    ?: error("Cannot decode the encoded JPEG watermark samples")
+                try {
+                    Log.i(
+                        "FUJI_WATERMARK",
+                        "JPEG_BASELINE_SOURCE fileBytes=${encodedJpeg.length()} " +
+                            "region=$safe decoded=${decoded.width}x${decoded.height} " +
+                            "inSampleSize=${sample.inSampleSize}"
+                    )
+                    encodeWatermarkBaseline(
+                        renderedBitmap = decoded,
+                        region = Rect(0, 0, decoded.width, decoded.height),
+                        backgroundColor = backgroundColor
+                    )
+                } finally {
+                    if (!decoded.isRecycled) decoded.recycle()
+                }
+            } finally {
+                decoder.recycle()
+            }
+        }
+    }
+
     private fun encodeWatermarkBaseline(
         renderedBitmap: Bitmap,
         region: Rect,
@@ -353,6 +404,16 @@ internal object ImageSink {
             }
 
             val finalInput = encodedJpeg ?: temp ?: error("ImageSink has no encoded JPEG source")
+            // Generate the baseline from the JPEG bytes that are about to be published.
+            // It uses the exact same region decoder, crop and sample-size policy as the
+            // post-write verifier, so a correct watermark is not rejected merely because
+            // one side sampled a full-resolution pixel and the other side sampled a
+            // downsampled JPEG pixel.
+            val verificationBaseline = if (frame.watermarkPrinted) {
+                val region = frame.verificationRegion
+                    ?: error("Watermark verification region is missing before final JPEG write")
+                encodeWatermarkBaseline(finalInput, region, frame.verificationBackgroundColor)
+            } else null
             val writeStarted = android.os.SystemClock.elapsedRealtime()
             val written = context.contentResolver.openOutputStream(frame.uri, "wt")?.use { destination ->
                 finalInput.inputStream().use { it.copyTo(destination) }
@@ -363,7 +424,11 @@ internal object ImageSink {
             // Verify the actual JPEG bytes after replacement and BEFORE writing FM-WM=1.
             // An EXIF marker can no longer make a missing watermark look successful.
             val regionVerified = if (frame.watermarkPrinted) {
-                frame.verificationRegion?.let { region -> frame.verificationBaseline?.let { baseline -> verifyWatermarkRegion(context, frame.uri, region, baseline) } } == true
+                frame.verificationRegion?.let { region ->
+                    verificationBaseline?.let { baseline ->
+                        verifyWatermarkRegion(context, frame.uri, region, baseline)
+                    }
+                } == true
             } else null
             val verifiedMarker = when {
                 frame.watermarkPrinted && regionVerified == true -> WATERMARK_COMMENT
@@ -379,7 +444,7 @@ internal object ImageSink {
                 verifiedMarker,
                 frame.verificationRegion.takeIf { regionVerified == true },
                 frame.verificationBackgroundColor,
-                frame.verificationBaseline,
+                verificationBaseline,
                 frame.photoContentRegion
             )
             // FileProvider is a private staging/self-test URI, not a MediaStore row.

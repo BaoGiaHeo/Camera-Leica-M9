@@ -390,6 +390,15 @@ internal fun XPro3ModeUi(
                     drawLine(color, Offset(left, bottom), Offset(left + arm, bottom), stroke)
                     drawLine(color, Offset(right - arm, bottom), Offset(right, bottom), stroke)
                     drawLine(color, Offset(right, bottom - arm), Offset(right, bottom), stroke)
+                    // Match the standard-mode touch-focus reticle's four short center ticks.
+                    val centerX = size.width * 0.5f
+                    val centerY = size.height * 0.5f
+                    val gap = size.minDimension * 0.19f
+                    val tick = size.minDimension * 0.12f
+                    drawLine(color, Offset(centerX - gap - tick, centerY), Offset(centerX - gap, centerY), stroke)
+                    drawLine(color, Offset(centerX + gap, centerY), Offset(centerX + gap + tick, centerY), stroke)
+                    drawLine(color, Offset(centerX, centerY - gap - tick), Offset(centerX, centerY - gap), stroke)
+                    drawLine(color, Offset(centerX, centerY + gap), Offset(centerX, centerY + gap + tick), stroke)
                 }
             }
         }
@@ -399,9 +408,9 @@ internal fun XPro3ModeUi(
         XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f)), onHud)
 
         // Shift the three hardware keys slightly right and extend their vertical rhythm.
-        XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(112f)), albumThumbnail, onGallery)
-        XProMenuButton(Modifier.offset(px(884f), py(224f)).size(px(76f), py(112f)), onSettings)
-        XProStandardButton(Modifier.offset(px(884f), py(382f)).size(px(76f), py(132f)), onReturnToStandard)
+        XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(93f)), albumThumbnail, onGallery)
+        XProMenuButton(Modifier.offset(px(884f), py(174f)).size(px(76f), py(139f)), onSettings)
+        XProStandardButton(Modifier.offset(px(884f), py(326f)).size(px(76f), py(70f)), onReturnToStandard)
 
         val plateShape = RoundedCornerShape(18.dp)
         Box(
@@ -886,30 +895,26 @@ private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onCli
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            if (thumbnail != null) {
-                Image(
-                    thumbnail,
-                    contentDescription = "Ảnh vừa chụp",
-                    modifier = Modifier.size(43.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(5.dp)),
-                    contentScale = ContentScale.Crop
-                )
-            } else {
-                Box(
-                    Modifier.size(43.dp).clip(RoundedCornerShape(5.dp))
-                        .background(Color(0xFF272C2E))
-                        .border(1.dp, Color.White.copy(alpha = 0.66f), RoundedCornerShape(5.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("▣", color = Color.White.copy(alpha = 0.88f), fontSize = 18.sp)
-                }
+        if (thumbnail != null) {
+            // Match the standard camera Album key: the latest capture fills the whole key.
+            Image(
+                thumbnail,
+                contentDescription = "Ảnh vừa chụp",
+                modifier = Modifier.fillMaxSize().padding(6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.72f), RoundedCornerShape(10.dp)),
+                contentScale = ContentScale.Crop
+            )
+        } else {
+            Box(
+                Modifier.fillMaxSize().padding(6.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xFF272C2E))
+                    .border(1.dp, Color.White.copy(alpha = 0.66f), RoundedCornerShape(10.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("▣", color = Color.White.copy(alpha = 0.92f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
             }
-            Text("Gallery", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -939,8 +944,7 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
         verticalArrangement = Arrangement.Center
     ) {
         FujiIconGlyph("camera", Modifier.size(22.dp), Color.White.copy(alpha = 0.86f))
-        Text("STD", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        Text("UI MODE", color = Color.White.copy(alpha = 0.78f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold)
+        Text("CAMERA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -6342,17 +6342,6 @@ withContext(Dispatchers.Main.immediate) {
                                         "Post-capture device enhancement applied=$deviceProcessingApplied"
                                     )
                                 }
-                                // Keep a clean pre-filter image as the reference for every picker preview.
-                                val unfilteredPreview = if (captureIsUltraHdr) null else withContext(Dispatchers.IO) {
-                                    runCatching {
-                                        decodeUprightBitmap(context, saved, maxDimension = 640)
-                                    }.onFailure {
-                                        android.util.Log.w("FUJI_FILTER", "Could not decode filter-picker preview source", it)
-                                    }.getOrNull()
-                                }
-                                if (unfilteredPreview != null) {
-                                    withContext(Dispatchers.Main) { filterPreviewSourceBitmap = unfilteredPreview }
-                                }
                                 val digitalZoomResult = if (
                                     !captureIsUltraHdr &&
                                     !captureRawOnly &&

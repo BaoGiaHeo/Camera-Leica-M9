@@ -10022,11 +10022,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     albumThumbnail = latestAlbumThumbnail,
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
-                    shutterFraction = cameraUiShutterFraction.floatValue,
                     isoText = cameraUiIsoText.value,
-                    isoFraction = cameraUiIsoFraction.floatValue,
                     kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
-                    kelvinFraction = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
                     evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                     evMinimum = uiEvMin,
                     evMaximum = uiEvMax,
@@ -10036,7 +10033,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     horizonRollDegrees = horizonRollDegreesState,
                     batteryPercent = batteryPercent,
                     statsLines = cameraUiState.cameraSummary,
-                    hudHidden = previewHudHidden,
                     lunaMode = when {
                         rawCaptureMode == "raw" -> "raw"
                         lunaDreamMode == "luna10" -> "luna10"
@@ -10051,7 +10047,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     filterItems = xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
-                    onHud = { cameraUiActions.onFullscreenPreview() },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {
@@ -10064,25 +10059,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onShutter = { cameraUiActions.onShutter() },
                     onShutterHoldStart = { cameraUiActions.onHoldStart() },
                     onShutterHoldEnd = { cameraUiActions.onHoldEnd() },
-                    onShutterFraction = { cameraUiActions.onShutterFraction(it) },
-                    onShutterAuto = { cameraUiActions.onShutterAuto() },
-                    onIsoFraction = { cameraUiActions.onIsoFraction(it) },
-                    onIsoAuto = { cameraUiActions.onIsoAuto() },
-                    onKelvinFraction = { cameraUiActions.onKelvinFraction(it) },
-                    onKelvinAuto = { cameraUiActions.onKelvinAuto() },
-                    onSensorFinished = { cameraUiActions.onSensorFinished() },
                     onEvChange = { cameraUiActions.onEvChange(it) },
                     onEvFinished = { commitEvCommand() },
                     onFocusChange = { cameraUiActions.onFocusChange(it) },
                     onFocusFinished = { commitManualFocusCommand() },
                     onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
-                    onKelvinFinished = {
-                        appPrefs.edit()
-                            .putBoolean("pro_manual_wb_enabled", manualColorTempEnabled)
-                            .putInt("pro_manual_wb_kelvin", manualColorTemp)
-                            .apply()
-                        camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
-                    },
                     onLunaModeSelect = { selected ->
                         when (selected) {
                             "off" -> {

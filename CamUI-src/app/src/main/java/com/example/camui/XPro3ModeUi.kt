@@ -38,11 +38,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -60,6 +60,7 @@ import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -67,6 +68,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -85,11 +87,8 @@ internal fun XPro3ModeUi(
     albumThumbnail: ImageBitmap?,
     preview: @Composable () -> Unit,
     shutterText: String,
-    shutterFraction: Float,
     isoText: String,
-    isoFraction: Float,
     kelvinText: String,
-    kelvinFraction: Float,
     evValue: Float,
     evMinimum: Float,
     evMaximum: Float,
@@ -99,7 +98,6 @@ internal fun XPro3ModeUi(
     horizonRollDegrees: State<Float>,
     batteryPercent: Int,
     statsLines: List<String>,
-    hudHidden: Boolean,
     lunaMode: String,
     focusReticleX: Float,
     focusReticleY: Float,
@@ -109,21 +107,12 @@ internal fun XPro3ModeUi(
     filterItems: List<Pair<String, String>>,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
-    onHud: () -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
     onReturnToStandard: () -> Unit,
     onShutter: () -> Unit,
     onShutterHoldStart: () -> Unit,
     onShutterHoldEnd: () -> Unit,
-    onShutterFraction: (Float) -> Unit,
-    onShutterAuto: () -> Unit,
-    onIsoFraction: (Float) -> Unit,
-    onIsoAuto: () -> Unit,
-    onKelvinFraction: (Float) -> Unit,
-    onKelvinAuto: () -> Unit,
-    onKelvinFinished: () -> Unit,
-    onSensorFinished: () -> Unit,
     onEvChange: (Float) -> Unit,
     onEvFinished: () -> Unit,
     onFocusChange: (Float) -> Unit,
@@ -135,28 +124,31 @@ internal fun XPro3ModeUi(
     onFilterSelect: (String) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val sx = maxWidth.value / 1536f
-        val sy = maxHeight.value / 688f
-        fun px(value: Float): Dp = (value * sx).dp
-        fun py(value: Float): Dp = (value * sy).dp
-        val previewContainerWidth = px(748f)
-        val previewContainerHeight = py(552f)
-        // The default AF frame is 12% of the LCD height; keep this X-Pro overlay in the same scale.
-        val afReticleSize = py(66f)
-        fun spx(value: Float) = (value * ((sx + sy) / 2f)).coerceAtLeast(0.75f).sp
-        var zoomHoldDirection by remember { mutableIntStateOf(0) }
-        var focusSliderActive by remember { mutableStateOf(false) }
-        var lunaMenuExpanded by remember { mutableStateOf(false) }
-
-        LaunchedEffect(zoomHoldDirection) {
-            val direction = zoomHoldDirection
-            if (direction != 0) {
-                while (zoomHoldDirection == direction) {
-                    onZoomFrame(direction)
-                    delay(16L)
-                }
-            }
-        }
+        // Fit the fixed camera-body design canvas uniformly to the available landscape bounds.
+        // Scaling the local density keeps dp geometry and sp typography proportional on each device.
+        val baseDensity = LocalDensity.current
+        val designScale = minOf(maxWidth / 1536.dp, maxHeight / 688.dp).coerceAtLeast(0.25f)
+        val designWidth = 1536.dp * designScale
+        val designHeight = 688.dp * designScale
+        val horizontalInset = (maxWidth - designWidth) / 2f
+        val verticalInset = (maxHeight - designHeight) / 2f
+        Box(Modifier.offset(horizontalInset, verticalInset).size(designWidth, designHeight)) {
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = baseDensity.density * designScale,
+                    fontScale = baseDensity.fontScale
+                )
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    fun px(value: Float): Dp = value.dp
+                    fun py(value: Float): Dp = value.dp
+                    val previewContainerWidth = px(748f)
+                    val previewContainerHeight = py(552f)
+                    val afReticleSize = py(66f)
+                    fun spx(value: Float) = value.sp
+                    var hudHidden by remember { mutableStateOf(false) }
+                    var focusSliderActive by remember { mutableStateOf(false) }
+                    var lunaMenuExpanded by remember { mutableStateOf(false) }
 
         // Only the exterior canvas changes to a glossy graphite finish.
         Box(
@@ -405,7 +397,7 @@ internal fun XPro3ModeUi(
 
         XProRoundIconButton("flash", Modifier.offset(px(20f), py(38f)).size(px(48f), py(48f)), onFlash)
         XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(48f), py(48f)), onTimer)
-        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f)), onHud)
+        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(48f), py(48f))) { hudHidden = !hudHidden }
 
         // Shift the three hardware keys slightly right and extend their vertical rhythm.
         XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(93f)), albumThumbnail, onGallery)
@@ -422,60 +414,132 @@ internal fun XPro3ModeUi(
                 .border(0.8.dp, Color(0xFFBCC1C2).copy(alpha = 0.72f), plateShape)
                 .padding(8.dp)
         ) {
-            Box(Modifier.fillMaxSize().padding(2.dp).border(0.8.dp, Color.White.copy(alpha = 0.13f), plateShape))
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                XProFilterDisplay(activeFilter, filterItems, onFilterSelect, Modifier.weight(0.82f).fillMaxHeight())
-                Column(
-                    Modifier.weight(1.50f).fillMaxHeight().padding(start = 2.dp, end = 1.dp, top = 4.dp, bottom = 2.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    XProHorizontalControl(
-                        "SS", shutterText, shutterFraction, onShutterFraction, onShutterAuto, onSensorFinished
-                    )
-                    XProHorizontalControl(
-                        "ISO", isoText.removePrefix("ISO "), isoFraction, onIsoFraction, onIsoAuto, onSensorFinished
-                    )
-                    XProHorizontalControl(
-                        "K", kelvinText, kelvinFraction, onKelvinFraction, onKelvinAuto, onKelvinFinished
-                    )
-                    XProEvControl(
-                        value = evValue, minimum = evMinimum, maximum = evMaximum,
-                        focusMode = focusSliderActive, focusFraction = focusFraction, focusText = focusText,
-                        onEvChange = onEvChange, onEvFinished = onEvFinished,
-                        onFocusChange = onFocusChange, onFocusFinished = onFocusFinished
-                    )
-                }
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 AnimatedVisibility(
                     visible = !hudHidden,
-                    modifier = Modifier.weight(0.85f).fillMaxHeight(),
+                    modifier = Modifier.fillMaxWidth(),
                     enter = fadeIn(tween(180)),
                     exit = fadeOut(tween(180))
                 ) {
-                    Column(
-                        Modifier.fillMaxSize().clip(RoundedCornerShape(9.dp))
+                    Row(
+                        Modifier.fillMaxWidth().height(50.dp)
+                            .clip(RoundedCornerShape(9.dp))
                             .background(Color(0xFF242729))
                             .border(1.dp, Color(0xFF101314), RoundedCornerShape(9.dp))
-                            .padding(horizontal = 7.dp, vertical = 8.dp),
-                        verticalArrangement = Arrangement.SpaceEvenly
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
+                        val modeLabel = when (lunaMode) {
+                            "luna20" -> "LUNADREAM 2.0"
+                            "luna10" -> "LUNADREAM 1.0"
+                            "raw" -> "RAW"
+                            else -> "ORIGINAL"
+                        }
                         Text(
-                            when (lunaMode) {
-                                "luna20" -> "LunaDream: 2.0"
-                                "luna10" -> "LunaDream: 1.0"
-                                "raw" -> "RAW"
-                                else -> "Original"
-                            },
-                            color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            modeLabel,
+                            color = Color.White,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Clip,
+                            modifier = Modifier.weight(1.25f)
                         )
-                        statsLines.take(3).forEachIndexed { index, line ->
+                        Text(
+                            statsLines.getOrNull(0) ?: "NHIỆT PIN: --°C",
+                            color = Color(0xFFF1F3F3),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.15f)
+                        )
+                        Text(
+                            statsLines.getOrNull(1) ?: "GIỜ: --",
+                            color = Color(0xFFF1F3F3),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(0.92f)
+                        )
+                        Text(
+                            "PIN: " + batteryPercent.coerceIn(0, 100) + "%",
+                            color = Color(0xFFF1F3F3),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.weight(0.72f)
+                        )
+                        Text(
+                            statsLines.getOrNull(2) ?: "CÒN: -- ẢNH",
+                            color = Color(0xFF86E5DF),
+                            fontSize = 8.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1.05f)
+                        )
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    XProFilterDisplay(
+                        activeFilter,
+                        filterItems,
+                        onFilterSelect,
+                        Modifier.weight(1.78f).fillMaxHeight()
+                    )
+                    Column(
+                        Modifier.weight(0.92f).fillMaxHeight()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0xFF242729))
+                            .border(1.dp, Color(0xFF101314), RoundedCornerShape(9.dp))
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
                             Text(
-                                line,
-                                color = if (index == 2) Color(0xFF86E5DF) else Color(0xFFF1F3F3),
-                                fontSize = 8.sp,
-                                fontWeight = if (index == 2) FontWeight.Bold else FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                                if (focusSliderActive) "FOCUS" else "EV",
+                                color = Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                            Text(
+                                if (focusSliderActive) focusText else String.format(Locale.US, "%.1f", evValue),
+                                color = if (focusSliderActive) Color(0xFFFF7770) else Color.White,
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                        if (focusSliderActive) {
+                            XProSliderTrack(
+                                fraction = focusFraction,
+                                onChange = onFocusChange,
+                                onFinished = onFocusFinished,
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
+                            )
+                        } else {
+                            val evFraction = ((evValue - evMinimum) /
+                                (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+                            XProEvTickRuler(
+                                fraction = evFraction,
+                                onChange = { fraction -> onEvChange(evMinimum + fraction * (evMaximum - evMinimum)) },
+                                onFinished = onEvFinished,
+                                modifier = Modifier.fillMaxWidth().height(42.dp)
                             )
                         }
                     }
@@ -483,10 +547,27 @@ internal fun XPro3ModeUi(
             }
         }
 
-        // Reference-style four-way MENU/OK navigation pad.
-        // Preserve the existing W/T zoom action as two compact metal keys.
-        XProZoomButton("W", Modifier.offset(px(1316f), py(350f)).size(px(48f), py(48f)), -1, { zoomHoldDirection = it }, onZoomFinished)
-        XProZoomButton("T", Modifier.offset(px(1380f), py(350f)).size(px(48f), py(48f)), 1, { zoomHoldDirection = it }, onZoomFinished)
+        // Reuse the default camera's W/T keys and hold-repeat input behavior.
+        FujiCameraKey(
+            "T",
+            Modifier.offset(px(1210f), py(360f)).size(px(60f), py(56f)),
+            secondary = "VÀO",
+            onHold = { onZoomFrame(1) },
+            onHoldEnd = onZoomFinished
+        ) {
+            onZoomFrame(1)
+            onZoomFinished()
+        }
+        FujiCameraKey(
+            "W",
+            Modifier.offset(px(1210f), py(423f)).size(px(60f), py(56f)),
+            secondary = "RA",
+            onHold = { onZoomFrame(-1) },
+            onHoldEnd = onZoomFinished
+        ) {
+            onZoomFrame(-1)
+            onZoomFinished()
+        }
 
         // The focus-mode toggle now sits beside the shutter, leaving the EV track clear.
         XProFocusModeToggle(
@@ -494,9 +575,9 @@ internal fun XPro3ModeUi(
             modifier = Modifier.offset(px(1450f), py(400f)).size(px(30f), py(30f)),
             onClick = { focusSliderActive = !focusSliderActive }
         )
-        // The shutter shifts slightly left into the freed control space.
+        // Match the default camera shutter's 88% chrome ring and concentric dark center.
         Box(
-            Modifier.offset(px(1248f), py(426f)).size(px(200f), py(200f))
+            Modifier.offset(px(1300f), py(426f)).size(px(200f), py(200f))
                 .pointerInput(onShutter, onShutterHoldStart, onShutterHoldEnd) {
                     detectTapGestures(onPress = {
                         var longPressTriggered = false
@@ -512,29 +593,40 @@ internal fun XPro3ModeUi(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.size(px(176f)).shadow(16.dp, CircleShape).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF777D80), Color(0xFF24282A), Color(0xFF060708))))
-                    .border(4.dp, Color(0xFFB6BBBD), CircleShape)
-                    .padding(9.dp).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF24282A), Color(0xFF060708))))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.22f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.fillMaxSize(0.72f).clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFF34393B), Color(0xFF111415))))
-                    .border(1.5.dp, Color.White.copy(alpha = 0.34f), CircleShape))
+            Canvas(Modifier.fillMaxSize(0.88f)) {
+                val c = center
+                val rad = size.minDimension / 2f
+                drawCircle(Color(0x66000000), rad, c + Offset(0f, rad * 0.05f))
+                drawCircle(
+                    Brush.sweepGradient(
+                        listOf(
+                            Color(0xFF8E9094), Color(0xFFF2F2F2), Color(0xFF55575A),
+                            Color(0xFFE8E8E8), Color(0xFF6C6E71), Color(0xFFF2F2F2),
+                            Color(0xFF8E9094)
+                        ), c
+                    ),
+                    rad * 0.98f, c
+                )
+                drawCircle(Color(0xFF17181A), rad * 0.88f, c)
+                drawCircle(Color(0xFF3A3B3E), rad * 0.80f, c, style = Stroke(rad * 0.035f))
+                drawCircle(
+                    Brush.radialGradient(listOf(Color(0xFF151617), Color(0xFF040405)), c, rad * 0.7f),
+                    rad * 0.70f, c
+                )
             }
         }
         XProLunaModeSelector(
             selectedMode = lunaMode, expanded = lunaMenuExpanded,
             onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
             onSelect = { selected -> onLunaModeSelect(selected); lunaMenuExpanded = false },
-            modifier = Modifier.offset(px(1000f), py(566f)).size(px(246f), py(64f))
+            modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
         )
         Image(logo, contentDescription = "FUJIFILM",
             modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
             contentScale = ContentScale.Fit)
+                }
+            }
+        }
     }
 }
 
@@ -592,69 +684,68 @@ private fun XProFilterDisplay(
 }
 
 @Composable
-private fun ColumnScope.XProHorizontalControl(
-    label: String,
-    valueText: String,
+private fun XProEvTickRuler(
     fraction: Float,
     onChange: (Float) -> Unit,
-    onAuto: () -> Unit,
-    onFinished: () -> Unit
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Row(
-        Modifier.fillMaxWidth().weight(1f),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+    val currentOnChange by rememberUpdatedState(onChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
+    Box(
+        modifier.clip(RoundedCornerShape(7.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    fun update(x: Float) {
+                        val normalized = (x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                        currentOnChange(((normalized - 0.06f) / 0.88f).coerceIn(0f, 1f))
+                    }
+                    update(down.position.x)
+                    down.consume()
+                    var finished = false
+                    while (!finished) {
+                        val event = awaitPointerEvent(PointerEventPass.Main)
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        update(change.position.x)
+                        change.consume()
+                        if (!change.pressed) finished = true
+                    }
+                    currentOnFinished()
+                }
+            }
     ) {
-        Text(
-            label, color = Color.White, fontSize = 8.5.sp,
-            fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(22.dp)
-        )
-        XProSliderTrack(
-            fraction = fraction,
-            onChange = onChange,
-            onFinished = onFinished,
-            modifier = Modifier.weight(1f).height(23.dp)
-        )
-        Text(
-            valueText, color = Color.White, fontSize = 8.sp,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End,
-            maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-            modifier = Modifier.width(37.dp)
-        )
-        Box(
-            Modifier.width(37.dp).height(23.dp).clip(RoundedCornerShape(6.dp))
-                .background(Color(0xFF26343A))
-                .border(1.dp, Color(0xFF55DCE8), RoundedCornerShape(6.dp))
-                .clickable(onClick = onAuto),
-            contentAlignment = Alignment.Center
-        ) {
-            Text("AUTO", color = Color(0xFF7CF4F4), fontSize = 7.sp, fontWeight = FontWeight.Bold)
+        Canvas(Modifier.fillMaxSize()) {
+            val hh = size.height
+            val radius = hh * 0.28f
+            drawRoundRect(
+                Brush.verticalGradient(listOf(Color(0xFF454749), Color(0xFF212223))),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius)
+            )
+            drawRoundRect(
+                Color(0xFF7A7C80),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(radius),
+                style = Stroke(hh * 0.06f)
+            )
+            for (i in 0..12) {
+                val x = size.width * 0.06f + size.width * 0.88f * i / 12f
+                val major = i % 2 == 0
+                drawLine(
+                    Color(0xFFDADADA),
+                    Offset(x, hh * if (major) 0.22f else 0.34f),
+                    Offset(x, hh * if (major) 0.78f else 0.66f),
+                    hh * 0.06f
+                )
+            }
+            val cursorX = size.width * (0.06f + 0.88f * fraction.coerceIn(0f, 1f))
+            drawLine(
+                Color.White,
+                Offset(cursorX, hh * 0.06f),
+                Offset(cursorX, hh * 0.94f),
+                hh * 0.10f,
+                cap = androidx.compose.ui.graphics.StrokeCap.Round
+            )
         }
-    }
-}
-
-@Composable
-private fun ColumnScope.XProEvControl(
-    value: Float, minimum: Float, maximum: Float,
-    focusMode: Boolean, focusFraction: Float, focusText: String,
-    onEvChange: (Float) -> Unit, onEvFinished: () -> Unit,
-    onFocusChange: (Float) -> Unit, onFocusFinished: () -> Unit
-) {
-    val evFraction = ((value - minimum) / (maximum - minimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f)
-    Row(Modifier.fillMaxWidth().weight(1f), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        Text(if (focusMode) "FOCUS" else "EV", color = Color.White, fontSize = 9.sp,
-            fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(34.dp))
-        // The red focus toggle lives beside the shutter; this track remains full-width.
-        XProSliderTrack(
-            fraction = if (focusMode) focusFraction else evFraction,
-            onChange = if (focusMode) onFocusChange else { p -> onEvChange(minimum + p * (maximum - minimum)) },
-            onFinished = if (focusMode) onFocusFinished else onEvFinished,
-            modifier = Modifier.weight(1f).height(31.dp)
-        )
-        Text(if (focusMode) focusText else String.format(Locale.US, "%.1f", value),
-            color = if (focusMode) Color(0xFFFF7770) else Color.White, fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End, modifier = Modifier.width(35.dp))
     }
 }
 
@@ -833,9 +924,9 @@ private fun XProLunaModeSelector(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.padding(vertical = 5.dp)
                 ) {
-                    Text("IMAGE MODE", color = Color.White.copy(alpha = 0.70f), fontSize = 6.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(label, color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Black,
-                        maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    Text("IMAGE MODE", color = Color.White.copy(alpha = 0.70f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
                 }
                 Text("⌄", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
@@ -868,7 +959,7 @@ private fun XProLunaModeSelector(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text, color = Color.White, fontSize = 6.5.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 8.sp)
+                        Text(text, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 9.5.sp, maxLines = 2)
                     }
                 }
                 Box(
@@ -945,26 +1036,6 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
     ) {
         FujiIconGlyph("camera", Modifier.size(22.dp), Color.White.copy(alpha = 0.86f))
         Text("CAMERA", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-@Composable
-private fun XProZoomButton(label: String, modifier: Modifier, direction: Int, onDirection: (Int) -> Unit, onFinished: () -> Unit) {
-    Box(
-        modifier.shadow(8.dp, CircleShape).clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF54595B), Color(0xFF16191B))))
-            .border(2.dp, Color(0xFFBABFC1), CircleShape)
-            .pointerInput(direction, onDirection, onFinished) {
-                detectTapGestures(onPress = {
-                    onDirection(direction)
-                    tryAwaitRelease()
-                    onDirection(0)
-                    onFinished()
-                })
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black)
     }
 }
 

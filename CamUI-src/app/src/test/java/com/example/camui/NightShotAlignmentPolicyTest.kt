@@ -14,8 +14,10 @@ class NightShotAlignmentPolicyTest {
     @Test
     fun rejectsOutOfBoundsWarpSamplesInsteadOfRepeatingEdgePixels() {
         assertNull(alignedFrameSample(-0.6f, 10f, 4000, 3000))
+        assertNull(alignedFrameSample(-0.1f, 10f, 4000, 3000))
+        assertNull(alignedFrameSample(3999.1f, 10f, 4000, 3000))
         assertNull(alignedFrameSample(4000f, 10f, 4000, 3000))
-        assertNull(alignedFrameSample(10f, -1f, 4000, 3000))
+        assertNull(alignedFrameSample(10f, -0.1f, 4000, 3000))
         assertNull(alignedFrameSample(10f, 3000f, 4000, 3000))
         assertNull(alignedFrameSample(Float.NaN, 10f, 4000, 3000))
     }

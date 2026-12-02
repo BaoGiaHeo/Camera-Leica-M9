@@ -495,6 +495,15 @@ internal fun CaptureDiagnosticsDialog(onDismiss: () -> Unit) {
                             color = Color(0xFFB0B0B0),
                             fontSize = 9.sp
                         )
+                        if (entry.stageDimensions.isNotEmpty()) {
+                            Text(
+                                "Kích thước giai đoạn: " + entry.stageDimensions.entries.joinToString(" · ") {
+                                    "${it.key} ${it.value}"
+                                },
+                                color = Color(0xFFB0B0B0),
+                                fontSize = 9.sp
+                            )
+                        }
                     }
                 }
             }

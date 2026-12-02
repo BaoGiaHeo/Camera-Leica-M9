@@ -227,58 +227,7 @@ internal object WatermarkStage {
         )
     }
 
-    /**
-     * Build the verification baseline from the exact encoded JPEG that will be copied to
-     * MediaStore. This deliberately uses the same BitmapRegionDecoder + inSampleSize path
-     * as verifyWatermarkRegion(); sampling an uncompressed full-resolution Bitmap here
-     * would compare a sharp source pixel with a downsampled/averaged JPEG pixel later.
-     */
-    private fun encodeWatermarkBaseline(
-        encodedJpeg: File,
-        region: Rect,
-        backgroundColor: Int
-    ): String {
-        require(encodedJpeg.isFile && encodedJpeg.length() > 0L) {
-            "Cannot create watermark baseline from an empty JPEG"
-        }
-        encodedJpeg.inputStream().use { source ->
-            val decoder = BitmapRegionDecoder.newInstance(source, false)
-                ?: error("Cannot decode the encoded JPEG watermark region")
-            try {
-                val safe = Rect(
-                    region.left.coerceIn(0, decoder.width - 1),
-                    region.top.coerceIn(0, decoder.height - 1),
-                    region.right.coerceIn(1, decoder.width),
-                    region.bottom.coerceIn(1, decoder.height)
-                )
-                require(safe.width() > 1 && safe.height() > 1) {
-                    "Encoded JPEG watermark verification region is empty"
-                }
-                val sample = BitmapFactoryOptions.regionSample(safe.width(), safe.height())
-                val decoded = decoder.decodeRegion(safe, sample)
-                    ?: error("Cannot decode the encoded JPEG watermark samples")
-                try {
-                    Log.i(
-                        "FUJI_WATERMARK",
-                        "JPEG_BASELINE_SOURCE fileBytes=${encodedJpeg.length()} " +
-                            "region=$safe decoded=${decoded.width}x${decoded.height} " +
-                            "inSampleSize=${sample.inSampleSize}"
-                    )
-                    encodeWatermarkBaseline(
-                        renderedBitmap = decoded,
-                        region = Rect(0, 0, decoded.width, decoded.height),
-                        backgroundColor = backgroundColor
-                    )
-                } finally {
-                    if (!decoded.isRecycled) decoded.recycle()
-                }
-            } finally {
-                decoder.recycle()
-            }
-        }
-    }
-
-    private fun encodeWatermarkBaseline(
+    internal fun encodeWatermarkBaseline(
         renderedBitmap: Bitmap,
         region: Rect,
         backgroundColor: Int
@@ -357,6 +306,57 @@ internal object ImageSink {
             ExifInterface(it.fileDescriptor).getAttribute(ExifInterface.TAG_USER_COMMENT)
         }
     }.getOrNull()
+
+    /**
+     * Build the verification baseline from the exact encoded JPEG that will be copied to
+     * MediaStore. This deliberately uses the same BitmapRegionDecoder + inSampleSize path
+     * as verifyWatermarkRegion(); sampling an uncompressed full-resolution Bitmap here
+     * would compare a sharp source pixel with a downsampled/averaged JPEG pixel later.
+     */
+    private fun encodeWatermarkBaseline(
+        encodedJpeg: File,
+        region: Rect,
+        backgroundColor: Int
+    ): String {
+        require(encodedJpeg.isFile && encodedJpeg.length() > 0L) {
+            "Cannot create watermark baseline from an empty JPEG"
+        }
+        encodedJpeg.inputStream().use { source ->
+            val decoder = BitmapRegionDecoder.newInstance(source, false)
+                ?: error("Cannot decode the encoded JPEG watermark region")
+            try {
+                val safe = Rect(
+                    region.left.coerceIn(0, decoder.width - 1),
+                    region.top.coerceIn(0, decoder.height - 1),
+                    region.right.coerceIn(1, decoder.width),
+                    region.bottom.coerceIn(1, decoder.height)
+                )
+                require(safe.width() > 1 && safe.height() > 1) {
+                    "Encoded JPEG watermark verification region is empty"
+                }
+                val sample = BitmapFactoryOptions.regionSample(safe.width(), safe.height())
+                val decoded = decoder.decodeRegion(safe, sample)
+                    ?: error("Cannot decode the encoded JPEG watermark samples")
+                try {
+                    Log.i(
+                        "FUJI_WATERMARK",
+                        "JPEG_BASELINE_SOURCE fileBytes=${encodedJpeg.length()} " +
+                            "region=$safe decoded=${decoded.width}x${decoded.height} " +
+                            "inSampleSize=${sample.inSampleSize}"
+                    )
+                    encodeWatermarkBaseline(
+                        renderedBitmap = decoded,
+                        region = Rect(0, 0, decoded.width, decoded.height),
+                        backgroundColor = backgroundColor
+                    )
+                } finally {
+                    if (!decoded.isRecycled) decoded.recycle()
+                }
+            } finally {
+                decoder.recycle()
+            }
+        }
+    }
 
     fun write(
         context: Context,

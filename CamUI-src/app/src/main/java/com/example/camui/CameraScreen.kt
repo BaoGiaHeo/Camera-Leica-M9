@@ -6289,8 +6289,57 @@ withContext(Dispatchers.Main.immediate) {
                                 val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
                                 val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
                                     lunaDream10TilePreflightNeeded || nightShotTilePreflightNeeded
+                                // When watermarking is enabled, crop the merged working-resolution photo
+                                // to the selected frame BEFORE the watermark/footer is rendered. The later
+                                // 50/108MP tile pass must preserve that complete watermarked canvas; it
+                                // cannot safely crop the footer after preflight.
+                                val selectedFramePreflightCropRequired =
+                                    finalCanvasPreflightNeeded &&
+                                        WatermarkPreferences.isEnabled(appPrefs) &&
+                                        ratioIdx != 1
+                                var selectedFramePreflightCropFailure: String? = null
+                                val selectedFramePreflightCropReady =
+                                    if (selectedFramePreflightCropRequired) {
+                                        val cropResult = withContext(Dispatchers.IO) {
+                                            runCatching {
+                                                PhotoOutputResolution.applyAspectRatio(
+                                                    context,
+                                                    saved,
+                                                    outputHeightOverWidth
+                                                )
+                                            }
+                                        }
+                                        cropResult.onFailure {
+                                            selectedFramePreflightCropFailure =
+                                                it.message?.takeIf(String::isNotBlank)
+                                                    ?: it.javaClass.simpleName
+                                        }
+                                        if (cropResult.getOrNull() == null) {
+                                            selectedFramePreflightCropFailure =
+                                                selectedFramePreflightCropFailure
+                                                    ?: "PhotoOutputResolution không tạo được crop gốc cho khung đã chọn."
+                                            false
+                                        } else {
+                                            android.util.Log.i(
+                                                "FUJI_OUTPUT",
+                                                "FRAME_CROP_BEFORE_WATERMARK ratioIndex=$ratioIdx " +
+                                                    "heightOverWidth=$outputHeightOverWidth"
+                                            )
+                                            true
+                                        }
+                                    } else {
+                                        true
+                                    }
+                                if (!selectedFramePreflightCropReady) {
+                                    lunaDreamFailureReason =
+                                        "Không thể cắt khung ảnh đã chọn trước khi đóng watermark: " +
+                                            selectedFramePreflightCropFailure
+                                    CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
+                                    android.util.Log.e("FUJI_OUTPUT", lunaDreamFailureReason!!)
+                                }
                                 var filterCommittedDuringPreflight = false
-                                val lunaDreamTilePreflightReady = if (finalCanvasPreflightNeeded) {
+                                val lunaDreamTilePreflightReady =
+                                    if (finalCanvasPreflightNeeded && selectedFramePreflightCropReady) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     var preflightFailureReason: String? = null
                                     val preflightReady = withContext(Dispatchers.IO) {

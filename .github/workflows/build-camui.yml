@@ -263,7 +263,16 @@ jobs:
                   raise SystemExit("Missing native XPan crop regression test: " + token)
           if "val safeIndex = 1" in screen:
               raise SystemExit("CameraScreen still overrides selected ratios with the fixed 4:3 index.")
-          print("PASS: XPAN 65:24 / 24:65 selection, persistence, CameraX binding and native center-crop geometry")
+          crop_marker = "val selectedFramePreflightCropRequired"
+          crop_call = "PhotoOutputResolution.applyAspectRatio("
+          if crop_marker not in screen or crop_call not in screen[screen.index(crop_marker):]:
+              raise SystemExit("Watermarked model output does not crop to the selected frame before finalization.")
+          crop_start = screen.index(crop_marker)
+          crop_at = screen.index(crop_call, crop_start)
+          watermark_at = screen.index("WatermarkFinalizer.ensure", crop_start)
+          if crop_at > watermark_at:
+              raise SystemExit("Selected frame crop must precede watermark rendering on model output.")
+          print("PASS: XPAN 65:24 / 24:65 selection, persistence, native crop geometry and watermark-safe model framing")
           PY
 
       - name: Package complete 6.4.4 application source bundle

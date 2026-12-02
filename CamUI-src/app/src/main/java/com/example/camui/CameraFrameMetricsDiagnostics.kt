@@ -134,7 +134,12 @@ internal class CameraFrameMetricsDiagnostics private constructor(
     private fun logSummary(summary: CameraFrameMetricsSummary) {
         CrashContextDiagnostics.recordUiEvent(
             "FRAME_METRICS frames=${summary.frameCount} jankyFrames=${summary.jankyFrameCount} " +
-                "droppedCallbackReports=${summary.droppedCallbackReports} fps=${String.format(Locale.US, "%.1f", summary.measuredFramesPerSecond)}"
+                "jankyPercent=${String.format(Locale.US, "%.2f", summary.jankyPercent)} " +
+                "refreshHz=${String.format(Locale.US, "%.1f", summary.refreshRateHz)} " +
+                "p95DrawMs=${String.format(Locale.US, "%.3f", summary.p95DrawMillis)} " +
+                "p95TotalMs=${String.format(Locale.US, "%.3f", summary.p95TotalMillis)} " +
+                "droppedCallbackReports=${summary.droppedCallbackReports} " +
+                "fps=${String.format(Locale.US, "%.1f", summary.measuredFramesPerSecond)}"
         )
         Log.i(
             TAG,

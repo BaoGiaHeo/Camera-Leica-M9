@@ -2121,21 +2121,42 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(zoomFromCaptureResult, cameraBindGeneration) {
+    LaunchedEffect(zoomFromCaptureResult, zoomSel, zoomBarDrawRatio.floatValue, cameraBindGeneration) {
         val observed = zoomFromCaptureResult
         if (!observed.isFinite() || camera == null || zoomRestorePending) return@LaunchedEffect
-        if (zoomHoldDirection[0] != 0 || zoomAnimationJob?.isActive == true || digitalZoomCropScale > 1.001f) {
+
+        // Camera2 CONTROL_ZOOM_RATIO may be advertised more accurately than CameraX's
+        // ZoomState on OEM logical cameras. Compare the requested total ratio with the
+        // actual CaptureResult ratio; any unfulfilled segment becomes a real preview
+        // and saved-JPEG crop instead of a zoom slider that moves without changing image.
+        val requestedTotal = zoomBarDrawRatio.floatValue
+            .takeIf { it.isFinite() && it > 0f } ?: zoomSel
+        val observedSafe = observed.coerceAtLeast(0.01f)
+        val requiredCrop = (requestedTotal / observedSafe).coerceAtLeast(1f)
+        if (kotlin.math.abs(digitalZoomCropScale - requiredCrop) > 0.001f) {
+            digitalZoomCropScale = requiredCrop
+        }
+        actualZoomRatio = observedSafe
+
+        if (zoomHoldDirection[0] != 0 || zoomAnimationJob?.isActive == true) {
             return@LaunchedEffect
         }
-        val drift = kotlin.math.abs(observed - zoomSel)
+        if (requiredCrop > 1.001f) {
+            android.util.Log.i(
+                "FUJI_ZOOM_CONTROL",
+                "DIGITAL_FALLBACK requested=$requestedTotal cameraResult=$observedSafe crop=$requiredCrop"
+            )
+            return@LaunchedEffect
+        }
+        val drift = kotlin.math.abs(observedSafe - zoomSel)
         if (drift > 0.05f) {
             val previous = zoomSel
-            zoomSel = observed
-            actualZoomRatio = observed
-            appPrefs.edit().putFloat("camera_zoom_ratio", observed).apply()
+            zoomSel = observedSafe
+            zoomBarDrawRatio.floatValue = observedSafe
+            appPrefs.edit().putFloat("camera_zoom_ratio", observedSafe).apply()
             android.util.Log.w(
                 "FUJI_ZOOM_SYNC",
-                "CAPTURE_RESULT_DRIFT previous=$previous observed=$observed delta=$drift cameraBindGeneration=$cameraBindGeneration"
+                "CAPTURE_RESULT_DRIFT previous=$previous observed=$observedSafe delta=$drift cameraBindGeneration=$cameraBindGeneration"
             )
         }
     }
@@ -5191,12 +5212,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 .takeIf { it.isFinite() && it > 0f }
                 ?: captureZoomState?.zoomRatio
                 ?: captureZoomPlan.cameraControlZoomRatio
-            val captureDigitalCropRatio = if (captureZoomPlan.digitalCropRatio > 1.001f) {
+            // Use the actual Camera2 CaptureResult ratio, not only the advertised
+            // CameraX maximum. If a HAL accepts but does not fulfill the requested
+            // ratio, crop the remaining segment consistently in preview and JPEG.
+            val captureDigitalCropRatio =
                 (captureRequestedZoomRatio / captureActualCameraZoomRatio.coerceAtLeast(0.01f))
                     .coerceAtLeast(1f)
-            } else {
-                1f
-            }
             android.util.Log.i(
                 "FUJI_ZOOM_CAPTURE_PLAN",
                 "requestedTotal=$captureRequestedZoomRatio plannedCamera=${captureZoomPlan.cameraControlZoomRatio} " +
@@ -5541,6 +5562,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                                 if (manualColorTempEnabled) applyManualWhiteBalance(activeCamera, manualColorTemp)
                                 if (manualFocus > 0f) applyManualFocus(activeCamera, manualFocus)
+                                // Clearing per-capture Camera2 options above also clears a
+                                // direct CONTROL_ZOOM_RATIO override. Reapply the user's zoom
+                                // before the preview continues after the still is captured.
+                                applyCameraZoomRatio(
+                                    camera = activeCamera,
+                                    requestedRatio = captureZoomPlan.cameraControlZoomRatio,
+                                    cameraXMinimum = captureZoomState?.minZoomRatio ?: 1f,
+                                    cameraXMaximum = captureZoomState?.maxZoomRatio ?: 1f,
+                                    camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
+                                    camera2Maximum = activeCameraDetails?.controlZoomRatioMax
+                                )
                             }
                             var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0

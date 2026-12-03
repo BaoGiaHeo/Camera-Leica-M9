@@ -42,7 +42,7 @@ class LunaDreamOutputPolicyTest {
     @Test
     fun onlyLunaDream10And20SelectHQAndLunaUp() {
         assertEquals(JpegTileResampler.HQ_BICUBIC, lunaDreamTileResampler("luna10"))
-        assertEquals(JpegTileResampler.LUNA_UP_LANCZOS2, lunaDreamTileResampler("luna20"))
+        assertEquals(JpegTileResampler.LUNA_UP_LANCZOS3, lunaDreamTileResampler("luna20"))
         assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("off"))
         assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("luna25"))
         assertEquals("HQ", lunaDreamUpscaleEngineName("luna10"))
@@ -53,6 +53,6 @@ class LunaDreamOutputPolicyTest {
     fun nativeTileModeIdsMatchTheJniEncoderContract() {
         assertEquals(0, JpegTileResampler.BILINEAR.nativeMode)
         assertEquals(1, JpegTileResampler.HQ_BICUBIC.nativeMode)
-        assertEquals(2, JpegTileResampler.LUNA_UP_LANCZOS2.nativeMode)
+        assertEquals(2, JpegTileResampler.LUNA_UP_LANCZOS3.nativeMode)
     }
 }

@@ -1,5 +1,7 @@
 package com.example.camui
 
+import android.os.PowerManager
+
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -56,5 +58,68 @@ class FaceDetectionFrameLimiterTest {
         assertFalse(shouldRunFaceDetectionFrame(1_010L, 1_000L, maxFramesPerSecond = 100))
         assertFalse(shouldRunFaceDetectionFrame(900L, 1_000L))
         assertTrue(shouldRunFaceDetectionFrame(1_017L, 1_000L, maxFramesPerSecond = 60))
+    }
+
+    @Test
+    fun faceDetectionRateDropsAsThermalStatusRises() {
+        assertEquals(
+            CameraAnalysisPolicy.NORMAL_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_NONE, false)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.PERFORMANCE_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_LIGHT, true)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.HOT_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_MODERATE, false)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.SEVERE_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_SEVERE, false)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.CRITICAL_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_CRITICAL, false)
+        )
+    }
+
+    @Test
+    fun lumaSamplingIntervalAndDensityIncreaseWithThermalPressure() {
+        assertEquals(
+            CameraAnalysisPolicy.PREVIEW_LUMA_SAMPLE_INTERVAL_MS,
+            CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_NONE)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.MODERATE_LUMA_SAMPLE_INTERVAL_MS,
+            CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_MODERATE)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.SEVERE_LUMA_SAMPLE_INTERVAL_MS,
+            CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_SEVERE)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.CRITICAL_LUMA_SAMPLE_INTERVAL_MS,
+            CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_CRITICAL)
+        )
+        assertEquals(8, CameraAnalysisPolicy.previewLumaSampleStep(640, 480, true))
+        assertEquals(
+            12,
+            CameraAnalysisPolicy.previewLumaSampleStep(
+                640, 480, true, PowerManager.THERMAL_STATUS_MODERATE
+            )
+        )
+        assertEquals(
+            16,
+            CameraAnalysisPolicy.previewLumaSampleStep(
+                640, 480, true, PowerManager.THERMAL_STATUS_SEVERE
+            )
+        )
+        assertEquals(
+            20,
+            CameraAnalysisPolicy.previewLumaSampleStep(
+                640, 480, true, PowerManager.THERMAL_STATUS_CRITICAL
+            )
+        )
     }
 }

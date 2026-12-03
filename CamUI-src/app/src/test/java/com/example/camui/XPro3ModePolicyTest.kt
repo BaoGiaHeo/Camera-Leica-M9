@@ -34,6 +34,12 @@ class XPro3ModePolicyTest {
         )
     }
 
+    @Test fun recognizesImportedCustomLutsByFujifilmCategory() {
+        assertTrue(XPro3ModePolicy.isFujifilmLook("camera_lut:custom-id", "Fujifilm"))
+        assertFalse(XPro3ModePolicy.isFujifilmLook("camera_lut:custom-id", "Imported LUT"))
+        assertFalse(XPro3ModePolicy.isFujifilmLook("camera_lut:custom-id", "Leica"))
+    }
+
     @Test fun xProDisablesComputationalCaptureModes() {
         assertFalse(XPro3ModePolicy.allowsLunaDream(true))
         assertFalse(XPro3ModePolicy.allowsNightShot(true))

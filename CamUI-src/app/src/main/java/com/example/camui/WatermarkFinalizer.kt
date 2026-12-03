@@ -24,12 +24,15 @@ internal object WatermarkFinalizer {
         onStageDuration: ((String, Long) -> Unit)? = null,
         forceSkipWatermark: Boolean = false,
         applyFilter: Boolean = true,
-        onFilterCommitted: ((Boolean) -> Unit)? = null
+        onFilterCommitted: ((Boolean) -> Unit)? = null,
+        requirePhotoContentRect: Boolean = false
     ): Boolean {
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val existing = ImageSink.readWatermarkMarker(context, uri)
-        val existingPhotoContentPixels = if (enabled && existing == "FM-WM=1") {
+        val existingPhotoContentPixels = if (
+            enabled && requirePhotoContentRect && existing == "FM-WM=1"
+        ) {
             PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
         } else null
         val existingWatermarkPixelsVerified =
@@ -39,8 +42,8 @@ internal object WatermarkFinalizer {
             return true
         }
         if (enabled && existing == "FM-WM=1" &&
-            existingPhotoContentPixels != null &&
-            existingWatermarkPixelsVerified
+            existingWatermarkPixelsVerified &&
+            (!requirePhotoContentRect || existingPhotoContentPixels != null)
         ) {
             Log.i(
                 TAG,
@@ -49,7 +52,9 @@ internal object WatermarkFinalizer {
             )
             return true
         }
-        if (enabled && existing == "FM-WM=1" && existingPhotoContentPixels == null) {
+        if (enabled && requirePhotoContentRect && existing == "FM-WM=1" &&
+            existingPhotoContentPixels == null
+        ) {
             val warning = "CẢNH BÁO: FM-WM=1 có nhưng thiếu FM-WM-PHOTO-RECT; đang dựng lại watermark và vùng ảnh."
             CaptureDiagnostics.recordWarning(context, warning)
             Log.w(TAG, "$warning uri=$uri")
@@ -114,11 +119,20 @@ internal object WatermarkFinalizer {
             actual == "FM-WM=1" &&
                 (rendered || ImageSink.verifyStoredWatermark(context, uri))
             )
-        val finalPhotoContentPixels = if (enabled && actual == "FM-WM=1") {
+        val finalPhotoContentPixels = if (
+            enabled && requirePhotoContentRect && actual == "FM-WM=1"
+        ) {
             PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
         } else null
-        val photoContentVerified = !enabled || finalPhotoContentPixels != null
-        val verified = actual == expected && pixelVerified && photoContentVerified
+        val verified = isWatermarkFinalizationVerified(
+            watermarkEnabled = enabled,
+            expectedMarker = expected,
+            actualMarker = actual,
+            pixelVerified = pixelVerified,
+            photoContentPixels = finalPhotoContentPixels,
+            requirePhotoContentRect = requirePhotoContentRect
+        )
+        val photoContentVerified = !enabled || !requirePhotoContentRect || finalPhotoContentPixels != null
         if (!verified) {
             val message = "CẢNH BÁO ĐỎ: watermark cuối không được xác minh: enabled=$enabled expected=$expected actual=$actual pixelVerified=$pixelVerified photoContentVerified=$photoContentVerified rendered=$rendered"
             CaptureDiagnostics.recordWarning(context, message)

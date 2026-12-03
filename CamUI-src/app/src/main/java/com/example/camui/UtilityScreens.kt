@@ -1948,6 +1948,56 @@ internal data class CubeLut(
  * Reads standard .cube 1D/3D data in two passes so a 129^3 file does not allocate
  * millions of small FloatArray objects. Standard .cube ordering has blue varying fastest.
  */
+/**
+ * Reads a square 3D LUT atlas PNG. Supported layouts are 16^3 in a 4x4 tile grid
+ * (64x64) and 64^3 in an 8x8 tile grid (512x512). Atlas pixels become the same
+ * B-fastest CubeLut volume used by .cube and binary imports.
+ */
+internal fun parsePngLutAtlas(bytes: ByteArray): CubeLut? {
+    if (bytes.isEmpty() || bytes.size > 8 * 1024 * 1024) return null
+    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+    val size = when {
+        bounds.outWidth == 64 && bounds.outHeight == 64 -> 16
+        bounds.outWidth == 512 && bounds.outHeight == 512 -> 64
+        else -> return null
+    }
+    val columns = kotlin.math.ceil(kotlin.math.sqrt(size.toDouble())).toInt()
+    val atlas = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        ?: return null
+    try {
+        if (atlas.width != columns * size || atlas.height != columns * size) return null
+        val pixels = IntArray(atlas.width * atlas.height)
+        atlas.getPixels(pixels, 0, atlas.width, 0, 0, atlas.width, atlas.height)
+        val values = FloatArray(size * size * size * 3)
+        for (red in 0 until size) {
+            for (green in 0 until size) {
+                for (blue in 0 until size) {
+                    val tileX = blue % columns
+                    val tileY = blue / columns
+                    val x = tileX * size + red
+                    val y = tileY * size + green
+                    val pixel = pixels[y * atlas.width + x]
+                    val index = ((red * size + green) * size + blue) * 3
+                    values[index] = android.graphics.Color.red(pixel) / 255f
+                    values[index + 1] = android.graphics.Color.green(pixel) / 255f
+                    values[index + 2] = android.graphics.Color.blue(pixel) / 255f
+                }
+            }
+        }
+        return CubeLut(
+            size = size,
+            domainMin = floatArrayOf(0f, 0f, 0f),
+            domainMax = floatArrayOf(1f, 1f, 1f),
+            values = values
+        )
+    } catch (_: Throwable) {
+        return null
+    } finally {
+        atlas.recycle()
+    }
+}
+
 internal fun parseCubeLutText(text: String): CubeLut? {
     return runCatching {
         if (text.length > 96 * 1024 * 1024) return@runCatching null
@@ -2132,7 +2182,7 @@ private data class LutImportEntry(
 data class CustomCameraLut(
     val id: String,
     val name: String,
-    val category: String = "LUT tùy chỉnh"
+    val category: String = "Custom LUT"
 )
 
 private const val CUSTOM_CAMERA_LUT_PREFIX = "camera_lut:"
@@ -2360,15 +2410,34 @@ private fun copyBoundedLutFile(input: InputStream, destination: File, maxBytes: 
     }
 }
 
-internal fun englishLutDisplayName(name: String): String = when (name.trim()) {
-    "哈苏 经典" -> "Hasselblad Classic"
-    "哈苏 鲜艳" -> "Hasselblad Vivid"
-    "富士 标准" -> "Fujifilm Standard"
-    "富士 经典正片" -> "Fujifilm Classic Positive"
-    "徕卡 CLS 胶片质感" -> "Leica CLS Film Look"
-    "柯达 Ultramax 400" -> "Kodak Ultramax 400"
-    "奶茶色静物" -> "Milk Tea Still Life"
-    else -> name.trim()
+internal fun englishLutDisplayName(name: String): String {
+    val trimmed = name.trim()
+    return when (trimmed) {
+        "哈苏 经典" -> "Hasselblad Classic"
+        "哈苏 鲜艳" -> "Hasselblad Vivid"
+        "富士 标准" -> "Fujifilm Standard"
+        "富士 经典正片" -> "Fujifilm Classic Positive"
+        "徕卡 CLS 胶片质感" -> "Leica CLS Film Look"
+        "柯达 Ultramax 400" -> "Kodak Ultramax 400"
+        "奶茶色静物" -> "Milk Tea Still Life"
+        "lut_cc" -> "Fujifilm CC"
+        "lut_nc" -> "Fujifilm NC"
+        else -> {
+            val toneIndex = Regex("tone[-_](\\d+)", RegexOption.IGNORE_CASE)
+                .matchEntire(trimmed)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (toneIndex != null) {
+                "Tone LUT " + (toneIndex + 1).toString().padStart(2, '0')
+            } else {
+                val words = trimmed.removePrefix("lut_").replace('_', ' ')
+                    .split(Regex("\\s+")).filter { it.isNotBlank() }
+                val abbreviations = setOf("ai", "cc", "nc", "hdr", "sdr", "ccd", "vlog", "log", "brs", "chr", "cls", "cnt", "etn", "tel")
+                words.joinToString(" ") { word ->
+                    if (word.lowercase(Locale.ROOT) in abbreviations) word.uppercase(Locale.ROOT)
+                    else word.lowercase(Locale.ROOT).replaceFirstChar { it.titlecase(Locale.ROOT) }
+                }
+            }
+        }
+    }
 }
 
 internal fun catalogLutCategory(path: String): String {
@@ -2405,14 +2474,15 @@ internal fun catalogLutCategory(path: String): String {
         hasFolder("RED") -> "Cinema / Log"
         hasFolder("Other", "Khác") -> "Khác"
         parts.any { it == "风格" } || normalized.contains("奶茶色静物") -> "Creative"
-        lower.contains("lut_fuji_") || lower.contains("lut_fuji") -> "Fujifilm"
+        lower.contains("lut_fuji_") || lower.contains("lut_fuji") ||
+            lower.contains("lut_cc") || lower.contains("lut_nc") -> "Fujifilm"
         lower.contains("lut_hassel_") || lower.contains("lut_hassel") -> "Hasselblad"
         lower.contains("lut_kodak_") || lower.contains("lut_kodak") -> "Kodak"
         lower.contains("lut_arri") || lower.contains("lut_alexa") -> "Cinema / Log"
         lower.contains("lut_r_") -> "Creative Film"
         lower.contains("lut_p9vibrant") -> "P9"
         lower.contains("panasonic-standard") -> "Panasonic Lumix"
-        else -> "LUT nhập"
+        else -> "Imported LUT"
     }
 }
 
@@ -2435,7 +2505,9 @@ private fun scanLutZip(
                 val extension = entry.name.substringAfterLast('.', "").lowercase()
                 // The supplied APK asset pack includes ONNX models, native libraries,
                 // shaders and non-LUT style data. Ignore them before allocating memory.
-                if (extension !in setOf("zip", "cube", "bin")) {
+                val isLutPng = extension == "png" &&
+                    entry.name.substringAfterLast('/').startsWith("lut_", ignoreCase = true)
+                if (extension !in setOf("zip", "cube", "bin", "lut") && !isLutPng) {
                     zip.closeEntry()
                     continue
                 }
@@ -2466,9 +2538,17 @@ private fun scanLutZip(
                         staged.writeBytes(bytes)
                         found.add(LutImportEntry(innerName, category, staged))
                     }
-                    "bin" -> {
-                        // .bin is also used by style/model assets. Stage only recognised LUTs.
+                    "bin", "lut" -> {
+                        // .bin/.lut can also hold non-LUT data. Stage only recognised 3D LUTs.
                         if (parseAnyBinaryLut(bytes) != null) {
+                            val staged = File(stagingDirectory, UUID.randomUUID().toString() + ".tmp")
+                            staged.writeBytes(bytes)
+                            found.add(LutImportEntry(innerName, category, staged))
+                        }
+                    }
+                    "png" -> {
+                        // Only named LUT atlas textures are candidates; previews and masks are skipped.
+                        if (parsePngLutAtlas(bytes) != null) {
                             val staged = File(stagingDirectory, UUID.randomUUID().toString() + ".tmp")
                             staged.writeBytes(bytes)
                             found.add(LutImportEntry(innerName, category, staged))
@@ -2499,8 +2579,8 @@ fun loadCustomCameraLuts(context: Context, activeOnly: Boolean = false): List<Cu
         if (!file.isFile) return@mapNotNull null
         val name = prefs.getString("camera_lut_name_" + id, null)
             ?: englishLutDisplayName(file.nameWithoutExtension)
-        val category = prefs.getString("camera_lut_category_" + id, "LUT tùy chỉnh")
-            ?: "LUT tùy chỉnh"
+        val category = prefs.getString("camera_lut_category_" + id, "Custom LUT")
+            ?: "Custom LUT"
         CustomCameraLut(id, name, category)
     }.sortedBy { it.name.lowercase() }
 }
@@ -2574,7 +2654,7 @@ fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
     try {
         val budget = LutImportBudget()
         val entries = when (extension) {
-            "cube", "bin" -> {
+            "cube", "bin", "lut", "png" -> {
                 val bytes = input.use { readBoundedLutBytes(it, MAX_LUT_ENTRY_BYTES) }
                 val name = englishLutDisplayName(displayName.substringBeforeLast('.'))
                 val category = catalogLutCategory(displayName)
@@ -2582,8 +2662,16 @@ fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
                     "cube" -> require(parseCubeLutText(String(bytes, StandardCharsets.UTF_8)) != null) {
                         "Tệp .cube không hợp lệ hoặc không phải LUT 3D."
                     }
-                    "bin" -> require(parseAnyBinaryLut(bytes) != null) {
-                        "Unsupported .bin LUT. Expected float32 RGB 33^3/65^3 or Canon RGB8 33^3."
+                    "bin", "lut" -> require(parseAnyBinaryLut(bytes) != null) {
+                        "Unsupported binary LUT. Expected CLU1, float32 RGB 33^3/65^3 or Canon RGB8 33^3."
+                    }
+                    "png" -> {
+                        require(displayName.substringAfterLast('/').startsWith("lut_", ignoreCase = true)) {
+                            "Only named LUT atlas PNG files can be imported."
+                        }
+                        require(parsePngLutAtlas(bytes) != null) {
+                            "PNG is not a valid 16^3 (64x64) or 64^3 (512x512) LUT atlas."
+                        }
                     }
                 }
                 val staged = File(stagingDirectory, UUID.randomUUID().toString() + ".tmp")
@@ -2595,10 +2683,10 @@ fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
                 input.use { copyBoundedLutFile(it, stagedArchive, MAX_LUT_INPUT_BYTES) }
                 scanLutZip(stagedArchive.inputStream(), 0, budget, stagingDirectory)
             }
-            else -> error("Hỗ trợ .cube, LUT .bin RGB float32 33³/65³, Canon RGB8 33³ và ZIP chứa các định dạng này.")
+            else -> error("Supports .cube, .bin/.lut CLU1 or RGB LUTs, PNG 16^3/64^3 atlases, and ZIP packs.")
         }
         require(entries.isNotEmpty()) {
-            "Không tìm thấy LUT .cube hoặc .bin hợp lệ bên trong ZIP."
+            "Không tìm thấy LUT .cube, .bin, .lut hoặc PNG atlas hợp lệ bên trong ZIP."
         }
 
         val directory = File(context.filesDir, "camera_luts").apply { mkdirs() }
@@ -2879,6 +2967,7 @@ internal fun readCameraLookLut(context: Context, preset: String): CubeLut? {
             val bytes = file.readBytes()
             parseAnyBinaryLut(bytes)
                 ?: parseCubeLutText(String(bytes, StandardCharsets.UTF_8))
+                ?: parsePngLutAtlas(bytes)
         }.onFailure {
             android.util.Log.e("FUJI_FILTER", "Could not parse camera LUT id=$cacheKey", it)
         }.getOrNull() ?: return null

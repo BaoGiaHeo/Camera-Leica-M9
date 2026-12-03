@@ -2,11 +2,20 @@ package com.example.camui
 
 /** X-Pro 3 uses only Fujifilm-branded looks and disables the computational stack modes. */
 internal object XPro3ModePolicy {
+    private val sourceFujifilmFilterIds = setOf("1300003", "1300016", "1300017")
+    private val sourceFujifilmFilterNames = setOf("fj", "x-pro3 01", "x-pro3 02")
+
     fun isFujifilmLook(id: String, displayName: String): Boolean {
-        val normalizedId = id.lowercase()
-        val normalizedName = displayName.lowercase()
-        return normalizedId.contains("fuji") ||
+        val normalizedId = id.lowercase().trim()
+        val normalizedName = displayName.lowercase().trim()
+        val sourceIdMatch = sourceFujifilmFilterIds.any { sourceId ->
+            normalizedId == sourceId ||
+                Regex("(^|[^0-9])" + sourceId + "($|[^0-9])").containsMatchIn(normalizedId)
+        }
+        return sourceIdMatch ||
+            normalizedId.contains("fuji") ||
             normalizedName.startsWith("fujifilm") ||
+            normalizedName in sourceFujifilmFilterNames ||
             normalizedName in setOf(
                 "provia", "velvia", "astia", "classic chrome", "classic neg",
                 "eterna", "pro neg std", "pro neg hi", "nostalgic neg",

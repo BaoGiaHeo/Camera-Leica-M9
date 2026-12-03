@@ -198,13 +198,13 @@ class MainActivity : AppCompatActivity() {
             }
             if (supportedModes.isEmpty()) return
 
-            val thermallyConstrained = thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
-            val selectedMode = if (thermallyConstrained) {
-                supportedModes.filter { it.refreshRate <= 60.5f }
-                    .maxByOrNull { it.refreshRate }
-                    ?: supportedModes.minByOrNull { it.refreshRate }
-            } else {
-                supportedModes.maxByOrNull { it.refreshRate }
+            val thermallyConstrained = isThermallyConstrained(thermalStatus)
+            val selectedRefreshRate = selectThermalRefreshRate(
+                supportedModes.map { it.refreshRate },
+                thermalStatus
+            ) ?: return
+            val selectedMode = supportedModes.firstOrNull {
+                it.refreshRate == selectedRefreshRate
             } ?: return
 
             val params = window.attributes

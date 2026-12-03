@@ -5,6 +5,57 @@ import kotlin.math.ln
 import kotlin.math.hypot
 import kotlin.math.floor
 
+/** A standalone public CameraX camera and its physical 35mm equivalent. */
+internal data class ZoomCameraLensOption(
+    val cameraId: String,
+    val equivalent35Mm: Float,
+    val minimumZoomRatio: Float,
+    val maximumZoomRatio: Float
+)
+
+/** Route for using an independently exposed tele camera instead of cropping the main lens. */
+internal data class ZoomCameraLensRoute(
+    val cameraId: String,
+    val cameraControlZoomRatio: Float,
+    val digitalCropRatio: Float,
+    val effectiveTotalZoomRatio: Float
+)
+
+/**
+ * Select the longest independently openable rear lens that does not overshoot the
+ * requested field of view. Physical IDs nested under a logical camera are not passed
+ * here; those are controlled by CONTROL_ZOOM_RATIO on their parent logical camera.
+ */
+internal fun resolveIndependentZoomCameraRoute(
+    requestedTotalZoomRatio: Float,
+    defaultCameraId: String?,
+    mainEquivalent35Mm: Float?,
+    availableLenses: List<ZoomCameraLensOption>
+): ZoomCameraLensRoute? {
+    val requested = requestedTotalZoomRatio.takeIf { it.isFinite() && it > 1f } ?: return null
+    val main = mainEquivalent35Mm?.takeIf { it.isFinite() && it > 0f } ?: return null
+    val defaultId = defaultCameraId ?: return null
+    val targetEquivalent = main * requested
+    val tele = availableLenses.asSequence()
+        .filter { it.cameraId.isNotBlank() && it.cameraId != defaultId }
+        .filter { it.equivalent35Mm.isFinite() && it.equivalent35Mm >= main * 1.15f }
+        .filter { it.minimumZoomRatio.isFinite() && it.minimumZoomRatio > 0f }
+        .filter { it.maximumZoomRatio.isFinite() && it.maximumZoomRatio >= it.minimumZoomRatio }
+        .filter { it.equivalent35Mm <= targetEquivalent * 1.001f }
+        .maxByOrNull { it.equivalent35Mm }
+        ?: return null
+    val requestedLensRatio = targetEquivalent / tele.equivalent35Mm
+    val cameraRatio = requestedLensRatio.coerceIn(tele.minimumZoomRatio, tele.maximumZoomRatio)
+    val achievedTotal = (tele.equivalent35Mm / main) * cameraRatio
+    val crop = (requested / achievedTotal.coerceAtLeast(0.01f)).coerceAtLeast(1f)
+    return ZoomCameraLensRoute(
+        cameraId = tele.cameraId,
+        cameraControlZoomRatio = cameraRatio,
+        digitalCropRatio = crop,
+        effectiveTotalZoomRatio = achievedTotal * crop
+    )
+}
+
 internal data class EquivalentFocalRange35Mm(
     val shortest: Float?,
     val longest: Float?

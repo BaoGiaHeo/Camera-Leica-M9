@@ -5422,8 +5422,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             ).build()
             var activeLivePhotoRecording: Recording? = null
             var captureRequestAtMs = SystemClock.elapsedRealtime()
+            // CameraX RAW+JPEG emits two onImageSaved callbacks in unspecified order.
+            // Keep the CameraGraph lease until both output files have completed.
+            var captureOutputCallbacksRemaining = if (
+                capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
+            ) 2 else 1
+            fun markCaptureOutputCallbackComplete() {
+                captureOutputCallbacksRemaining =
+                    (captureOutputCallbacksRemaining - 1).coerceAtLeast(0)
+                captureSubmissionInFlight = captureOutputCallbacksRemaining > 0
+            }
             val imageSavedCallback = object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                        markCaptureOutputCallbackComplete()
                         val callbackAtMs = SystemClock.elapsedRealtime()
                         val saved = result.savedUri
                         val isRawCallback = result.imageFormat == ImageFormat.RAW_SENSOR
@@ -5436,7 +5447,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             )
                             android.util.Log.i("FUJI_RAW", "DNG saved: $saved")
                             if (captureRawOnly) {
-                                captureSubmissionInFlight = false
                                 localizedToast(
                                     context,
                                     "Đã lưu ảnh RAW DNG gốc vào Pictures/FujifilmMode/RAW.",
@@ -5450,7 +5460,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             return
                         }
                         if (captureRawOnly) {
-                            captureSubmissionInFlight = false
                             localizedToast(context, "Camera không trả về dữ liệu RAW_SENSOR hợp lệ.", Toast.LENGTH_LONG).show()
                             isProcessing = false
                             return

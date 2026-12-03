@@ -45,8 +45,8 @@ class LunaDreamOutputPolicyTest {
         assertEquals(JpegTileResampler.LUNA_UP_LANCZOS3, lunaDreamTileResampler("luna20"))
         assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("off"))
         assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("luna25"))
-        assertEquals("HQ", lunaDreamUpscaleEngineName("luna10"))
-        assertEquals("Luna UP", lunaDreamUpscaleEngineName("luna20"))
+        assertEquals("LunaDream 1.0", lunaDreamUpscaleEngineName("luna10"))
+        assertEquals("LunaDream 2.0", lunaDreamUpscaleEngineName("luna20"))
     }
 
     @Test

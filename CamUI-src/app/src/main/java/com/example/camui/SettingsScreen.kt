@@ -1181,6 +1181,13 @@ private fun CameraHardwareScannerPanel() {
                 InfoLine("Vendor metadata keys", scan.vendorMetadataKeys.size.toString())
                 InfoLine("Nhóm camera chạy đồng thời", scan.concurrentCameraSetCount.toString())
                 InfoLine("ID không đọc được", scan.unreadableIds.size.toString())
+                if (scan.unreadableIds.isNotEmpty()) {
+                    Text(
+                        "Không đọc được: " + scan.unreadableIds.joinToString(),
+                        color = CamColors.Sub,
+                        fontSize = 10.sp
+                    )
+                }
             }
 
             if (scan.entries.isEmpty()) {

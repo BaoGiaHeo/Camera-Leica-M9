@@ -121,7 +121,7 @@ internal fun cameraIdScanReport(result: CameraIdScanResult): String = buildStrin
     appendLine("FUJIFILM MODE — CAMERA ID REPORT")
     appendLine("Nguồn: Camera2 public + physical + bounded OEM numeric probe · read-only")
     appendLine("Camera ID công khai: ${result.publicIdCount}")
-    appendLine("Physical ID đã đọc: ${result.physicalIdCount}")
+    appendLine("Physical ID phát hiện (unique): ${result.physicalIdCount}")
     appendLine("ID duy nhất: ${result.uniqueIdCount}")
     appendLine("Tổng entry/quan hệ cha-con: ${result.records.size}")
     appendLine("Quét số: ${result.numericProbeRange} · đã thử ${result.numericProbeAttempts} · tìm thấy ${result.numericProbeFoundIds.size}")

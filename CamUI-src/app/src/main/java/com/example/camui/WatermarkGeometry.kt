@@ -41,7 +41,7 @@ internal fun resolveWatermarkAppearanceInvert(
 
 internal enum class WatermarkLayoutType(val id: String) {
     BAR("A"), CAPTION("B"), GALLERY("D"), BLACK("E"),
-    DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I");
+    DOT_LIGHT("F"), DOT_DARK("G"), SPLIT("H"), PALETTE("I"), FILM_FRAME("J");
 
     companion object {
         fun fromPreference(value: String?): WatermarkLayoutType = when (value?.lowercase()) {
@@ -53,6 +53,7 @@ internal enum class WatermarkLayoutType(val id: String) {
             "dot_dark", "dot-dark", "viewfinder", "g" -> DOT_DARK
             "split", "h", "exposure_dial" -> SPLIT
             "palette", "i" -> PALETTE
+            "film_frame", "film-frame", "signature", "j" -> FILM_FRAME
             "classic_bar", "corner_stamp" -> BAR
             else -> BAR
         }
@@ -66,6 +67,7 @@ internal enum class WatermarkLayoutType(val id: String) {
             DOT_DARK -> "dot_dark"
             SPLIT -> "split"
             PALETTE -> "palette"
+            FILM_FRAME -> "film_frame"
         }
     }
 }
@@ -266,6 +268,25 @@ internal object WatermarkGeometry {
                 WatermarkLayoutGeometry(
                     WatermarkLayoutType.SPLIT, sourceWidth, sourceHeight, s, cw, footer.bottom.roundToInt(),
                     photo, footer, null, footer, logo, null, lineCount
+                )
+            }
+
+            WatermarkLayoutType.FILM_FRAME -> {
+                val pad = s * 0.032f * scale
+                val footerHeight = s * 0.155f * scale
+                val cw = sourceWidth + (pad * 2f).roundToInt()
+                val photo = WatermarkRect(pad, pad, pad + sourceWidth, pad + sourceHeight)
+                val footer = WatermarkRect(0f, photo.bottom, cw.toFloat(), photo.bottom + footerHeight)
+                val logoWidth = s * 0.20f * scale
+                val logoHeight = logoWidth / 6.2f
+                val logoLeft = pad + s * 0.018f * scale
+                val logo = WatermarkRect(
+                    logoLeft, footer.centerY - logoHeight / 2f,
+                    logoLeft + logoWidth, footer.centerY + logoHeight / 2f
+                )
+                WatermarkLayoutGeometry(
+                    WatermarkLayoutType.FILM_FRAME, sourceWidth, sourceHeight, s, cw,
+                    footer.bottom.roundToInt(), photo, footer, null, footer, logo, null, lineCount
                 )
             }
 

@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: fuji-6.6.8-hotfix-build
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build:

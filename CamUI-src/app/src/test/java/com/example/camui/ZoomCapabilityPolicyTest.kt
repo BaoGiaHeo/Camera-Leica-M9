@@ -234,17 +234,35 @@ class ZoomCapabilityPolicyTest {
     fun logicalAndNestedPhysicalCameraResultsAreAlreadyInParentZoomSpace() {
         assertEquals(
             1f,
-            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = true, "BACK", null),
+            cameraLensBaseZoomRatio(
+                activeEquivalent35Mm = 78f,
+                mainEquivalent35Mm = 26f,
+                activeCameraIsLogical = true,
+                activeCameraFacing = "BACK",
+                activeCameraParentId = null
+            ),
             0.0001f
         )
         assertEquals(
             1f,
-            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = false, "BACK", "0"),
+            cameraLensBaseZoomRatio(
+                activeEquivalent35Mm = 78f,
+                mainEquivalent35Mm = 26f,
+                activeCameraIsLogical = false,
+                activeCameraFacing = "BACK",
+                activeCameraParentId = "0"
+            ),
             0.0001f
         )
         assertEquals(
             1f,
-            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = false, "FRONT", null),
+            cameraLensBaseZoomRatio(
+                activeEquivalent35Mm = 78f,
+                mainEquivalent35Mm = 26f,
+                activeCameraIsLogical = false,
+                activeCameraFacing = "FRONT",
+                activeCameraParentId = null
+            ),
             0.0001f
         )
     }

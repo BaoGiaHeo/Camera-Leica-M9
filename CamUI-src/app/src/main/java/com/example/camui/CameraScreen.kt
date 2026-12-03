@@ -5249,7 +5249,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         captureUseRawDream20 -> "LunaDream 2.0"
                         captureUseLunaDream10 -> "LunaDream 1.0"
                         captureUseLunaDream20 -> "LunaDream 2.0"
-                        captureUseLunaDream20 -> "LunaDream 2.0"
                         else -> "LunaDream 2.0"
                     }) + "; cameraMode=$mode; zoom=$zoomSel; rawMode=$rawCaptureMode; " +
                         "captureOutputFormat=${capture.outputFormat}; ultraHdr=$captureIsUltraHdr"
@@ -5404,8 +5403,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     captureUseLunaDream10 -> "LunaDream 1.0 · đang chụp khung đầu tiên"
                     captureUseRawDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
                     captureUseLunaDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
-                    captureUseLunaDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
-                    captureUseLunaDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
                     else -> "NightShotMode · đang chụp khung đầu tiên"
                 }
             }
@@ -5513,8 +5510,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 captureIsUltraHdr -> "Đang giữ nguyên dữ liệu Ultra HDR"
                                 captureUseLunaDream10 -> "LunaDream 1.0 · chuẩn bị ghép tối đa 5 khung"
                                 captureUseRawDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung, giữ DNG gốc"
-                                captureUseLunaDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung"
-                                captureUseLunaDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung"
                                 captureUseLunaDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung"
                                 captureUseMilkyWayStack -> "NightShotMode Milky Way · chuẩn bị căn chỉnh 8 khung"
                                 captureUseNightShot -> "NightShotMode · chuẩn bị căn chỉnh và ghép nhiều khung"
@@ -6161,15 +6156,7 @@ withContext(Dispatchers.Main.immediate) {
                                                                     captureUseRawDream20 ->
                                                                         "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
                                                                     captureUseLunaDream20 && mergeProgress >= 90 ->
-                                                                        "LunaDream 2.0 Render · phục hồi vi chi tiết"
-                                                                    captureUseLunaDream20 ->
-                                                                        "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                                    captureUseLunaDream20 && mergeProgress >= 90 ->
-                                                                        "LunaDream 2.0 Render · khử nhiễu và phục hồi chi tiết thích ứng"
-                                                                    captureUseLunaDream20 ->
-                                                                        "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                                    captureUseLunaDream20 && mergeProgress >= 90 ->
-                                                                        "LunaDream 2.0 Render · khử nhiễu và phục hồi chi tiết"
+                                                                        "LunaDream 2.0 Render · khử nhiễu và phục hồi vi chi tiết"
                                                                     captureUseLunaDream20 ->
                                                                         "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
                                                                     captureUseNightShot -> "NightShotMode: căn khung và giảm nhiễu"
@@ -6219,8 +6206,6 @@ withContext(Dispatchers.Main.immediate) {
                                                 "mode=" + (when {
                                                     captureUseLunaDream10 -> "LunaDream-1.0"
                                                     captureUseRawDream20 -> "LunaDream-2.0"
-                                                    captureUseLunaDream20 -> "LunaDream-2.0"
-                                                    captureUseLunaDream20 -> "LunaDream-2.0"
                                                     captureUseLunaDream20 -> "LunaDream-2.0"
                                                     captureUseNightShot -> "NightShotMode-" + captureNightDurationSeconds + "s"
                                                     captureUseMilkyWayStack -> "MilkyWay-8"
@@ -6341,11 +6326,7 @@ withContext(Dispatchers.Main.immediate) {
                                         captureUseRawDream20 && lunaDreamApplied ->
                                             "LunaDream Render · LunaDream 2.0 đang xử lý JPEG ghép"
                                         captureUseLunaDream20 && lunaDreamApplied ->
-                                            "LunaDream Render · 3.0 đang phục hồi vi chi tiết"
-                                        captureUseLunaDream20 && lunaDreamApplied ->
-                                            "LunaDream 2.0 Render · đang phục hồi chi tiết thích ứng"
-                                        captureUseLunaDream20 && lunaDreamApplied ->
-                                            "LunaDream Render · 2.0 đang phục hồi chi tiết"
+                                            "LunaDream 2.0 Render · đang phục hồi vi chi tiết"
                                         captureUseNightShot && (nightShotMerged || captureNightShotExtension) ->
                                             "NightShot Render · đang hoàn tất ảnh đã ghép"
                                         captureUseLunaDream ->
@@ -6854,8 +6835,6 @@ withContext(Dispatchers.Main.immediate) {
                                 val diagnosticMode = when {
                                     captureUseLunaDream10 -> "LunaDream 1.0"
                                     captureUseLunaDream20 -> "LunaDream 2.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
                                     captureUseRawDream20 -> "LunaDream 2.0"
                                     captureUseNightShot -> "Night Shot"
                                     mode == "Pro" -> "Pro"
@@ -6916,15 +6895,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         "LunaDream 2.0 · JPEG fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
                                     captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
                                         "LunaDream 2.0 · fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
-                                    captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
-                                        "LunaDream 2.0 · fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
-                                    captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
-                                        "LunaDream 2.0 · fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
                                     captureUseLunaDream10 && lunaDreamApplied -> "LunaDream 1.0 · ghép " + lunaDreamCapturedFrameCount + "/5 khung"
                                     captureUseRawDream20 && lunaDreamApplied -> "LunaDream 2.0 · DNG gốc + JPEG ghép " + lunaDreamCapturedFrameCount + "/8 khung bằng LunaDream 2.0"
                                     captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi vi chi tiết"
-                                    captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi chi tiết thích ứng"
-                                    captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi chi tiết"
                                     captureUseLunaDream -> "LunaDream fallback · " + (lunaDreamFailureReason ?: "engine failure")
                                     captureUseNightShot && nightShotMerged -> "NightShotMode · ghép đa khung"
                                     captureUseNightShot -> "NightShotMode · chụp đêm"
@@ -7030,8 +7003,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         captureUseLunaDream10 && lunaDreamApplied -> " LunaDream 1.0 đã ghép " + lunaDreamCapturedFrameCount + " khung hình."
                                         captureUseRawDream20 && lunaDreamApplied -> " LunaDream 2.0 giữ DNG cảm biến gốc và ghép " + lunaDreamCapturedFrameCount + " JPEG bằng thuật toán LunaDream 2.0."
                                         captureUseLunaDream20 && lunaDreamApplied -> " LunaDream 2.0 đã ghép 8 khung và phục hồi vi chi tiết."
-                                        captureUseLunaDream20 && lunaDreamApplied -> " LunaDream 2.0 đã ghép 8 khung và phục hồi chi tiết thích ứng."
-                                        captureUseLunaDream20 && lunaDreamApplied -> " LunaDream 2.0 đã ghép 8 khung và phục hồi chi tiết đa khung."
                                         captureUseLunaDream -> " LunaDream vẫn được giữ làm chế độ đã chọn."
                                         else -> ""
                                     }
@@ -7079,8 +7050,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val failedHeapBytes = (failedRuntime.totalMemory() - failedRuntime.freeMemory()).coerceAtLeast(0L)
                                 val failedMode = when {
                                     captureUseLunaDream10 -> "LunaDream 1.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
                                     captureUseLunaDream20 -> "LunaDream 2.0"
                                     captureUseNightShot -> "Night Shot"
                                     mode == "Pro" -> "Pro"

@@ -12,7 +12,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: fuji-6.6.8-hotfix-build
+  group: fuji-6.6.8-licensed-resource-build
   cancel-in-progress: true
 
 jobs:

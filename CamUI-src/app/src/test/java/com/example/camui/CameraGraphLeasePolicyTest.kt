@@ -10,6 +10,7 @@ class CameraGraphLeasePolicyTest {
         assertFalse(
             isCameraGraphBusy(
                 captureSubmissionInFlight = false,
+                capturePipelineInFlight = false,
                 burstMode = false,
                 processing = false,
                 multiFrameHoldActive = false,
@@ -23,20 +24,21 @@ class CameraGraphLeasePolicyTest {
 
     @Test
     fun everyCaptureOrProcessingLeaseDefersRebind() {
-        val idle = listOf(false, false, false, false, false, false, false, false)
+        val idle = listOf(false, false, false, false, false, false, false, false, false)
         for (index in idle.indices) {
             val flags = idle.toMutableList().also { it[index] = true }
             assertTrue(
                 "lease index $index must defer CameraGraph teardown",
                 isCameraGraphBusy(
                     captureSubmissionInFlight = flags[0],
-                    burstMode = flags[1],
-                    processing = flags[2],
-                    multiFrameHoldActive = flags[3],
-                    nightShotCaptureInProgress = flags[4],
-                    livePhotoCaptureInProgress = flags[5],
-                    starTrailCaptureInProgress = flags[6],
-                    bracketCaptureActive = flags[7]
+                    capturePipelineInFlight = flags[1],
+                    burstMode = flags[2],
+                    processing = flags[3],
+                    multiFrameHoldActive = flags[4],
+                    nightShotCaptureInProgress = flags[5],
+                    livePhotoCaptureInProgress = flags[6],
+                    starTrailCaptureInProgress = flags[7],
+                    bracketCaptureActive = flags[8]
                 )
             )
         }
@@ -59,6 +61,7 @@ class CameraGraphLeasePolicyTest {
         assertFalse(
             isCameraGraphBusy(
                 captureSubmissionInFlight = false,
+                capturePipelineInFlight = false,
                 burstMode = false,
                 processing = false,
                 multiFrameHoldActive = false,

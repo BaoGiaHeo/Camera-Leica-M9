@@ -176,6 +176,45 @@ class ZoomCapabilityPolicyTest {
         assertFalse(canUseCamera2ZoomRatio(Float.NaN, 1f, 10f))
     }
 
+    @Test
+    fun routeUsesStandaloneTeleCameraWhenRequestedZoomCrossesItsOpticalFocalLength() {
+        val lenses = listOf(
+            ZoomCameraLensOption("0", 26f, 1f, 1f),
+            ZoomCameraLensOption("2", 78f, 1f, 1.5f),
+            ZoomCameraLensOption("3", 120f, 1f, 1f)
+        )
+        assertEquals(
+            null,
+            resolveIndependentZoomCameraRoute(2.5f, "0", 26f, lenses)
+        )
+        val tele = checkNotNull(resolveIndependentZoomCameraRoute(3f, "0", 26f, lenses))
+        assertEquals("2", tele.cameraId)
+        assertEquals(1f, tele.cameraControlZoomRatio, 0.0001f)
+        assertEquals(1f, tele.digitalCropRatio, 0.0001f)
+        assertEquals(3f, tele.effectiveTotalZoomRatio, 0.0001f)
+    }
+
+    @Test
+    fun routeChoosesLongerAvailableTeleAndAddsOnlyResidualCrop() {
+        val lenses = listOf(
+            ZoomCameraLensOption("0", 26f, 1f, 1f),
+            ZoomCameraLensOption("2", 78f, 1f, 1.5f),
+            ZoomCameraLensOption("3", 120f, 1f, 1f)
+        )
+        val route = checkNotNull(resolveIndependentZoomCameraRoute(5f, "0", 26f, lenses))
+        assertEquals("3", route.cameraId)
+        assertEquals(1f, route.cameraControlZoomRatio, 0.0001f)
+        assertEquals(5f / (120f / 26f), route.digitalCropRatio, 0.001f)
+        assertEquals(5f, route.effectiveTotalZoomRatio, 0.001f)
+    }
+
+    @Test
+    fun unavailableStandaloneTeleDoesNotInventCameraRoute() {
+        val lenses = listOf(ZoomCameraLensOption("0", 26f, 1f, 8f))
+        assertEquals(null, resolveIndependentZoomCameraRoute(4f, "0", 26f, lenses))
+        assertEquals(null, resolveIndependentZoomCameraRoute(4f, "0", null, lenses))
+    }
+
     private fun sqrtProduct(a: Float, b: Float) = kotlin.math.sqrt(a * b)
     @Test
     fun nonTeleCameraMovesFromOneToTwoTimesInAboutOnePointTwoSeconds() {

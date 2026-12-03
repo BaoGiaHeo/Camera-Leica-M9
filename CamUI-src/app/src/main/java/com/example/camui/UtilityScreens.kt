@@ -2609,7 +2609,7 @@ fun cameraLookDisplayName(context: Context, preset: String): String {
         return builtInCameraLutDefinition(id)?.name ?: "Built-in LUT"
     }
     val id = customCameraLutId(preset) ?: return preset
-    return loadCustomCameraLuts(context).firstOrNull { it.id == id }?.name ?: "LUT đã nhập"
+    return loadCustomCameraLuts(context).firstOrNull { it.id == id }?.name ?: "Imported LUT"
 }
 
 fun setCustomCameraLutActive(context: Context, id: String, active: Boolean) {

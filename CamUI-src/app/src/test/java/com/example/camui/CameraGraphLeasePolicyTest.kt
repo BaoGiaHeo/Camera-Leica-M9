@@ -1,0 +1,68 @@
+package com.example.camui
+
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CameraGraphLeasePolicyTest {
+    @Test
+    fun idleCameraGraphCanBeRebound() {
+        assertFalse(
+            isCameraGraphBusy(
+                captureSubmissionInFlight = false,
+                processing = false,
+                multiFrameHoldActive = false,
+                nightShotCaptureInProgress = false,
+                livePhotoCaptureInProgress = false,
+                starTrailCaptureInProgress = false,
+                bracketCaptureActive = false
+            )
+        )
+    }
+
+    @Test
+    fun everyCaptureOrProcessingLeaseDefersRebind() {
+        val idle = listOf(false, false, false, false, false, false, false)
+        for (index in idle.indices) {
+            val flags = idle.toMutableList().also { it[index] = true }
+            assertTrue(
+                "lease index $index must defer CameraGraph teardown",
+                isCameraGraphBusy(
+                    captureSubmissionInFlight = flags[0],
+                    processing = flags[1],
+                    multiFrameHoldActive = flags[2],
+                    nightShotCaptureInProgress = flags[3],
+                    livePhotoCaptureInProgress = flags[4],
+                    starTrailCaptureInProgress = flags[5],
+                    bracketCaptureActive = flags[6]
+                )
+            )
+        }
+    }
+
+    @Test
+    fun rebindCanResumeOnlyAfterAllLeasesAreReleased() {
+        assertTrue(
+            isCameraGraphBusy(
+                captureSubmissionInFlight = false,
+                processing = false,
+                multiFrameHoldActive = false,
+                nightShotCaptureInProgress = false,
+                livePhotoCaptureInProgress = true,
+                starTrailCaptureInProgress = false,
+                bracketCaptureActive = false
+            )
+        )
+        assertFalse(
+            isCameraGraphBusy(
+                captureSubmissionInFlight = false,
+                processing = false,
+                multiFrameHoldActive = false,
+                nightShotCaptureInProgress = false,
+                livePhotoCaptureInProgress = false,
+                starTrailCaptureInProgress = false,
+                bracketCaptureActive = false
+            )
+        )
+    }
+}

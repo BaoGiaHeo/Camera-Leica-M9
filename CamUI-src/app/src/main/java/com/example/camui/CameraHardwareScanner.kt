@@ -217,12 +217,17 @@ object CameraHardwareScanner {
         }
 
         val backCameraEquivalents = rawEntries
-            .filter {
-                it.characteristics.get(CameraCharacteristics.LENS_FACING) ==
-                    CameraCharacteristics.LENS_FACING_BACK
+            .mapNotNull { raw ->
+                val facing = runCatching {
+                    raw.characteristics.get(CameraCharacteristics.LENS_FACING)
+                }.getOrNull()
+                if (facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    runCatching { equivalent35mm(raw.characteristics) }.getOrNull()
+                } else {
+                    null
+                }
             }
-            .mapNotNull { equivalent35mm(it.characteristics) }
-            .filter { it > 0f }
+            .filter { it.isFinite() && it > 0f }
 
         // A typical main-camera equivalent is near 24–28 mm. Pick the disclosed rear lens
         // closest to 26 mm as the reference; role labels remain heuristic, not OEM truth.
@@ -230,8 +235,9 @@ object CameraHardwareScanner {
 
         val entries = rawEntries
             .distinctBy { it.id to it.parentId }
-            .map { raw ->
-                val c = raw.characteristics
+            .mapNotNull { raw ->
+                try {
+                    val c = raw.characteristics
                 val vendorKeys = runCatching { c.keys.map { it.name } }
                     .getOrDefault(emptyList())
                     .filter(::looksLikeVendorKey)
@@ -393,7 +399,11 @@ object CameraHardwareScanner {
                     maxDigitalZoom = c.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM),
                     physicalIds = raw.physicalIds,
                     vendorMetadataKeys = vendorKeys
-                )
+                    )
+                } catch (failure: Exception) {
+                    unreadableIds += raw.id
+                    null
+                }
             }
 
         val concurrentSets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {

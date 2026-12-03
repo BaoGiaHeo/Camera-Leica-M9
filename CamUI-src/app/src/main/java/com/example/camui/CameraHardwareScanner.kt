@@ -8,6 +8,7 @@ import android.hardware.camera2.CameraMetadata
 import android.os.Build
 import java.util.Locale
 import kotlin.math.abs
+import kotlin.math.atan
 import kotlin.math.hypot
 
 /**
@@ -30,6 +31,10 @@ data class CameraHardwareEntry(
     val minimumFocusDistanceDiopter: Float?,
     val sensorPixels: String,
     val sensorSizeMm: String,
+    val pixelSizeMicrometers: Float?,
+    val diagonalAngleOfViewDegrees: Float?,
+    val jpegSizes: List<String>,
+    val rawSizes: List<String>,
     val activeArray: String,
     val apertures: String,
     val isoRange: String,
@@ -249,6 +254,17 @@ object CameraHardwareScanner {
                     ?: "Không công bố"
                 val sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
                 val pixels = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                val firstFocalLength = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
+                    ?.firstOrNull()?.takeIf { it.isFinite() && it > 0f }
+                val pixelSizeMicrometers = if (sensor != null && pixels != null && pixels.width > 0) {
+                    sensor.width * 1000f / pixels.width
+                } else null
+                val diagonalAngleOfViewDegrees = if (sensor != null && firstFocalLength != null) {
+                    Math.toDegrees(
+                        2.0 * atan(hypot(sensor.width, sensor.height).toDouble() /
+                            (2.0 * firstFocalLength.toDouble()))
+                    ).toFloat()
+                } else null
                 val activeArray = c.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE)
                 val apertures = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
                 val isoRange = c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
@@ -301,16 +317,20 @@ object CameraHardwareScanner {
                 val hasOis = oisModes?.contains(
                     CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON
                 ) == true
-                val jpeg = runCatching {
+                val jpegSizes = runCatching {
                     streamMap?.getOutputSizes(ImageFormat.JPEG)
-                        ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
-                        ?.let { "${it.width} × ${it.height}" }
-                }.getOrNull() ?: "Không công bố"
-                val rawMaxSize = runCatching {
+                        ?.sortedByDescending { it.width.toLong() * it.height.toLong() }
+                        ?.take(12)
+                        ?.map { "${it.width} × ${it.height}" }
+                }.getOrNull().orEmpty()
+                val rawSizes = runCatching {
                     streamMap?.getOutputSizes(ImageFormat.RAW_SENSOR)
-                        ?.maxByOrNull { it.width.toLong() * it.height.toLong() }
-                        ?.let { "${it.width} × ${it.height}" }
-                }.getOrNull() ?: "Không công bố"
+                        ?.sortedByDescending { it.width.toLong() * it.height.toLong() }
+                        ?.take(12)
+                        ?.map { "${it.width} × ${it.height}" }
+                }.getOrNull().orEmpty()
+                val jpeg = jpegSizes.firstOrNull() ?: "Không công bố"
+                val rawMaxSize = rawSizes.firstOrNull() ?: "Không công bố"
                 val hardware = when (
                     c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)
                 ) {
@@ -342,6 +362,10 @@ object CameraHardwareScanner {
                     sensorSizeMm = sensor?.let {
                         String.format(Locale.US, "%.2f × %.2f mm", it.width, it.height)
                     } ?: "Không công bố",
+                    pixelSizeMicrometers = pixelSizeMicrometers,
+                    diagonalAngleOfViewDegrees = diagonalAngleOfViewDegrees,
+                    jpegSizes = jpegSizes,
+                    rawSizes = rawSizes,
                     activeArray = activeArray?.let {
                         "${it.left},${it.top}–${it.right},${it.bottom} · ${it.width()} × ${it.height()}"
                     } ?: "Không công bố",

@@ -50,7 +50,7 @@ internal object WatermarkFinalizer {
             )
         val existing = ImageSink.readWatermarkMarker(context, uri)
         val existingPhotoContentPixels = if (
-            enabled && requirePhotoContentRect && existing == "FM-WM=1"
+            enabled && !filterRequested && requirePhotoContentRect && existing == "FM-WM=1"
         ) {
             PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
         } else null
@@ -79,7 +79,7 @@ internal object WatermarkFinalizer {
             CaptureDiagnostics.recordWarning(context, warning)
             Log.w(TAG, "$warning uri=$uri")
         }
-        if (enabled && existing == "FM-WM=1" && !existingWatermarkPixelsVerified) {
+        if (enabled && !filterRequested && existing == "FM-WM=1" && !existingWatermarkPixelsVerified) {
             val warning = "CẢNH BÁO ĐỎ: EXIF FM-WM=1 tồn tại nhưng vùng pixel watermark không xác minh được; đang thử đóng watermark lại."
             CaptureDiagnostics.recordWarning(context, warning)
             Log.e(TAG, "$warning uri=$uri")

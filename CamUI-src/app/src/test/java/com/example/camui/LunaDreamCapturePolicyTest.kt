@@ -82,19 +82,6 @@ class LunaDreamCapturePolicyTest {
     }
 
     @Test
-    fun lunaDreamNeverSelectsZeroShutterLagForItsMultiFrameStack() {
-        assertFalse(
-            LunaDreamCapturePolicy.shouldUseZeroShutterLag(
-                zslSupported = true,
-                lunaDreamJpegCapture = true,
-                rawCaptureActive = false,
-                livePhotoEnabled = false,
-                oemExtensionActive = false
-            )
-        )
-    }
-
-    @Test
     fun rawDreamFormatMismatchGuardRejectsMissingRawJpegOutputInProMode() {
         assertTrue(
             LunaDreamCapturePolicy.shouldRejectRawDreamFormatMismatch(

@@ -7483,6 +7483,46 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
     }
 
+    /**
+     * Re-route only when a standalone rear camera is present in both CameraManager's
+     * inventory and CameraX's openable CameraInfo list. Nested physical IDs stay on
+     * their logical parent and are switched by Camera2 CONTROL_ZOOM_RATIO.
+     *
+     * Returns the route and whether the currently bound CameraX camera matches it.
+     */
+    fun syncIndependentZoomCameraRoute(
+        requestedTotalZoom: Float,
+        active: androidx.camera.core.Camera
+    ): Pair<ZoomCameraLensRoute?, Boolean> {
+        if (front) return null to true
+        val assessment = Camera2Info.opticalZoomAssessment(
+            activeCameraDetails,
+            activePhysicalCameraDetails,
+            camera2Inventory
+        )
+        val mainEquivalent = assessment.mainEquivalent35Mm
+            ?: zoomCameraLensOptions.firstOrNull { it.cameraId == zoomDefaultCameraId }?.equivalent35Mm
+        val route = resolveIndependentZoomCameraRoute(
+            requestedTotalZoomRatio = requestedTotalZoom,
+            defaultCameraId = zoomDefaultCameraId,
+            mainEquivalent35Mm = mainEquivalent,
+            availableLenses = zoomCameraLensOptions
+        )
+        val preferredId = route?.cameraId?.takeIf { it != zoomDefaultCameraId }
+        if (preferredId != zoomPreferredCameraId) {
+            zoomPreferredCameraId = preferredId
+            appPrefs.edit().putFloat("camera_zoom_ratio", requestedTotalZoom).apply()
+            android.util.Log.i(
+                "FUJI_ZOOM_LENS_ROUTE",
+                "REQUEST total=$requestedTotalZoom cameraId=${preferredId ?: zoomDefaultCameraId ?: "default"}"
+            )
+        }
+        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
+        val expectedId = preferredId ?: zoomDefaultCameraId
+        val ready = expectedId == null || currentId == expectedId
+        return route to ready
+    }
+
     fun animateZoomTo(targetRatio: Float) {
         val activeCamera = camera ?: return
         val state = activeCamera.cameraInfo.zoomState.value ?: return

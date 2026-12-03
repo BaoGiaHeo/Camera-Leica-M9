@@ -3137,42 +3137,30 @@ fun CameraScreen(
                 }.onFailure {
                     android.util.Log.w("FUJI_CAPTURE", "CameraX ZSL capability query failed; using latency fallback", it)
                 }.getOrDefault(false)
-                val zslRequestAllowed = zslSupported &&
-                    !rawCaptureActive && !livePhotoEnabled &&
-                    !hdrExtensionActive && !nightExtensionActive && !nativeProcessingExtensionActive
-                if (zslRequestAllowed) {
-                    Camera2Interop.Extender(captureBuilder)
-                        .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
-                    android.util.Log.i(
-                        "FUJI_CAPTURE",
-                        "Camera2 ZSL request enabled; computationalStack=$lunaDreamRequestedInPrefs"
-                    )
-                }
-                val lunaDreamZslCaptureEnabled = LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+                val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
+                    (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode == "night"))
+                val zslRequestAllowed = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                     zslSupported = zslSupported,
-                    lunaDreamJpegCapture = lunaDreamRequestedInPrefs &&
-                        outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG,
+                    multiFrameStackSelected = softwareStackCaptureRequested,
                     rawCaptureActive = rawCaptureActive,
                     livePhotoEnabled = livePhotoEnabled,
                     oemExtensionActive = hdrExtensionActive || nightExtensionActive ||
                         nativeProcessingExtensionActive
                 )
-                if (lunaDreamZslCaptureEnabled) {
-                    // CameraX's ZSL mode selects a buffered frame closest to each shutter request.
-                    // Keep the normal latency path as the automatic fallback when ZSL is unavailable.
-                    captureBuilder.setCaptureMode(ImageCapture.CAPTURE_MODE_ZERO_SHUTTER_LAG)
+                if (zslRequestAllowed) {
+                    Camera2Interop.Extender(captureBuilder)
+                        .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
+                    android.util.Log.i("FUJI_CAPTURE", "Camera2 ZSL enabled for ordinary single-frame still")
+                } else if (softwareStackCaptureRequested) {
+                    // Keep the same CameraX CameraGraph bound for the whole eight/five-frame
+                    // queue. ZSL uses a reprocessing graph that has been observed to close
+                    // between requests on some devices, cancelling capture on a closed graph.
                     android.util.Log.i(
                         "FUJI_CAPTURE",
-                        "LunaDream captureMode=ZERO_SHUTTER_LAG; full-resolution JPEG stack remains enabled"
-                    )
-                } else if (lunaDreamRequestedInPrefs) {
-                    android.util.Log.i(
-                        "FUJI_CAPTURE",
-                        "LunaDream captureMode=MINIMIZE_LATENCY; ZSL unavailable or incompatible"
+                        "ZSL_DISABLED_FOR_MULTIFRAME mode=${if (lunaDreamRequestedInPrefs) "LunaDream" else "Night Shot"}; " +
+                            "captureMode=MINIMIZE_LATENCY; graph=continuous"
                     )
                 }
-                val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
-                    (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 if (softwareStackCaptureRequested) {
                     val stackCameraCharacteristics = runCatching {
                         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager

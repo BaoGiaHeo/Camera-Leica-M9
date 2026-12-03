@@ -27,20 +27,13 @@ internal object CameraUiAdaptiveScalePolicy {
             min(width, height) / designShort
         ).coerceIn(0.25f, 1.5f)
 
-        val smallestWidth = smallestScreenWidthDp.takeIf { it > 0 } ?: min(width, height).toInt()
-        val typographyFloor = when {
-            smallestWidth < 360 -> 0.66f
-            smallestWidth < 400 -> 0.69f
-            smallestWidth < 480 -> 0.72f
-            else -> 0.76f
-        }
-        val densityAdjustment = when {
-            densityDpi in 1..239 -> 1.04f
-            densityDpi > 560 -> 0.97f
-            else -> 1f
-        }
-        val typography = (max(sqrt(geometry), typographyFloor) * densityAdjustment)
-            .coerceIn(0.62f, 1.08f)
+        // Geometry is the single scale source for the entire fixed-design canvas:
+        // dp positions, button hit targets, icon sizes and sp typography must contract
+        // together. Previously a typography floor made labels larger than their controls
+        // on high-density/compact landscape displays (e.g. ISO wrapping inside its key).
+        // LocalDensity compensates for the base system fontScale, so assigning the same
+        // ratio here keeps the user's accessibility font setting while preserving layout fit.
+        val typography = geometry
         return CameraUiAdaptiveScales(geometry, typography)
     }
 }

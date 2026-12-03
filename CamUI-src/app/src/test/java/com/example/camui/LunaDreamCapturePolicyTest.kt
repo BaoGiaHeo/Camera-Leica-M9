@@ -37,11 +37,20 @@ class LunaDreamCapturePolicyTest {
     }
 
     @Test
-    fun usesZeroShutterLagOnlyForCompatibleLunaDreamJpegCapture() {
+    fun ordinaryStillMayUseCamera2ZslButMultiFrameStackMustNot() {
         assertTrue(
-            LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+            LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                 zslSupported = true,
-                lunaDreamJpegCapture = true,
+                multiFrameStackSelected = false,
+                rawCaptureActive = false,
+                livePhotoEnabled = false,
+                oemExtensionActive = false
+            )
+        )
+        assertFalse(
+            LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
+                zslSupported = true,
+                multiFrameStackSelected = true,
                 rawCaptureActive = false,
                 livePhotoEnabled = false,
                 oemExtensionActive = false
@@ -50,22 +59,35 @@ class LunaDreamCapturePolicyTest {
     }
 
     @Test
-    fun zeroShutterLagFallsBackWhenAnyRequirementIsMissing() {
+    fun camera2ZslFallsBackWhenAnyOrdinaryStillRequirementIsMissing() {
         fun selected(
             zslSupported: Boolean = true,
-            lunaDreamJpegCapture: Boolean = true,
+            multiFrameStackSelected: Boolean = false,
             rawCaptureActive: Boolean = false,
             livePhotoEnabled: Boolean = false,
             oemExtensionActive: Boolean = false
-        ) = LunaDreamCapturePolicy.shouldUseZeroShutterLag(
-            zslSupported, lunaDreamJpegCapture, rawCaptureActive, livePhotoEnabled, oemExtensionActive
+        ) = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
+            zslSupported, multiFrameStackSelected, rawCaptureActive, livePhotoEnabled, oemExtensionActive
         )
 
         assertFalse(selected(zslSupported = false))
-        assertFalse(selected(lunaDreamJpegCapture = false))
+        assertFalse(selected(multiFrameStackSelected = true))
         assertFalse(selected(rawCaptureActive = true))
         assertFalse(selected(livePhotoEnabled = true))
         assertFalse(selected(oemExtensionActive = true))
+    }
+
+    @Test
+    fun lunaDreamNeverSelectsZeroShutterLagForItsMultiFrameStack() {
+        assertFalse(
+            LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+                zslSupported = true,
+                lunaDreamJpegCapture = true,
+                rawCaptureActive = false,
+                livePhotoEnabled = false,
+                oemExtensionActive = false
+            )
+        )
     }
 
     @Test

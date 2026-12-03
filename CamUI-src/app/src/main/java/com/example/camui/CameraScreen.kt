@@ -5124,6 +5124,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // or switch lenses while the countdown is running.
             var capture = imageCapture ?: return@launch
             val activeCamera = camera ?: return@launch
+            val captureBindGeneration = cameraBindGeneration
             val captureZoomState = activeCamera.cameraInfo.zoomState.value
             val captureZoomAssessment = Camera2Info.opticalZoomAssessment(
                 activeCameraDetails,
@@ -5290,14 +5291,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     playConfiguredShutterSound(context)
                 }
             }
-            // Mechanical shutter curtain: close from the top, hold briefly, then reopen.
-            // A black curtain is used instead of a white flash or color wash.
+            // Shutter feedback is intentionally confined to a brief highlight at the top
+            // edge. A full-frame black curtain looks like preview loss during capture and
+            // hides the live CameraX stream while filters/watermark are being exported.
             scope.launch {
                 shutterEffectProgress.snapTo(0f)
-                shutterEffectProgress.animateTo(1f, tween(40, easing = FastOutSlowInEasing))
-                val shutterForCurtainNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
-                if (shutterForCurtainNs > 33_333_333L) delay(60L) else delay(30L)
-                shutterEffectProgress.animateTo(0f, tween(60, easing = FastOutSlowInEasing))
+                shutterEffectProgress.animateTo(1f, tween(55, easing = FastOutSlowInEasing))
+                delay(45L)
+                shutterEffectProgress.animateTo(0f, tween(110, easing = FastOutSlowInEasing))
             }
             // Freeze display rotation and the active camera's sensor-relative rotation for
             // this still capture. CameraX combines target rotation with SENSOR_ORIENTATION.
@@ -7235,6 +7236,33 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     ).show()
                     return@launch
                 }
+            }
+            // The user can rotate or switch the active camera while a timer or Live Photo
+            // setup is suspending this capture coroutine. Never submit an ImageCapture object
+            // whose CameraGraph has already been unbound by a newer bind generation.
+            if (!captureSetupReady || cameraBindGeneration != captureBindGeneration ||
+                camera !== activeCamera || imageCapture !== capture
+            ) {
+                releaseStackCaptureLocks()
+                activeLivePhotoRecording?.stop()
+                activeLivePhotoRecording = null
+                livePhotoCaptureInProgress = false
+                nightShotCaptureInProgress = false
+                multiFrameHoldActive = false
+                multiFrameRenderStarted = false
+                isProcessing = false
+                processingProgress = 0
+                processingEtaSeconds = -1
+                localizedToast(
+                    context,
+                    "Camera vừa đổi phiên; chưa gửi lệnh chụp. Hãy bấm chụp lại khi preview ổn định.",
+                    Toast.LENGTH_LONG
+                ).show()
+                android.util.Log.w(
+                    "FUJI_CAPTURE",
+                    "CAPTURE_NOT_SUBMITTED staleGraph=true captureGeneration=$captureBindGeneration currentGeneration=$cameraBindGeneration"
+                )
+                return@launch
             }
             captureRequestAtMs = SystemClock.elapsedRealtime()
             capture.flashMode = if (flashPulseEnabled && !front) {
@@ -12225,10 +12253,13 @@ private fun CameraShutterCurtain(
     Canvas(modifier) {
         val amount = progress.value.coerceIn(0f, 1f)
         if (amount > 0f) {
-            drawRect(
-                Color.Black,
-                Offset.Zero,
-                DrawSize(size.width, size.height * amount)
+            // A restrained top-edge gleam acknowledges the shutter without ever obscuring
+            // the live image or creating the black → preview → black sequence on capture.
+            drawLine(
+                color = Color.White.copy(alpha = 0.20f * amount),
+                start = Offset(0f, 1.2.dp.toPx()),
+                end = Offset(size.width, 1.2.dp.toPx()),
+                strokeWidth = 1.2.dp.toPx()
             )
         }
     }

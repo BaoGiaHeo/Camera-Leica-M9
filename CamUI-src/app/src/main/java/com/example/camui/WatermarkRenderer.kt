@@ -194,6 +194,8 @@ internal object WatermarkRenderer {
                 drawSplit(context, canvas, geometry, settings, metadata, fonts, isDark)
             WatermarkLayoutType.PALETTE ->
                 drawPalette(context, canvas, source, geometry, settings, metadata, fonts, isDark)
+            WatermarkLayoutType.FILM_FRAME ->
+                drawFilmFrame(context, canvas, geometry, settings, metadata, fonts, isDark)
         }
     }
 
@@ -555,6 +557,70 @@ internal object WatermarkRenderer {
             fonts.regularCapRatio, Paint.Align.RIGHT
         )
         drawLogo(context, canvas, logo, dark)
+    }
+
+    private fun drawFilmFrame(
+        context: Context,
+        canvas: Canvas,
+        geometry: WatermarkLayoutGeometry,
+        settings: WatermarkLayoutSettings,
+        metadata: WatermarkPhotoMetadata,
+        fonts: Fonts,
+        dark: Boolean
+    ) {
+        val footer = geometry.footerRect ?: return
+        val s = geometry.shortSide * settings.sizeScale
+        val foreground = if (dark) WHITE else 0xFF17191B.toInt()
+        val secondary = if (dark) 0xFFB6B8BC.toInt() else 0xFF666A70.toInt()
+        canvas.drawRect(
+            RectF(footer.left, footer.top, footer.right, footer.bottom),
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (dark) 0xFF111316.toInt() else Color.WHITE
+            }
+        )
+        val photo = geometry.photoRect
+        val framePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            color = if (dark) 0xFF484C52.toInt() else 0xFFE0E2E4.toInt()
+            strokeWidth = max(1f, s * 0.0012f)
+        }
+        canvas.drawRect(RectF(photo.left, photo.top, photo.right, photo.bottom), framePaint)
+        val logo = geometry.logoRect ?: return
+        drawLogo(context, canvas, logo, dark)
+        val dividerX = logo.right + s * 0.027f
+        canvas.drawLine(
+            dividerX, footer.top + s * 0.020f,
+            dividerX, footer.bottom - s * 0.020f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = if (dark) 0xFF52565C.toInt() else 0xFFD9DBDE.toInt()
+                strokeWidth = max(1f, s * 0.0012f)
+            }
+        )
+        val left = dividerX + s * 0.028f
+        val right = footer.right - s * 0.045f
+        val identityLine = listOf(
+            metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty(),
+            metadata.date.takeIf { settings.fields.date }.orEmpty(),
+            metadata.visibleLocation(settings)
+        ).filter { it.isNotBlank() }.joinToString("  ·  ")
+        drawMeasuredText(
+            canvas, specs(metadata, settings), left, footer.centerY - s * 0.014f,
+            (right - left).coerceAtLeast(1f), s * 0.021f,
+            fonts.semibold, foreground, fonts.semiboldCapRatio, Paint.Align.LEFT
+        )
+        drawMeasuredText(
+            canvas, identityLine, left, footer.centerY + s * 0.025f,
+            (right - left).coerceAtLeast(1f), s * 0.0145f,
+            fonts.regular, secondary, fonts.regularCapRatio, Paint.Align.LEFT
+        )
+        val filter = metadata.filterName.takeIf { settings.fields.filter && it.isNotBlank() }
+        if (filter != null) {
+            drawMeasuredText(
+                canvas, filter.uppercase(Locale.ROOT), right, footer.centerY,
+                s * 0.34f, s * 0.014f,
+                fonts.medium, secondary, fonts.mediumCapRatio, Paint.Align.RIGHT
+            )
+        }
     }
 
     private fun drawPalette(

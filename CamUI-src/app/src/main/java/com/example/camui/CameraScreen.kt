@@ -3140,8 +3140,7 @@ fun CameraScreen(
                 val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
                     (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 val filterPresetForCapture = (appPrefs.getString("selected_filter", "None") ?: "None").trim()
-                val filmLookRequestedForCapture = filterPresetForCapture.isNotBlank() &&
-                    !filterPresetForCapture.equals("None", ignoreCase = true)
+                val filmLookRequestedForCapture = !isNeutralFilmLookPreset(filterPresetForCapture)
                 val postCaptureProcessingRequested = WatermarkPreferences.isEnabled(appPrefs) ||
                     filmLookRequestedForCapture
                 val zslRequestAllowed = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(

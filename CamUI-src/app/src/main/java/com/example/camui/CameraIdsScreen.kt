@@ -115,6 +115,7 @@ internal data class CameraIdScanResult(
     val numericProbeRange: String = "0..511",
     val numericProbeAttempts: Int = 0,
     val numericProbeFoundIds: List<String> = emptyList(),
+    val unreadableIds: List<String> = emptyList(),
     val limitations: List<String> = emptyList(),
     val concurrentCameraSets: List<String> = emptyList()
 )
@@ -128,6 +129,9 @@ internal fun cameraIdScanReport(result: CameraIdScanResult): String = buildStrin
     appendLine("Quét số: ${result.numericProbeRange} · đã thử ${result.numericProbeAttempts} · tìm thấy ${result.numericProbeFoundIds.size}")
     if (result.numericProbeFoundIds.isNotEmpty()) {
         appendLine("ID dò sâu: ${result.numericProbeFoundIds.joinToString()}")
+    }
+    if (result.unreadableIds.isNotEmpty()) {
+        appendLine("ID đã biết nhưng không đọc được: ${result.unreadableIds.joinToString()}")
     }
     result.error?.let { appendLine("Lỗi quét: " + it) }
     result.records.forEachIndexed { index, record ->
@@ -184,6 +188,7 @@ internal object CameraIdScanner {
                 numericProbeRange = hardware.numericProbeRange,
                 numericProbeAttempts = hardware.numericProbeAttempts,
                 numericProbeFoundIds = hardware.numericProbeFoundIds,
+                unreadableIds = hardware.unreadableIds,
                 limitations = hardware.limitations,
                 concurrentCameraSets = hardware.concurrentCameraSets
             )

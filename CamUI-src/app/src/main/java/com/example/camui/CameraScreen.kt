@@ -3122,15 +3122,10 @@ fun CameraScreen(
                     )
                     .setTargetRotation(rotation)
                 val zslSupported = runCatching {
-                    val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                    val capabilities = activeFacingId?.takeIf { it.isNotBlank() }?.let { cameraId ->
-                        cameraManager.getCameraCharacteristics(cameraId)
-                            .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                    }
-                    capabilities?.any {
-                        it == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_PRIVATE_REPROCESSING ||
-                            it == CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_YUV_REPROCESSING
-                    } == true
+                    // Ask CameraX for the exact capability it uses to activate its ZSL capture path.
+                    provider.getCameraInfo(selector).isZslSupported()
+                }.onFailure {
+                    android.util.Log.w("FUJI_CAPTURE", "CameraX ZSL capability query failed; using latency fallback", it)
                 }.getOrDefault(false)
                 if (zslSupported && !rawCaptureActive && !livePhotoEnabled) {
                     Camera2Interop.Extender(captureBuilder)

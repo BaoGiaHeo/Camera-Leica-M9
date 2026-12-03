@@ -561,6 +561,7 @@ class MainActivity : AppCompatActivity() {
                                             settingsSubpageReturnTarget = "settings"
                                             page = "camera_ids"
                                         },
+                                        performanceMode = animationPerformanceMode,
                                         modifier = settingsPanelModifier
                                     )
                                 }

@@ -56,7 +56,24 @@ internal object LunaDreamCapturePolicy {
             !nativeProcessingEnabled &&
             !livePhotoEnabled
 
-    /** RawDream's RAW+JPEG capability check applies to the app's only capture mode: Pro. */
+    /**
+     * ZSL is only selected for the full-resolution LunaDream JPEG stack when the camera
+     * supports reprocessing and no incompatible capture path is active.
+     */
+    fun shouldUseZeroShutterLag(
+        zslSupported: Boolean,
+        lunaDreamJpegCapture: Boolean,
+        rawCaptureActive: Boolean,
+        livePhotoEnabled: Boolean,
+        oemExtensionActive: Boolean
+    ): Boolean =
+        zslSupported &&
+            lunaDreamJpegCapture &&
+            !rawCaptureActive &&
+            !livePhotoEnabled &&
+            !oemExtensionActive
+
+    /** RAW+JPEG capability check applies to the app's Pro capture path. */
     fun shouldRejectRawDreamFormatMismatch(
         cameraMode: String,
         rawDreamSelected: Boolean,

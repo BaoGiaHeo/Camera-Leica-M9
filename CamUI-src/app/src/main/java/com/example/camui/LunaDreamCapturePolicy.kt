@@ -64,12 +64,14 @@ internal object LunaDreamCapturePolicy {
     fun shouldEnableCamera2Zsl(
         zslSupported: Boolean,
         multiFrameStackSelected: Boolean,
+        postCaptureProcessingRequested: Boolean,
         rawCaptureActive: Boolean,
         livePhotoEnabled: Boolean,
         oemExtensionActive: Boolean
     ): Boolean =
         zslSupported &&
             !multiFrameStackSelected &&
+            !postCaptureProcessingRequested &&
             !rawCaptureActive &&
             !livePhotoEnabled &&
             !oemExtensionActive

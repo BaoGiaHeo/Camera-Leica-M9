@@ -2592,10 +2592,12 @@ fun CameraScreen(
                     // Depth-only/metadata-only IDs remain visible in CameraIdList but
                     // must never become a photo zoom target.
                     val hasBackwardCompatibleStill = runCatching {
-                        cameraManager.getCameraCharacteristics(id)
+                        val capabilities = cameraManager.getCameraCharacteristics(id)
                             .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                            ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)
-                            == true
+                        capabilities != null &&
+                            capabilities.contains(
+                                CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE
+                            )
                     }.getOrDefault(false)
                     if (!hasBackwardCompatibleStill) return@mapNotNull null
                     val equivalent = details.eq35Mm ?: details.eq35MmMaximum

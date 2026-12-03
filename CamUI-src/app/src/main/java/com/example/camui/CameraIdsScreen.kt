@@ -186,6 +186,7 @@ internal object CameraIdScanner {
             }
             CameraIdScanResult(
                 records = records,
+                error = hardware.publicListError,
                 publicIdCount = hardware.publicIdCount,
                 physicalIdCount = hardware.physicalIdCount,
                 numericProbeRange = hardware.numericProbeRange,

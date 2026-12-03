@@ -5424,13 +5424,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             var captureRequestAtMs = SystemClock.elapsedRealtime()
             // CameraX RAW+JPEG emits two onImageSaved callbacks in unspecified order.
             // Keep the CameraGraph lease until both output files have completed.
-            var captureOutputCallbacksRemaining = if (
-                capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-            ) 2 else 1
+            val captureOutputCallbackLease = CaptureOutputCallbackLease(
+                expectedCallbacks = if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) 2 else 1
+            )
             fun markCaptureOutputCallbackComplete() {
-                captureOutputCallbacksRemaining =
-                    (captureOutputCallbacksRemaining - 1).coerceAtLeast(0)
-                captureSubmissionInFlight = captureOutputCallbacksRemaining > 0
+                captureSubmissionInFlight = captureOutputCallbackLease.onCallbackCompleted()
             }
             val imageSavedCallback = object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result: ImageCapture.OutputFileResults) {

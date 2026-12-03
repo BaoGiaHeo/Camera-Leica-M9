@@ -1,9 +1,6 @@
 name: Build FujiFilm Mode 6.6.7 DEV
 
 on:
-  push:
-    branches:
-      - fuji-6.6.7
   workflow_dispatch:
 
 permissions:

@@ -1263,8 +1263,18 @@ fun CameraScreen(
                 presetId to cameraLookDisplayName(context, presetId)
             }
     }
-    val xPro3FilterPresets = remember(camera310FilterPresets) {
-        listOf("None" to "Original") + XPro3ModePolicy.visibleFujifilmLooks(camera310FilterPresets)
+    val xPro3CustomFilterPresets = remember(context, xPro3ModeEnabled, activeFilter) {
+        loadCustomCameraLuts(context, activeOnly = true)
+            .filter { look ->
+                XPro3ModePolicy.isFujifilmLook(look.id, look.name) ||
+                    XPro3ModePolicy.isFujifilmLook(look.id, look.category)
+            }
+            .map { look -> customCameraLutPreset(look.id) to look.name }
+    }
+    val xPro3FilterPresets = remember(camera310FilterPresets, xPro3CustomFilterPresets) {
+        listOf("None" to "Original") +
+            XPro3ModePolicy.visibleFujifilmLooks(camera310FilterPresets) +
+            xPro3CustomFilterPresets
     }
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }

@@ -7269,10 +7269,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
         val now = SystemClock.elapsedRealtimeNanos()
         val previous = zoomHoldLastFrameNanos
-        // Keep the standard zoom hold loop at the same 60 Hz cadence as X-Pro 3.
-        if (previous != 0L && now - previous < 16_666_667L) return
-        val elapsedSeconds = if (previous == 0L) 1f / 60f
-            else ((now - previous).coerceAtLeast(0L) / 1_000_000_000f).coerceIn(0f, 0.08f)
+        // Camera commands are coalesced at 30 Hz below; avoid doing duplicate
+        // zoom planning and haptic work at twice that input cadence.
+        if (!shouldEmitCameraZoomHoldFrame(previous, now)) return
+        val elapsedSeconds = cameraZoomHoldElapsedSeconds(previous, now)
         if (zoomHoldStartedNanos == 0L) zoomHoldStartedNanos = now
         zoomHoldLastFrameNanos = now
         zoomHoldDirection = direction

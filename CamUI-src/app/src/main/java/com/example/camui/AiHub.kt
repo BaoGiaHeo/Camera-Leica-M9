@@ -107,14 +107,22 @@ fun LunaDreamBottomSheet(
                     designWidthDp = 1536f,
                     designHeightDp = 688f
                 )
-                // All geometry, typography, icons and touch targets share one display scale.
-                CompositionLocalProvider(
-                    LocalDensity provides Density(
-                        density = baseDensity.density * adaptiveScale.geometryScale,
-                        fontScale = baseDensity.fontScale
-                    )
+                val designWidth = 1536.dp * adaptiveScale.geometryScale
+                val designHeight = 688.dp * adaptiveScale.geometryScale
+                Box(
+                    Modifier.size(designWidth, designHeight).align(Alignment.Center)
                 ) {
-                val sideMargin = maxWidth * 0.032f
+                    // Build in the fixed 1536×688 design coordinate space. The child
+                    // constraints are re-read using the scaled density, matching X-Pro 3:
+                    // coordinates, hit targets, icons and sp typography all move together.
+                    CompositionLocalProvider(
+                        LocalDensity provides Density(
+                            density = baseDensity.density * adaptiveScale.geometryScale,
+                            fontScale = baseDensity.fontScale
+                        )
+                    ) {
+                        BoxWithConstraints(Modifier.fillMaxSize()) {
+                            val sideMargin = maxWidth * 0.032f
                 val verticalMargin = maxHeight * 0.035f
                 val headerHeight = (maxHeight * 0.105f).coerceIn(48.dp, 72.dp)
                 val panelTopGap = maxHeight * 0.05f
@@ -281,7 +289,8 @@ fun LunaDreamBottomSheet(
                             contentAlignment = Alignment.Center
                         ) { Text(if (nightShotEnabled) "ON" else "OFF", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                     }
-                }
+                        }
+                    }
                 }
             }
         }

@@ -222,6 +222,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -1274,6 +1275,8 @@ fun CameraScreen(
     val previewFreezeBlockInteraction = remember { MutableInteractionSource() }
     var isProcessing by remember { mutableStateOf(false) }
     val isProcessingState = rememberUpdatedState(isProcessing)
+    // Keep the active CameraGraph bound until ImageCapture finishes writing its still.
+    var captureSubmissionInFlight by remember { mutableStateOf(false) }
     var livePhotoCaptureInProgress by remember { mutableStateOf(false) }
     var processingProgress by remember { mutableIntStateOf(0) }
     var noiseReductionProgress by remember { mutableIntStateOf(0) }
@@ -2413,6 +2416,13 @@ fun CameraScreen(
         deepCameraRebindToken
     ) {
         if (!hasCam) return@LaunchedEffect
+        // A configuration change can arrive while CameraX has an outstanding still request
+        // or while its saved image is being finalized. Do not unbind that CameraGraph until
+        // the callback and export have released it; otherwise CameraX can cancel the request.
+        snapshotFlow {
+            captureSubmissionInFlight || isProcessing || multiFrameHoldActive ||
+                nightShotCaptureInProgress || livePhotoCaptureInProgress
+        }.first { busy -> !busy }
         if (!isProcessing && previewFreezeEffect == "off" &&
             previewStreamState == PreviewView.StreamState.STREAMING &&
             previewView.width > 0 && previewView.height > 0
@@ -5403,6 +5413,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             var captureRequestAtMs = SystemClock.elapsedRealtime()
             val imageSavedCallback = object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result: ImageCapture.OutputFileResults) {
+                        captureSubmissionInFlight = false
                         val callbackAtMs = SystemClock.elapsedRealtime()
                         val saved = result.savedUri
                         val isRawCallback = result.imageFormat == ImageFormat.RAW_SENSOR
@@ -7140,6 +7151,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                     override fun onError(exception: androidx.camera.core.ImageCaptureException) {
+                        captureSubmissionInFlight = false
                         releaseStackCaptureLocks()
                         activeLivePhotoRecording?.stop()
                         nightShotCaptureInProgress = false
@@ -7282,19 +7294,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } else {
                 ImageCapture.FLASH_MODE_OFF
             }
-            if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) {
-                capture.takePicture(
-                    rawOutput,
-                    output,
-                    ContextCompat.getMainExecutor(context),
-                    imageSavedCallback
-                )
-            } else {
-                capture.takePicture(
-                    if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) rawOutput else output,
-                    ContextCompat.getMainExecutor(context),
-                    imageSavedCallback
-                )
+            captureSubmissionInFlight = true
+            try {
+                if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) {
+                    capture.takePicture(
+                        rawOutput,
+                        output,
+                        ContextCompat.getMainExecutor(context),
+                        imageSavedCallback
+                    )
+                } else {
+                    capture.takePicture(
+                        if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW) rawOutput else output,
+                        ContextCompat.getMainExecutor(context),
+                        imageSavedCallback
+                    )
+                }
+            } catch (submitError: Exception) {
+                captureSubmissionInFlight = false
+                throw submitError
             }
             if (captureUseLivePhoto && activeLivePhotoRecording != null) {
                 delay(1_000L)

@@ -18,7 +18,20 @@ class ThermalPowerPolicyTest {
             )!!,
             0.01f
         )
-        assertFalse(isThermallyConstrained(PowerManager.THERMAL_STATUS_LIGHT))
+        assertFalse(isThermallyConstrained(PowerManager.THERMAL_STATUS_NONE))
+        assertTrue(isThermallyConstrained(PowerManager.THERMAL_STATUS_LIGHT))
+    }
+
+    @Test
+    fun lightThermalStateUsesNinetyHertzWhenSupported() {
+        assertEquals(
+            90f,
+            selectThermalRefreshRate(
+                listOf(60f, 90f, 120f),
+                PowerManager.THERMAL_STATUS_LIGHT
+            )!!,
+            0.01f
+        )
     }
 
     @Test

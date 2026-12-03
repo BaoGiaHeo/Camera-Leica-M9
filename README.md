@@ -1,45 +1,57 @@
-# LunaDream 2.5.0dream
+# FujiFilm Mode — 6.6.7 DEV
 
-LunaDream is an Android camera application built with Kotlin, Jetpack Compose, CameraX and Camera2 metadata discovery.
+FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compose, CameraX and Camera2.
 
-## 2.5.0dream — hardware-inspired camera interface
+## Current development baseline
 
-- Launcher name: **LunaDream**
-- Version: **2.5.0dream** (versionCode 15)
-- The camera UI is locked to landscape-left / landscape-right. Android system bars are hidden in immersive mode and can be revealed temporarily with an edge swipe.
-- The camera body uses a black leatherette-style surface, brushed silver top plate, knurled rotary controls, engraved labels and a separate LCD preview layer.
-- Photo has seven top-plate keys. Pro hides FILM and has six top-plate keys plus a six-cell LCD information strip for EV, Tv, ISO, AF, WB and RESET.
-- The left-hand mode rail and right-hand shutter / zoom / command controls can be reversed in Appearance settings.
-- Film Filters uses a landscape split view: live-look preview on the left and searchable, categorized 35 mm film tiles on the right. Press and hold the preview to compare the original image. The built-in film-look catalog remains in the camera source.
-- LunaDream 1.5 and LunaDream 2.0 retain their existing capture and processing state. NightShotMode has a separate physical switch and duration selection.
-- Q Menu and Settings use the shared FujiSkin component family (FujiPanel, FujiTopKey, FujiSwitch, FujiChip, FujiTile, FujiListRow, FujiSearchField, FujiDial and FujiScrollbar).
-- Aspect-ratio changes fade the camera surface out for 200 ms, apply the selected ratio, then fade it in over 250 ms. Input is blocked during the transition.
-- Physical capture orientation is read independently of the fixed landscape UI. Sensor readings use circular smoothing and a 12-degree hysteresis band; an unknown / flat reading retains the last valid orientation.
-- LCD scanline texture is drawn only on the viewfinder display layer and is not passed to the still-image capture output.
-- Sound and haptic preferences control the shutter, dial detents, key/switch feedback and vibration. The bundled LunaDream shutter sound is an original 210 ms mono WAV at 44.1 kHz.
+- Version: **6.6.7 DEV** (versionCode **66**)
+- Android application ID: `com.fujiflim.mode`
+- Minimum Android version: API 29
+- Compile / target SDK: API 37
+- Java: JDK 17
+- Native build: C++17, NDK 27.2.12479018, CMake 3.22.1
+- The Activity is locked to landscape; the camera UI scales its geometry, buttons, icons and typography to the available display bounds and density.
+- The shipped build variant is Debug only. Release variants are intentionally disabled in the current Gradle configuration.
 
-## Camera processing is retained
+## Camera and capture paths
 
-The 2.5.0dream interface update keeps the existing CameraX use cases, Camera2 controls, focus/zoom behavior, filter recipes, LunaDream 1.5 / 2.0 processing paths, NightShotMode and image-orientation normalization. UI work must not silently replace a selected capture mode or change the corresponding processor.
+- CameraX owns the live preview and still capture use cases. Camera2 metadata discovery and interop provide sensor, lens and capture controls.
+- Ordinary single-frame JPEG captures can use CameraX/Camera2 ZSL only when the selected output does not require a multi-frame stack, watermark or film-look rewrite.
+- LunaDream 1.0 captures 5 frames and targets a 50 MP JPEG output.
+- LunaDream 2.0 captures 8 frames and targets a 108 MP JPEG output.
+- Night Shot uses its own multi-frame capture and processing path.
+- CameraGraph rebind is deferred while a still request, Burst Session, Night Shot, Star Trails, bracketing, Live Photo or post-capture export is active.
+- A shutter request is rejected rather than sent through an outdated CameraX graph if the active capture generation has changed.
 
-## Important validation notes
+## Image finalization and watermark proof
 
-The orientation manager and layout have not yet been physically validated across all combinations. Before calling the release complete, test:
+- Film-look application and watermark rendering are finalized through the shared image-output path.
+- Ordinary watermarked photos require a matching watermark marker and verification of the rendered watermark pixels.
+- High-resolution multi-frame exports additionally require a valid photo-content rectangle before their megapixel target can be accepted.
+- A watermark-only recovery is not reported as a successful filtered export when the selected film look was not committed.
+- The source retains the selected image's actual dimensions and the existing output-resolution safety checks; output megapixels do not imply new optical detail.
 
-- Four physical orientations: landscape-left, landscape-right, portrait and portrait-upside-down.
-- Four aspect ratios: 4:3, 16:9, 1:1 and 21:9 (display labels change with device hold direction).
-- Front and rear cameras.
-- Preview frame geometry, tap-to-focus mapping, output pixel width/height, EXIF orientation and gallery rendering.
-- Camera switching, zoom lens transitions, timer capture, burst, LunaDream 1.5 / 2.0, NightShotMode, Star Trails and device thermal behavior.
+## Interface and responsiveness
 
-Upscaling a captured image to a requested megapixel count changes output dimensions; it does not create optical detail that the sensor did not capture. A claim of improved detail or denoising quality requires side-by-side real-device captures and measurements.
+- The X-Pro 3 camera body and LunaDream Engine use a shared adaptive scale so positions, touch targets, icons and text respond together to screen bounds and density.
+- The X-Pro 3 battery glyph is drawn inside its own silhouette; it does not use an external rectangular view shadow.
+- The shutter feedback is confined to a thin top-edge highlight so the animation does not cover the live preview.
+- User-facing engine labels are **LunaDream 1.0** and **LunaDream 2.0**.
 
-## Build locally
+## Build and test locally
 
-From the `CamUI-src` directory with JDK 17 and Android SDK configured:
+Run from the `CamUI-src` directory with JDK 17 and the Android SDK/NDK configured:
 
 ```bash
-gradle :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+gradle :app:testDebugUnitTest :app:assembleDebug
 ```
 
-The workflow's release APK is debug-signed for installable device testing. It is not a production Play Store signing configuration.
+The current project configuration disables Release variants; do not use `:app:assembleRelease` for this branch.
+
+The branch-specific GitHub Actions workflow is `.github/workflows/build-fuji-6.6.7-dev.yml`. It verifies versionCode 66 / versionName 6.6.7 DEV, runs unit tests, assembles the Debug APK, checks APK package metadata and uploads the build artifact.
+
+## Validation status
+
+The 6.6.7 DEV source has not yet been built or installed on a physical device in this review pass. Unit tests added or modified on the branch have not yet been executed. CameraGraph recovery, watermark/filter output, preview continuity, DPI layouts and thermal behavior therefore still require `assembleDebug` and real-device validation on the target phones.
+
+Do not claim the camera is free of capture failures, preview gaps, overheating or image-quality defects until those device tests pass.

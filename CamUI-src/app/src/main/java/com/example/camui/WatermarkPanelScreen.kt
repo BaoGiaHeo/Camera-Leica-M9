@@ -498,6 +498,7 @@ private fun WatermarkLayoutType.watermarkLayoutString(): Int = when (this) {
     WatermarkLayoutType.DOT_DARK -> R.string.watermark_layout_dot_dark
     WatermarkLayoutType.SPLIT -> R.string.watermark_layout_split
     WatermarkLayoutType.PALETTE -> R.string.watermark_layout_palette
+    WatermarkLayoutType.FILM_FRAME -> R.string.watermark_layout_film_frame
 }
 
 private suspend fun loadWatermarkPreviewPhoto(context: Context): Bitmap = withContext(Dispatchers.IO) {

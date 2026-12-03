@@ -2,7 +2,6 @@ package com.example.camui
 
 import kotlin.math.max
 import kotlin.math.min
-import kotlin.math.sqrt
 
 internal data class CameraUiAdaptiveScales(
     val geometryScale: Float,

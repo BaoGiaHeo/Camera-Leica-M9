@@ -941,7 +941,11 @@ object NightShotProcessor {
                 if (fineTextureStrength != null) {
                     beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                     Log.i(TAG, "LunaDream 2.0 fine texture recovery: strength=$fineTextureStrength")
-                    applyLunaDreamFineTextureRecovery(base!!, strength = fineTextureStrength)
+                    applyLunaDreamFineTextureRecovery(
+                        base!!,
+                        strength = fineTextureStrength,
+                        workers = lunaFusionExecutor
+                    )
                 }
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
             }
@@ -2493,7 +2497,16 @@ object NightShotProcessor {
      * coherent local luminance edges already present in the merged frame. The
      * correction is clamped by local neighbourhood range to avoid inventing texture.
      */
-    private fun applyLunaDreamFineTextureRecovery(bitmap: Bitmap, strength: Float) {
+    private fun applyLunaDreamFineTextureRecovery(
+        bitmap: Bitmap,
+        strength: Float,
+        workers: ExecutorService? = null
+    ) {
+        if (workers != null) {
+            applyLunaDreamFineTextureRecoveryParallel(bitmap, strength, workers)
+            return
+        }
+
         val amount = strength.takeIf { it.isFinite() }?.coerceIn(0.04f, 0.18f) ?: 0.08f
         val width = bitmap.width
         val height = bitmap.height
@@ -2552,6 +2565,113 @@ object NightShotProcessor {
                 else currentRow.copyInto(nextRow)
             }
         }
+    }
+
+    /**
+     * Parallel row-tiled execution of the same LunaDream 2.0 micro-texture equations.
+     * One untouched source halo row is carried between stripes so completed output rows
+     * are never fed back into a neighbouring stripe. Pixel arithmetic and step order match
+     * the serial implementation above; only independent pixel calculations run concurrently.
+     */
+    private fun applyLunaDreamFineTextureRecoveryParallel(
+        bitmap: Bitmap,
+        strength: Float,
+        workers: ExecutorService
+    ) {
+        val amount = strength.takeIf { it.isFinite() }?.coerceIn(0.04f, 0.18f) ?: 0.08f
+        val width = bitmap.width
+        val height = bitmap.height
+        if (width < 3 || height < 3) return
+
+        val rowsPerStripe = 64
+        val workerCount = activeWorkerCount(workers).coerceIn(1, rowsPerStripe)
+        val carryRow = IntArray(width)
+        val sourceRows = IntArray((rowsPerStripe + 1) * width)
+        bitmap.getPixels(carryRow, 0, width, 0, 0, width, 1)
+
+        fun luma(pixel: Int): Float =
+            (((pixel ushr 16) and 0xFF) * 0.2126f +
+                ((pixel ushr 8) and 0xFF) * 0.7152f +
+                (pixel and 0xFF) * 0.0722f)
+
+        for (top in 0 until height step rowsPerStripe) {
+            val rowCount = min(rowsPerStripe, height - top)
+            val availableRows = min(rowCount + 1, height - top)
+            val outputRows = IntArray(rowCount * width)
+            bitmap.getPixels(sourceRows, 0, width, 0, top, width, availableRows)
+
+            val jobs = (0 until workerCount).mapNotNull { worker ->
+                val fromRow = rowCount * worker / workerCount
+                val untilRow = rowCount * (worker + 1) / workerCount
+                if (fromRow >= untilRow) {
+                    null
+                } else {
+                    Callable {
+                        for (localY in fromRow until untilRow) {
+                            val rowOffset = localY * width
+                            val previousOffset = (localY - 1) * width
+                            val nextOffset = (localY + 1) * width
+                            val hasNextSourceRow = localY + 1 < availableRows
+                            for (x in 0 until width) {
+                                val center = sourceRows[rowOffset + x]
+                                val centerLuma = luma(center)
+                                val leftLuma = luma(sourceRows[rowOffset + (x - 1).coerceAtLeast(0)])
+                                val rightLuma = luma(sourceRows[rowOffset + (x + 1).coerceAtMost(width - 1)])
+                                val upPixel = if (localY == 0) carryRow[x] else sourceRows[previousOffset + x]
+                                val downPixel = if (hasNextSourceRow) sourceRows[nextOffset + x] else center
+                                val upLuma = luma(upPixel)
+                                val downLuma = luma(downPixel)
+                                val crossMean = (leftLuma + rightLuma + upLuma + downLuma) * 0.25f
+                                val upLeft = luma(if (localY == 0) carryRow[(x - 1).coerceAtLeast(0)]
+                                    else sourceRows[previousOffset + (x - 1).coerceAtLeast(0)])
+                                val upRight = luma(if (localY == 0) carryRow[(x + 1).coerceAtMost(width - 1)]
+                                    else sourceRows[previousOffset + (x + 1).coerceAtMost(width - 1)])
+                                val downLeft = luma(if (hasNextSourceRow) sourceRows[nextOffset + (x - 1).coerceAtLeast(0)]
+                                    else center)
+                                val downRight = luma(if (hasNextSourceRow) sourceRows[nextOffset + (x + 1).coerceAtMost(width - 1)]
+                                    else center)
+                                val diagonalMean = (upLeft + upRight + downLeft + downRight) * 0.25f
+                                val localMin = minOf(
+                                    centerLuma, leftLuma, rightLuma, upLuma, downLuma,
+                                    upLeft, upRight, downLeft, downRight
+                                )
+                                val localMax = maxOf(
+                                    centerLuma, leftLuma, rightLuma, upLuma, downLuma,
+                                    upLeft, upRight, downLeft, downRight
+                                )
+                                val correction = lunaDreamFineTextureCorrection(
+                                    centerLuma = centerLuma,
+                                    crossMean = crossMean,
+                                    diagonalMean = diagonalMean,
+                                    localMin = localMin,
+                                    localMax = localMax,
+                                    strength = amount
+                                )
+                                val targetLuma = (centerLuma + correction)
+                                    .coerceIn((localMin - 1.5f).coerceAtLeast(0f), (localMax + 1.5f).coerceAtMost(255f))
+                                val gain = if (centerLuma > 1f) targetLuma / centerLuma else 1f
+                                outputRows[rowOffset + x] = packRgb(
+                                    (((center ushr 16) and 0xFF) * gain).roundToInt().coerceIn(0, 255),
+                                    (((center ushr 8) and 0xFF) * gain).roundToInt().coerceIn(0, 255),
+                                    ((center and 0xFF) * gain).roundToInt().coerceIn(0, 255)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            workers.invokeAll(jobs).forEach { it.get() }
+
+            // Preserve the last original row before publishing this stripe's output.
+            sourceRows.copyInto(
+                carryRow,
+                destinationOffset = 0,
+                startIndex = (rowCount - 1) * width,
+                endIndex = rowCount * width
+            )
+            bitmap.setPixels(outputRows, 0, width, 0, top, width, rowCount)
+        }
+        Log.i(TAG, "LunaDream 2.0 fine-texture pass used $workerCount workers; rowsPerStripe=$rowsPerStripe")
     }
 
     private fun luma(red: Int, green: Int, blue: Int): Int =

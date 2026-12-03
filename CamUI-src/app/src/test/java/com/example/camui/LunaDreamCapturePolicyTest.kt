@@ -37,6 +37,38 @@ class LunaDreamCapturePolicyTest {
     }
 
     @Test
+    fun usesZeroShutterLagOnlyForCompatibleLunaDreamJpegCapture() {
+        assertTrue(
+            LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+                zslSupported = true,
+                lunaDreamJpegCapture = true,
+                rawCaptureActive = false,
+                livePhotoEnabled = false,
+                oemExtensionActive = false
+            )
+        )
+    }
+
+    @Test
+    fun zeroShutterLagFallsBackWhenAnyRequirementIsMissing() {
+        fun selected(
+            zslSupported: Boolean = true,
+            lunaDreamJpegCapture: Boolean = true,
+            rawCaptureActive: Boolean = false,
+            livePhotoEnabled: Boolean = false,
+            oemExtensionActive: Boolean = false
+        ) = LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+            zslSupported, lunaDreamJpegCapture, rawCaptureActive, livePhotoEnabled, oemExtensionActive
+        )
+
+        assertFalse(selected(zslSupported = false))
+        assertFalse(selected(lunaDreamJpegCapture = false))
+        assertFalse(selected(rawCaptureActive = true))
+        assertFalse(selected(livePhotoEnabled = true))
+        assertFalse(selected(oemExtensionActive = true))
+    }
+
+    @Test
     fun rawDreamFormatMismatchGuardRejectsMissingRawJpegOutputInProMode() {
         assertTrue(
             LunaDreamCapturePolicy.shouldRejectRawDreamFormatMismatch(

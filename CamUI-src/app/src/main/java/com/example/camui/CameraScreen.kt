@@ -4016,19 +4016,36 @@ fun CameraScreen(
                     cameraReportedMaximum = cameraReportedZoomMaximum,
                     assessment = zoomAssessment
                 )
-                val restoredZoom = restoredPlan.effectiveZoomRatio
+                val restoredLensRoute = resolveIndependentZoomCameraRoute(
+                    requestedTotalZoomRatio = savedZoom,
+                    defaultCameraId = zoomDefaultCameraId,
+                    mainEquivalent35Mm = zoomAssessment.mainEquivalent35Mm,
+                    availableLenses = zoomCameraLensOptions
+                )?.takeIf { it.cameraId == actualCameraId }
+                val restoredControlRatio = restoredLensRoute?.cameraControlZoomRatio
+                    ?: restoredPlan.cameraControlZoomRatio
+                val restoredCropRatio = restoredLensRoute?.digitalCropRatio
+                    ?: restoredPlan.digitalCropRatio
+                val restoredZoom = restoredLensRoute?.effectiveTotalZoomRatio
+                    ?: restoredPlan.effectiveZoomRatio
                 zoomSel = restoredZoom
+                zoomBarDrawRatio.floatValue = restoredZoom
                 actualZoomRatio = restoredZoom
-                digitalZoomCropScale = restoredPlan.digitalCropRatio
+                digitalZoomCropScale = restoredCropRatio
                 zoomFromCaptureResult = Float.NaN
-                zoomRestoreExpectedCameraRatio = restoredPlan.cameraControlZoomRatio
+                zoomRestoreExpectedCameraRatio = restoredControlRatio
+                android.util.Log.i(
+                    "FUJI_ZOOM_LENS_ROUTE",
+                    "BOUND cameraId=${actualCameraId ?: "unknown"} default=${zoomDefaultCameraId ?: "unknown"} routed=${restoredLensRoute != null} " +
+                        "total=$restoredZoom cameraRatio=$restoredControlRatio crop=$restoredCropRatio"
+                )
                 zoomRestoreBindGeneration = bindGeneration
                 zoomRestoreInteractionGeneration = zoomInteractionGeneration[0]
                 zoomRestorePending = true
                 runCatching {
                     applyCameraZoomRatio(
                         camera = bound,
-                        requestedRatio = restoredPlan.cameraControlZoomRatio,
+                        requestedRatio = restoredControlRatio,
                         cameraXMinimum = zoomStateOnBind?.minZoomRatio ?: 1f,
                         cameraXMaximum = zoomStateOnBind?.maxZoomRatio ?: 1f,
                         camera2Minimum = activeCameraDetails?.controlZoomRatioMin,

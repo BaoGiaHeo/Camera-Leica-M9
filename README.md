@@ -13,6 +13,14 @@ FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compos
 - The Activity is locked to landscape; the camera UI scales its geometry, buttons, icons and typography to the available display bounds and density.
 - The shipped build variant is Debug only. Release variants are intentionally disabled in the current Gradle configuration.
 
+## Standalone Half Mode prototype
+
+- Open `prototypes/half-mode-prototype.html` directly in a modern browser.
+- This is a single-file HTML/CSS/JavaScript prototype. It does not use external libraries and is separate from the Android app source.
+- Live camera access requires a secure browser origin (HTTPS or localhost) and camera permission. Without access, the animated preview simulator remains available.
+- The prototype includes Camera, Library and 36-frame Film views; independent Half Mode / X-Pro 3 body skins; a shared parameter slider; touch focus; AF / AF-L; and local photo storage.
+- Adding this prototype does not build or change the APK.
+
 ## Camera and capture paths
 
 - CameraX owns the live preview and still capture use cases. Camera2 metadata discovery and interop provide sensor, lens and capture controls.

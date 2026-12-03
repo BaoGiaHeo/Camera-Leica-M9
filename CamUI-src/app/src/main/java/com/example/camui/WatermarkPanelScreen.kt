@@ -65,6 +65,8 @@ import kotlinx.coroutines.withContext
 fun WatermarkPanelScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
+    var licensedTemplates by remember(context) { mutableStateOf(loadLicensedWatermarkCatalog(context)) }
+    var showLicensedTemplates by remember { mutableStateOf(false) }
     var enabled by remember { mutableStateOf(WatermarkPreferences.isEnabled(prefs)) }
     var layout by remember {
         mutableStateOf(
@@ -309,6 +311,47 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                             label = stringResource(item.watermarkLayoutString()),
                             onClick = { layout = item }
                         )
+                    }
+                }
+                WatermarkSectionTitle("LICENSED TEMPLATE LIBRARY")
+                FujiKey(
+                    if (showLicensedTemplates) "HIDE IMPORTED TEMPLATES" else "BROWSE " + licensedTemplates.size + " LICENSED TEMPLATES",
+                    onClick = {
+                        licensedTemplates = loadLicensedWatermarkCatalog(context)
+                        showLicensedTemplates = !showLicensedTemplates
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (showLicensedTemplates) {
+                    Text(
+                        "These vendor layout definitions and image materials are installed in app-private storage. The current photo renderer still uses the native Fujifilm layouts above; vendor JSON layouts are listed here but are not selectable for final export until their view-tree renderer is connected.",
+                        color = FujiSkin.muted,
+                        fontSize = 9.sp
+                    )
+                    licensedTemplates.forEach { template ->
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .background(FujiDepthTokens.inset, RoundedCornerShape(7.dp))
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    template.displayName,
+                                    color = ComposeColor(0xFFEAF2F1),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Text("#" + template.id, color = FujiSkin.muted, fontSize = 8.sp)
+                            }
+                            Text(
+                                template.group + " · " + template.layoutNodeCount + " layouts · " +
+                                    template.imageNodeCount + " images · " + template.textNodeCount + " text fields",
+                                color = FujiSkin.muted,
+                                fontSize = 8.sp
+                            )
+                        }
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

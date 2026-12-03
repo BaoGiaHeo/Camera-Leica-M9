@@ -7,12 +7,12 @@ import org.junit.Test
 
 class WatermarkLayoutMigrationTest {
     @Test
-    fun exposesExactlyEightSupportedWatermarkLayouts() {
+    fun exposesNineSupportedWatermarkLayoutsIncludingFilmFrame() {
         assertEquals(
-            setOf("A", "B", "D", "E", "F", "G", "H", "I"),
+            setOf("A", "B", "D", "E", "F", "G", "H", "I", "J"),
             WatermarkLayoutType.values().map { it.id }.toSet()
         )
-        assertEquals(8, WatermarkLayoutType.values().size)
+        assertEquals(9, WatermarkLayoutType.values().size)
         assertFalse(WatermarkLayoutType.values().any { it.name == "CARD" })
     }
 

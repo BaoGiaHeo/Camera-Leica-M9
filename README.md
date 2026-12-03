@@ -16,7 +16,7 @@ FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compos
 ## Camera and capture paths
 
 - CameraX owns the live preview and still capture use cases. Camera2 metadata discovery and interop provide sensor, lens and capture controls.
-- Ordinary single-frame JPEG captures can use CameraX/Camera2 ZSL only when the selected output does not require a multi-frame stack, watermark or film-look rewrite.
+- The Camera2 ZSL interop request is limited to eligible ordinary single-frame stills. Multi-frame stacks and captures that require watermark or film-look rewriting stay on a stable non-ZSL CameraGraph; actual ZSL use remains subject to CameraX and device HAL capability.
 - LunaDream 1.0 captures 5 frames and targets a 50 MP JPEG output.
 - LunaDream 2.0 captures 8 frames and targets a 108 MP JPEG output.
 - Night Shot uses its own multi-frame capture and processing path.

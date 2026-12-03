@@ -2559,7 +2559,10 @@ fun CameraScreen(
             if (front) {
                 zoomDefaultCameraId = defaultCameraId
                 zoomCameraLensOptions = emptyList()
-                zoomPreferredCameraId = null
+                if (zoomPreferredCameraId != null) {
+                    zoomPreferredCameraId = null
+                    return@extensionListener
+                }
             } else {
                 zoomDefaultCameraId = defaultCameraId
                 val accessibleBackLenses = provider.availableCameraInfos.mapNotNull { info ->

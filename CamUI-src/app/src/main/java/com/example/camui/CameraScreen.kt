@@ -6491,7 +6491,8 @@ withContext(Dispatchers.Main.immediate) {
                                                 applyFilter = lookRequested,
                                                 onFilterCommitted = { committed ->
                                                     if (committed) filterCommittedDuringPreflight = true
-                                                }
+                                                },
+                                                requirePhotoContentRect = watermarkExpectedForCapture
                                             )
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
@@ -6722,7 +6723,9 @@ withContext(Dispatchers.Main.immediate) {
                                             applyFilter = shouldApplyCameraLookInFinalizer(
                                                  lookRequestedAtCapture = lookRequested,
                                                  filterCommittedDuringPreflight = finalCanvasLookPreApplied
-                                             )
+                                             ),
+                                             requirePhotoContentRect = watermarkExpectedForCapture &&
+                                                 (captureUseLunaDream || captureUseNightShot)
                                         )
                                     }.onFailure {
                                         android.util.Log.e("FUJI_WATERMARK", "Final watermark verification failed", it)

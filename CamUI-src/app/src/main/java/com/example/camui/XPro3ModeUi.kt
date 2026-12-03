@@ -307,7 +307,7 @@ internal fun XPro3ModeUi(
                 Text(
                     "CHẾ ĐỘ FUJIFILM X-Pro 3",
                     color = Color.White,
-                    fontSize = spx(11f),
+                    fontSize = spx(15f),
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 0.45.sp,
                     style = hudTextStyle,
@@ -324,12 +324,12 @@ internal fun XPro3ModeUi(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(px(10f))
                 ) {
-                    Text(shutterText, color = Color.White, fontSize = spx(13f),
+                    Text(shutterText, color = Color.White, fontSize = spx(22f),
                         fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
-                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(22f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                     Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
-                        fontSize = spx(13f), fontWeight = FontWeight.Bold, style = hudTextStyle)
+                        fontSize = spx(22f), fontWeight = FontWeight.Bold, style = hudTextStyle)
                 }
             }
             }
@@ -380,10 +380,24 @@ internal fun XPro3ModeUi(
         XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(52f), py(52f)), onTimer)
         XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(52f), py(52f))) { hudHidden = !hudHidden }
 
-        // Shift the three hardware keys slightly right and extend their vertical rhythm.
-        XProGalleryButton(Modifier.offset(px(884f), py(66f)).size(px(76f), py(93f)), albumThumbnail, onGallery)
-        XProMenuButton(Modifier.offset(px(884f), py(174f)).size(px(76f), py(139f)), onSettings)
-        XProStandardButton(Modifier.offset(px(884f), py(326f)).size(px(76f), py(70f)), onReturnToStandard)
+        // Three physical side keys share the same hit area and height; spacing is uniform.
+        val sideKeyWidth = px(76f)
+        val sideKeyHeight = py(102f)
+        val sideKeyGap = py(12f)
+        val sideKeyTop = py(66f)
+        XProGalleryButton(
+            Modifier.offset(px(884f), sideKeyTop).size(sideKeyWidth, sideKeyHeight),
+            albumThumbnail,
+            onGallery
+        )
+        XProMenuButton(
+            Modifier.offset(px(884f), sideKeyTop + sideKeyHeight + sideKeyGap).size(sideKeyWidth, sideKeyHeight),
+            onSettings
+        )
+        XProStandardButton(
+            Modifier.offset(px(884f), sideKeyTop + (sideKeyHeight + sideKeyGap) * 2f).size(sideKeyWidth, sideKeyHeight),
+            onReturnToStandard
+        )
 
         val plateShape = RoundedCornerShape(13.dp)
         Box(
@@ -420,7 +434,7 @@ internal fun XPro3ModeUi(
                         Text(
                             modeLabel,
                             color = Color.White,
-                            fontSize = 10.sp,
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.Black,
                             maxLines = 1,
                             softWrap = false,
@@ -430,7 +444,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(0) ?: "NHIỆT PIN: --°C",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 9.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -440,7 +454,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(1) ?: "GIỜ: --",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 9.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -450,7 +464,7 @@ internal fun XPro3ModeUi(
                         Text(
                             "PIN: " + batteryPercent.coerceIn(0, 100) + "%",
                             color = Color(0xFFF1F3F3),
-                            fontSize = 9.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             softWrap = false,
@@ -459,7 +473,7 @@ internal fun XPro3ModeUi(
                         Text(
                             statsLines.getOrNull(2) ?: "CÒN: -- ẢNH",
                             color = Color(0xFF86E5DF),
-                            fontSize = 9.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             softWrap = false,
@@ -479,7 +493,7 @@ internal fun XPro3ModeUi(
                         Modifier.weight(1.90f).fillMaxHeight()
                     )
                     Column(
-                        Modifier.weight(0.80f).height(118.dp)
+                        Modifier.weight(0.80f).height(66.dp)
                             .clip(RoundedCornerShape(8.dp))
                             .background(Color(0xFF252B2E))
                             .border(1.dp, Color(0xFF3C474B), RoundedCornerShape(8.dp))
@@ -494,13 +508,13 @@ internal fun XPro3ModeUi(
                             Text(
                                 if (focusSliderActive) "LẤY NÉT" else "EV",
                                 color = Color.White,
-                                fontSize = 9.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
                             Text(
                                 if (focusSliderActive) focusText else String.format(Locale.US, "%.1f", evValue),
                                 color = if (focusSliderActive) Color(0xFFFF7770) else Color.White,
-                                fontSize = 9.sp,
+                                fontSize = 13.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1
                             )
@@ -524,10 +538,15 @@ internal fun XPro3ModeUi(
         }
 
         // Minimal X-Pro zoom keys keep the original tap and press-and-hold repeat semantics.
+        val zoomKeyX = px(1202f)
+        val zoomKeyY = py(348f)
+        val zoomKeyHeight = py(68f)
+        // Keep at least 12 logical device dp between the zoom keys even at minimum scale.
+        val zoomKeyGap = maxOf(py(24f), 12.dp / designScale)
         XProMinimalZoomKey(
             label = "T",
             secondary = "PHÓNG TO",
-            modifier = Modifier.offset(px(1202f), py(348f)).size(px(76f), py(68f)),
+            modifier = Modifier.offset(zoomKeyX, zoomKeyY).size(px(76f), zoomKeyHeight),
             onHold = { onZoomFrame(1) },
             onHoldEnd = onZoomFinished
         ) {
@@ -537,7 +556,7 @@ internal fun XPro3ModeUi(
         XProMinimalZoomKey(
             label = "W",
             secondary = "THU NHỎ",
-            modifier = Modifier.offset(px(1202f), py(430f)).size(px(76f), py(68f)),
+            modifier = Modifier.offset(zoomKeyX, zoomKeyY + zoomKeyHeight + zoomKeyGap).size(px(76f), zoomKeyHeight),
             onHold = { onZoomFrame(-1) },
             onHoldEnd = onZoomFinished
         ) {
@@ -646,7 +665,7 @@ private fun XProFilterDisplay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        Text("MÔ PHỎNG MÀU PHIM FUJIFILM", color = Color(0xFF323536), fontSize = 8.sp, fontWeight = FontWeight.Black)
+        Text("MÔ PHỎNG MÀU PHIM FUJIFILM", color = Color(0xFF323536), fontSize = 11.sp, fontWeight = FontWeight.Black)
         Box(
             Modifier.fillMaxWidth().weight(1f).padding(vertical = 5.dp)
                 .clip(RoundedCornerShape(5.dp))
@@ -655,16 +674,16 @@ private fun XProFilterDisplay(
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("CỔ ĐIỂN", color = Color(0xFF424646), fontSize = 10.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
+                Text("CỔ ĐIỂN", color = Color(0xFF424646), fontSize = 13.sp, letterSpacing = 1.sp, fontWeight = FontWeight.Bold)
                 AnimatedContent(
                     targetState = currentName,
                     transitionSpec = { fadeIn(tween(190)) togetherWith fadeOut(tween(145)) },
                     label = "xpro3-film-simulation-crossfade"
                 ) { animatedName ->
-                    Text(animatedName.uppercase(Locale.US), color = Color(0xFF17191A), fontSize = 14.sp,
+                    Text(animatedName.uppercase(Locale.US), color = Color(0xFF17191A), fontSize = 18.sp,
                         fontWeight = FontWeight.Black, lineHeight = 17.sp, textAlign = TextAlign.Center)
                 }
-                Text(String.format(Locale.US, "%d/%d", activeIndex + 1, safeItems.size), color = Color(0xFF45494A), fontSize = 8.sp)
+                Text(String.format(Locale.US, "%d/%d", activeIndex + 1, safeItems.size), color = Color(0xFF45494A), fontSize = 11.sp)
             }
         }
 }
@@ -790,7 +809,7 @@ private fun XProMinimalZoomKey(
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(label, color = Color(0xFFF2F5F5), fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-            Text(secondary, color = Color(0xFFA6B5B7), fontSize = 7.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp)
+            Text(secondary, color = Color(0xFFA6B5B7), fontSize = 10.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.8.sp)
         }
     }
 }
@@ -925,11 +944,11 @@ private fun XProMenuButton(modifier: Modifier, onClick: () -> Unit) {
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(Modifier.size(24.dp, 20.dp)) {
+        Canvas(Modifier.size(36.dp, 30.dp)) {
             for (i in 0..2) {
                 val y = size.height * (0.18f + i * 0.32f)
                 drawLine(Color.White, Offset(size.width * 0.12f, y), Offset(size.width * 0.88f, y),
-                    2.2.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                    3.0.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round)
             }
         }
     }
@@ -963,8 +982,8 @@ private fun XProLunaModeSelector(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.padding(vertical = 5.dp)
                 ) {
-                    Text("CHẾ ĐỘ ẢNH", color = Color.White.copy(alpha = 0.70f), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(label, color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Black,
+                    Text("CHẾ ĐỘ ẢNH", color = Color.White.copy(alpha = 0.70f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                    Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
                         maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
                 }
                 Text("⌄", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
@@ -1044,7 +1063,7 @@ private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onCli
                     .border(1.dp, Color(0xFF596468), RoundedCornerShape(7.dp)),
                 contentAlignment = Alignment.Center
             ) {
-                Text("▣", color = Color.White.copy(alpha = 0.92f), fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("▣", color = Color.White.copy(alpha = 0.92f), fontSize = 37.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -1073,8 +1092,8 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        FujiIconGlyph("camera", Modifier.size(24.dp), Color.White.copy(alpha = 0.86f))
-        Text("MÁY ẢNH", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        FujiIconGlyph("camera", Modifier.size(36.dp), Color.White.copy(alpha = 0.86f))
+        Text("MÁY ẢNH", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }
 }
 

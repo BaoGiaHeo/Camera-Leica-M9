@@ -10926,6 +10926,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     WatermarkLayoutType.DOT_DARK -> stringResource(R.string.watermark_layout_dot_dark)
                     WatermarkLayoutType.SPLIT -> stringResource(R.string.watermark_layout_split)
                     WatermarkLayoutType.PALETTE -> stringResource(R.string.watermark_layout_palette)
+                    WatermarkLayoutType.FILM_FRAME -> stringResource(R.string.watermark_layout_film_frame)
                 },
                 onContentManagement = { showQuick = false; onOpenContentManagement() },
                 onSettings = { showQuick = false; onOpenSettings() },

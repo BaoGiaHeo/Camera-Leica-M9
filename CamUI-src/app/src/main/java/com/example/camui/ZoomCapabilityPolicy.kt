@@ -46,6 +46,27 @@ internal data class ZoomExecutionPlan(
     val totalSelectableMaximum: Float
 )
 
+/** Combine CameraX and Camera2 limits without discarding a valid logical-camera HAL range. */
+internal fun resolveCameraReportedZoomMaximum(
+    cameraXMaximum: Float,
+    camera2Maximum: Float?
+): Float {
+    val cameraX = cameraXMaximum.takeIf { it.isFinite() && it >= 1f } ?: 1f
+    val camera2 = camera2Maximum?.takeIf { it.isFinite() && it >= 1f }
+    return if (camera2 != null) maxOf(cameraX, camera2) else cameraX
+}
+
+/** True when the request can be sent through the public Camera2 zoom-ratio key. */
+internal fun canUseCamera2ZoomRatio(
+    requestedRatio: Float,
+    camera2Minimum: Float?,
+    camera2Maximum: Float?
+): Boolean {
+    val minimum = camera2Minimum?.takeIf { it.isFinite() && it > 0f } ?: return false
+    val maximum = camera2Maximum?.takeIf { it.isFinite() && it >= minimum } ?: return false
+    return requestedRatio.isFinite() && requestedRatio >= minimum && requestedRatio <= maximum
+}
+
 internal fun maxTotalSelectableZoom(
     cameraReportedMaximum: Float,
     assessment: OpticalZoomAssessment

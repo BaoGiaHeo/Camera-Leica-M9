@@ -1275,8 +1275,9 @@ fun CameraScreen(
     val previewFreezeBlockInteraction = remember { MutableInteractionSource() }
     var isProcessing by remember { mutableStateOf(false) }
     val isProcessingState = rememberUpdatedState(isProcessing)
-    // Keep the active CameraGraph bound until ImageCapture finishes writing its still.
+    // Keep the CameraGraph bound from request submission through the complete image export.
     var captureSubmissionInFlight by remember { mutableStateOf(false) }
+    var capturePipelineInFlight by remember { mutableStateOf(false) }
     var livePhotoCaptureInProgress by remember { mutableStateOf(false) }
     var processingProgress by remember { mutableIntStateOf(0) }
     var noiseReductionProgress by remember { mutableIntStateOf(0) }
@@ -2422,6 +2423,7 @@ fun CameraScreen(
         snapshotFlow {
             isCameraGraphBusy(
                 captureSubmissionInFlight = captureSubmissionInFlight,
+                capturePipelineInFlight = capturePipelineInFlight,
                 burstMode = burstMode,
                 processing = isProcessing,
                 multiFrameHoldActive = multiFrameHoldActive,
@@ -5381,11 +5383,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             if (captureUseLunaDream || captureUseNightShot) {
                 frozenPreviewBitmap = runCatching { previewView.bitmap?.asImageBitmap() }.getOrNull()
-                previewFreezeEffect = if (captureUseNightShot) "night" else "luna"
+                // Freeze only when PreviewView supplied a real frame. Some CameraX devices
+                // cannot snapshot their Surface-backed preview; enabling a freeze overlay
+                // without a bitmap left the viewfinder black throughout LunaDream export.
+                previewFreezeEffect = if (frozenPreviewBitmap != null) {
+                    if (captureUseNightShot) "night" else "luna"
+                } else {
+                    "off"
+                }
                 if (frozenPreviewBitmap == null) {
                     android.util.Log.w(
                         "FUJI_PREVIEW_FREEZE",
-                        "PreviewView could not provide a frame snapshot; processing effects will still be shown."
+                        "No snapshot available; retain the live PreviewView instead of covering it."
                     )
                 }
                 multiFrameHoldActive = true
@@ -5451,6 +5460,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 isProcessing = false
                                 processingProgress = 0
                                 processingEtaSeconds = -1
+                                capturePipelineInFlight = false
                             }
                             // RAW+JPEG still owns the same CameraGraph until its JPEG callback.
                             return
@@ -5458,6 +5468,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         if (captureRawOnly) {
                             localizedToast(context, "Camera không trả về dữ liệu RAW_SENSOR hợp lệ.", Toast.LENGTH_LONG).show()
                             isProcessing = false
+                            capturePipelineInFlight = false
                             return
                         }
                         // The callback counter above releases the graph only after every
@@ -7122,6 +7133,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         Toast.LENGTH_LONG
                                     ).show()
                                 }
+                            } finally {
+                                withContext(Dispatchers.Main.immediate) {
+                                    capturePipelineInFlight = false
+                                }
                             }
                             }
                         } else {
@@ -7131,11 +7146,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             multiFrameRenderStarted = false
                             isProcessing = false
                             processingProgress = 0
+                            capturePipelineInFlight = false
                             localizedToast(context, "Ảnh đã chụp nhưng MediaStore không trả về URI.", Toast.LENGTH_LONG).show()
                         }
                     }
                     override fun onError(exception: androidx.camera.core.ImageCaptureException) {
                         captureSubmissionInFlight = false
+                        capturePipelineInFlight = false
                         releaseStackCaptureLocks()
                         activeLivePhotoRecording?.stop()
                         nightShotCaptureInProgress = false
@@ -7279,6 +7296,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 ImageCapture.FLASH_MODE_OFF
             }
             captureSubmissionInFlight = true
+            capturePipelineInFlight = true
             try {
                 if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) {
                     capture.takePicture(
@@ -7296,6 +7314,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             } catch (submitError: Exception) {
                 captureSubmissionInFlight = false
+                capturePipelineInFlight = false
                 throw submitError
             }
             if (captureUseLivePhoto && activeLivePhotoRecording != null) {

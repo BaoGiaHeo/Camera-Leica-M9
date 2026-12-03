@@ -2421,8 +2421,13 @@ fun CameraScreen(
         // the callback and export have released it; otherwise CameraX can cancel the request.
         snapshotFlow {
             captureSubmissionInFlight || isProcessing || multiFrameHoldActive ||
-                nightShotCaptureInProgress || livePhotoCaptureInProgress
+                nightShotCaptureInProgress || livePhotoCaptureInProgress ||
+                starTrailCaptureInProgress || bracketCaptureActive
         }.first { busy -> !busy }
+        // Disable new shutter submissions before the expensive capability scan starts.
+        // This closes the gap where a user could tap the shutter during discovery and then
+        // have the freshly-started bind call unbind the graph while that capture was queued.
+        captureSetupReady = false
         if (!isProcessing && previewFreezeEffect == "off" &&
             previewStreamState == PreviewView.StreamState.STREAMING &&
             previewView.width > 0 && previewView.height > 0

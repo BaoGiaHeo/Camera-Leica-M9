@@ -3475,7 +3475,7 @@ fun applyCameraWatermark(
         kotlin.math.abs(toneX) > 0.001f || kotlin.math.abs(toneY) > 0.001f
     }
     val filterRequested = applyFilter &&
-        (!filterPreset.equals("None", ignoreCase = true) || toneOnlyRequested)
+        (!isNeutralFilmLookPreset(filterPreset) || toneOnlyRequested)
     if (!watermarkEnabled && !filterRequested) {
         val sourceExifForSkip = readImageExifAttributes(context, uri)
         val originalBounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -3500,12 +3500,14 @@ fun applyCameraWatermark(
         )
         return skipResult.written && skipResult.marker == "FM-WM=0"
     }
-    val filterCube = if (!applyFilter || filterPreset.equals("None", ignoreCase = true)) {
+    val filterCube = if (!applyFilter || isNeutralFilmLookPreset(filterPreset)) {
         null
     } else {
         readCameraLookLut(context, filterPreset)
     }
-    if (applyFilter && customCameraLutId(filterPreset) != null && filterCube == null) {
+    if (applyFilter && !isNeutralFilmLookPreset(filterPreset) &&
+        customCameraLutId(filterPreset) != null && filterCube == null
+    ) {
         android.util.Log.e("FUJI_FILTER", "Missing LUT for final photo export: $filterPreset")
         return false
     }
@@ -3562,8 +3564,7 @@ fun applyCameraWatermark(
     val location = watermarkLocationFromExif(context, sourceExif, preferences)
 
     val filterRaw = filterPreset.trim().ifBlank { "None" }
-    val standardFilter = filterRaw.isBlank() || filterRaw.equals("None", true) ||
-        filterRaw.equals("STD", true) || filterRaw.equals("Standard", true)
+    val standardFilter = isNeutralFilmLookPreset(filterRaw)
     val filterName = if (standardFilter) "" else filterRaw
     val filterCategory = when {
         filterRaw.contains("classic", true) || filterRaw.contains("negative", true) -> "Classic"

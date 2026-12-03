@@ -2136,11 +2136,24 @@ fun CameraScreen(
         val requestedTotal = zoomBarDrawRatio.floatValue
             .takeIf { it.isFinite() && it > 0f } ?: zoomSel
         val observedSafe = observed.coerceAtLeast(0.01f)
-        val requiredCrop = (requestedTotal / observedSafe).coerceAtLeast(1f)
+        val liveAssessment = Camera2Info.opticalZoomAssessment(
+            activeCameraDetails,
+            activePhysicalCameraDetails,
+            camera2Inventory
+        )
+        val activeLensBase = cameraLensBaseZoomRatio(
+            activeEquivalent35Mm = activeCameraDetails?.eq35Mm ?: activeCameraDetails?.eq35MmMaximum,
+            mainEquivalent35Mm = liveAssessment.mainEquivalent35Mm,
+            activeCameraIsLogical = activeCameraDetails?.isLogicalMulti == true,
+            activeCameraFacing = activeCameraDetails?.facing,
+            activeCameraParentId = activeCameraDetails?.parentId
+        )
+        val observedTotal = observedSafe * activeLensBase
+        val requiredCrop = (requestedTotal / observedTotal.coerceAtLeast(0.01f)).coerceAtLeast(1f)
         if (kotlin.math.abs(digitalZoomCropScale - requiredCrop) > 0.001f) {
             digitalZoomCropScale = requiredCrop
         }
-        actualZoomRatio = observedSafe
+        actualZoomRatio = observedTotal
 
         if (zoomHoldDirection[0] != 0 || zoomAnimationJob?.isActive == true) {
             return@LaunchedEffect
@@ -2152,15 +2165,15 @@ fun CameraScreen(
             )
             return@LaunchedEffect
         }
-        val drift = kotlin.math.abs(observedSafe - zoomSel)
-        if (drift > 0.05f) {
+        val drift = kotlin.math.abs(observedTotal - zoomSel)
+        if (drift > 0.05f && requiredCrop <= 1.001f) {
             val previous = zoomSel
-            zoomSel = observedSafe
-            zoomBarDrawRatio.floatValue = observedSafe
-            appPrefs.edit().putFloat("camera_zoom_ratio", observedSafe).apply()
+            zoomSel = observedTotal
+            zoomBarDrawRatio.floatValue = observedTotal
+            appPrefs.edit().putFloat("camera_zoom_ratio", observedTotal).apply()
             android.util.Log.w(
                 "FUJI_ZOOM_SYNC",
-                "CAPTURE_RESULT_DRIFT previous=$previous observed=$observedSafe delta=$drift cameraBindGeneration=$cameraBindGeneration"
+                "CAPTURE_RESULT_DRIFT previous=$previous observedTotal=$observedTotal delta=$drift cameraBindGeneration=$cameraBindGeneration"
             )
         }
     }
@@ -5306,11 +5319,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 .takeIf { it.isFinite() && it > 0f }
                 ?: captureZoomState?.zoomRatio
                 ?: captureZoomPlan.cameraControlZoomRatio
-            // Use the actual Camera2 CaptureResult ratio, not only the advertised
-            // CameraX maximum. If a HAL accepts but does not fulfill the requested
-            // ratio, crop the remaining segment consistently in preview and JPEG.
+            val captureLensBaseRatio = cameraLensBaseZoomRatio(
+                activeEquivalent35Mm = activeCameraDetails?.eq35Mm ?: activeCameraDetails?.eq35MmMaximum,
+                mainEquivalent35Mm = captureZoomAssessment.mainEquivalent35Mm,
+                activeCameraIsLogical = activeCameraDetails?.isLogicalMulti == true,
+                activeCameraFacing = activeCameraDetails?.facing,
+                activeCameraParentId = activeCameraDetails?.parentId
+            )
+            val captureActualTotalZoomRatio = captureActualCameraZoomRatio * captureLensBaseRatio
+            // Camera2 CaptureResult zoom is local to a standalone tele camera. Convert
+            // it back to primary-lens space so the final JPEG receives only residual crop.
             val captureDigitalCropRatio =
-                (captureRequestedZoomRatio / captureActualCameraZoomRatio.coerceAtLeast(0.01f))
+                (captureRequestedZoomRatio / captureActualTotalZoomRatio.coerceAtLeast(0.01f))
                     .coerceAtLeast(1f)
             android.util.Log.i(
                 "FUJI_ZOOM_CAPTURE_PLAN",

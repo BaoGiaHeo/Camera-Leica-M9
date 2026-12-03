@@ -36,6 +36,27 @@ class WatermarkGeometryPolicyTest {
     }
 
     @Test
+    fun filmFrameWatermarkPreservesNativePhotoPixelsAndAddsOnlyFrameAndFooter() {
+        val metadata = WatermarkPhotoMetadata(
+            cameraName = "SM-S918B",
+            focal35mm = "24mm",
+            aperture = "f/1.8",
+            shutter = "1/120s",
+            iso = "ISO 100"
+        )
+        val settings = WatermarkLayoutSettings(layout = WatermarkLayoutType.FILM_FRAME)
+        val geometry = WatermarkGeometry.build(4000, 3000, settings, metadata)
+        assertEquals(4000f, geometry.photoRect.width, 0.001f)
+        assertEquals(3000f, geometry.photoRect.height, 0.001f)
+        assertTrue(geometry.canvasWidth > 4000)
+        assertTrue(geometry.canvasHeight > 3000)
+        assertEquals(
+            WatermarkLayoutType.FILM_FRAME,
+            WatermarkLayoutType.fromPreference(WatermarkLayoutType.preferenceValue(WatermarkLayoutType.FILM_FRAME))
+        )
+    }
+
+    @Test
     fun captionBrandGroupKeepsShotOnModelAndFujifilmLogoCenteredTogether() {
         val layout = watermarkCaptionBrandLayout(
             canvasWidth = 1_600f,

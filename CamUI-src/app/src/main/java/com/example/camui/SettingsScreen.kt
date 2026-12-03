@@ -1145,7 +1145,7 @@ private fun CameraHardwareScannerPanel() {
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            "Quét Camera2 công khai, Physical Camera và vendor metadata được HAL công bố.",
+            "Quét Camera2, Physical Camera ẩn, dò ID OEM số 0–511 và vendor metadata. Chỉ đọc metadata, không mở camera.",
             color = CamColors.Sub,
             fontSize = 12.sp
         )
@@ -1172,7 +1172,11 @@ private fun CameraHardwareScannerPanel() {
                 "${scan.manufacturer} ${scan.model} · Android API ${scan.androidSdk}"
             ) {
                 InfoLine("Camera ID công khai", scan.publicIdCount.toString())
-                InfoLine("Physical ID được công bố", scan.physicalIdCount.toString())
+                InfoLine("Physical ID (unique)", scan.physicalIdCount.toString())
+                InfoLine("Quét sâu numeric ID", scan.numericProbeRange)
+                InfoLine("Lượt dò ID chưa công bố", scan.numericProbeAttempts.toString())
+                InfoLine("ID mới đọc được bằng probe", scan.numericProbeFoundIds.size.toString())
+                InfoLine("ID có metadata nhưng không nằm trong list", scan.entries.count { it.id !in scan.logicalIds }.toString())
                 InfoLine("Tổng mục đã đọc", scan.entries.size.toString())
                 InfoLine("Vendor metadata keys", scan.vendorMetadataKeys.size.toString())
                 InfoLine("Nhóm camera chạy đồng thời", scan.concurrentCameraSetCount.toString())
@@ -1193,6 +1197,8 @@ private fun CameraHardwareScannerPanel() {
                         "Camera ID ${camera.id}",
                         "${camera.lensRole} · ${camera.source}"
                     ) {
+                        InfoLine("Nguồn phát hiện", camera.source)
+                        InfoLine("Quyền mở độc lập", camera.standaloneAccess)
                         InfoLine("Hướng", camera.facing)
                         InfoLine("Tiêu cự", camera.focalLengths)
                         InfoLine(
@@ -1273,13 +1279,35 @@ private fun CameraHardwareScannerPanel() {
 
             InfoCard(
                 "Camera ID OEM không công khai",
-                "Giới hạn truy cập của Android"
+                "Kết quả dò sâu và giới hạn còn lại"
             ) {
                 Text(
-                    "Scanner đã kiểm tra Logical Camera, các Physical ID mà OEM đưa vào metadata và vendor metadata có thể đọc được. Camera ID bị camera service/firmware ẩn hoàn toàn không thể được liệt kê bằng API Android công khai; muốn truy cập cần OEM/system API hoặc quyền hệ thống. App không tạo ID giả và không dùng root/hidden-API reflection để vượt giới hạn.",
+                    "Đã thử ${scan.numericProbeAttempts} ID số trong dải ${scan.numericProbeRange}; tìm được ${scan.numericProbeFoundIds.size} ID mà getCameraCharacteristics() thực sự trả metadata. Kết quả này là dò thử theo quy ước ID số của một số OEM, không bảo đảm bao phủ ID dạng chuỗi hoặc ID bị camera service chặn hoàn toàn.",
                     color = CamColors.Sub,
                     fontSize = 11.sp
                 )
+                if (scan.numericProbeFoundIds.isNotEmpty()) {
+                    InfoLine("ID tìm thấy", scan.numericProbeFoundIds.joinToString())
+                }
+                Text(
+                    "Physical ID ẩn được đọc khi Logical Camera công bố physicalCameraIds. Android API 29+ cho phép đọc characteristics của physical ID ẩn, nhưng không cho mở nó độc lập nếu không xuất hiện trong cameraIdList.",
+                    color = CamColors.Sub,
+                    fontSize = 11.sp
+                )
+                Text(
+                    "Để đối chiếu thêm ở tầng camera service từ máy tính đã bật USB debugging, chạy: adb shell dumpsys media.camera. Đây là chẩn đoán bên ngoài ứng dụng; nội dung phụ thuộc ROM/HAL và không đồng nghĩa mọi ID đều mở được.",
+                    color = CamColors.Sub,
+                    fontSize = 11.sp
+                )
+                if (scan.concurrentCameraSets.isNotEmpty()) {
+                    Text("Concurrent ID sets:", color = CamColors.TextColor, fontSize = 10.sp)
+                    scan.concurrentCameraSets.forEach {
+                        Text(it, color = CamColors.Sub, fontSize = 10.sp)
+                    }
+                }
+                scan.limitations.forEach {
+                    Text(it, color = CamColors.Sub, fontSize = 10.sp)
+                }
             }
         }
     }

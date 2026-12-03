@@ -297,6 +297,8 @@ fun LunaDreamBottomSheet(
     }
 }
 
+}
+
 @Composable
 private fun LunaDreamModeCard(
     modifier: Modifier,

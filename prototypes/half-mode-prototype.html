@@ -8,6 +8,7 @@
 <style>
 /* =========================================================
    HALF MODE — prototype skeuomorphic, không dùng thư viện ngoài
+   Half Mode không cung cấp LunaDream/Night Shot; Film Simulation chỉ gồm preset Fujifilm.
    ========================================================= */
 :root{
   --accent:#d69b36;--accent-soft:#f0c477;--body-a:#303638;--body-b:#171c1e;
@@ -181,6 +182,25 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent-soft);ou
 .shutter:active,.shutter.pressed{transform:translateY(3px) scale(.97);box-shadow:inset 0 5px 12px #000,0 1px 2px #000}
 .shutter-caption{font-size:7px;letter-spacing:.22em;color:#c2c9c7;text-shadow:0 1px 2px #000}
 .right-bottom{display:flex;align-items:center;justify-content:center;gap:7px;width:100%}
+/* Danh sách Film Simulation: trượt/fade theo thao tác vuốt dọc */
+.side-right{position:relative}
+.filter-stack{position:relative;z-index:22;touch-action:pan-y}
+.filter-lcd{cursor:pointer;appearance:none;-webkit-appearance:none}
+.filter-lcd:active{transform:translateY(1px);filter:brightness(1.2)}
+.filter-drawer{position:absolute;z-index:24;top:clamp(56px,8vh,92px);right:0;width:100%;max-height:min(47%,360px);min-height:120px;padding:8px;border-radius:12px;border:1px solid #8b9695;
+ background:linear-gradient(145deg,#3d4648f5,#111719f8 72%);box-shadow:0 14px 28px #000d,inset 0 1px 2px #ffffff55;
+ display:flex;flex-direction:column;gap:7px;opacity:0;visibility:hidden;pointer-events:none;transform:translateY(-18px) scale(.96);transform-origin:top right;
+ transition:opacity .22s ease,transform .36s cubic-bezier(.34,1.56,.64,1),visibility 0s linear .36s;backdrop-filter:blur(12px)}
+.filter-drawer.open{opacity:1;visibility:visible;pointer-events:auto;transform:translateY(0) scale(1);transition:opacity .24s ease,transform .36s cubic-bezier(.34,1.56,.64,1),visibility 0s}
+.filter-drawer-head{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:1px 2px 6px;border-bottom:1px solid #ffffff26;color:#e8b66a;font-size:7px;font-weight:900;letter-spacing:.13em}
+.filter-drawer-head button{width:25px;height:25px;border-radius:50%;background:linear-gradient(145deg,#596365,#151b1c);border:1px solid #9aa3a355;box-shadow:0 2px 4px #0008,inset 0 1px 1px #fff6;font-size:17px;line-height:1}
+.filter-choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;overflow:auto;overscroll-behavior:contain;padding:1px 2px 3px;scrollbar-width:thin;scrollbar-color:#75817d #151b1c}
+.filter-choice{min-width:0;min-height:31px;padding:5px 6px;border:1px solid #7d888755;border-radius:6px;background:linear-gradient(145deg,#313a3b,#151b1d);box-shadow:0 2px 3px #0007,inset 0 1px 1px #ffffff13;display:flex;align-items:center;gap:5px;text-align:left;font-size:7px;font-weight:800;letter-spacing:.035em;color:#e7ece8;transition:background .18s,border-color .18s,transform .18s,box-shadow .18s}
+.filter-choice:active{transform:translateY(1px) scale(.98)}
+.filter-choice.active{border-color:var(--accent-soft);background:linear-gradient(145deg,#78572b,#302416);box-shadow:0 0 0 1px #e3ac5955,inset 0 1px 2px #ffe0a044}
+.filter-swatch{flex:0 0 13px;width:13px;height:13px;border-radius:50%;border:1px solid #ffffff99;box-shadow:inset 0 1px 2px #fff8,0 1px 2px #0009}
+.filter-choice small{display:block;font-size:5.5px;font-weight:500;color:#aeb8b4;margin-top:2px;letter-spacing:.06em}
+.filter-drawer-foot{padding-top:4px;border-top:1px solid #ffffff20;text-align:center;color:#aab4b0;font-size:5.5px;letter-spacing:.1em}
 .strap-anchor{width:26px;height:34px;border:4px solid #737c7e;border-radius:8px;box-shadow:inset 0 1px 2px #fff6,0 2px 3px #000;background:linear-gradient(90deg,#1c2224,#687173,#1b2022)}
 /* Menu & bảng Mode: spring 350 ms */
 .popover{position:absolute;z-index:60;min-width:154px;padding:7px;border-radius:11px;border:1px solid #8e9898;background:linear-gradient(145deg,#3a4446,#101617 70%);box-shadow:0 12px 26px #000c,inset 0 1px 2px #ffffff5c;transform:scale(.72);opacity:0;pointer-events:none;transform-origin:top left;transition:transform .35s cubic-bezier(.34,1.56,.64,1),opacity .18s}
@@ -208,7 +228,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent-soft);ou
 .orientation-note{position:fixed;left:50%;bottom:7px;transform:translateX(-50%);z-index:100;color:#b8c0be;font-size:9px;letter-spacing:.08em;text-shadow:0 1px 3px #000;display:none;white-space:nowrap}
 @media (orientation:portrait){#app{width:min(97vw,calc(90dvh * 1.65));height:min(90dvh,calc(97vw / 1.65));min-width:0;min-height:0;transform:rotate(90deg);}.rear-screen{transform:rotate(-90deg);transform-origin:center}.orientation-note{display:block}}
 @media (max-height:440px){body{padding:4px}#app{height:94dvh;width:min(98vw,calc(94dvh * 1.72));min-width:620px}.camera-shell{padding:10px}.center-stage{padding-top:19px}.rear-screen{height:79%}.film-badge{height:120px}.shutter{width:58px}.viewfinder{width:58px}}
-@media (max-width:760px) and (orientation:landscape){#app{min-width:0;width:98vw;height:94dvh}.body-grid{grid-template-columns:minmax(100px,.78fr) minmax(205px,1.42fr) minmax(110px,.8fr);gap:6px}.camera-shell{padding:8px}.rear-screen{height:78%}.param-tile{min-height:40px}.side-left,.side-right{justify-content:space-around}.filter-stack{padding:3px}.filter-lcd{height:31px}.dial-wrap{width:56px}.shutter{width:52px}.mode-key{height:39px}.play-key{width:42px;height:42px;min-width:42px}.film-badge{height:112px}.menu-key{width:40px;height:44px}}
+@media (max-width:760px) and (orientation:landscape){#app{min-width:0;width:98vw;height:94dvh}.body-grid{grid-template-columns:minmax(100px,.78fr) minmax(205px,1.42fr) minmax(110px,.8fr);gap:6px}.camera-shell{padding:8px}.rear-screen{height:78%}.param-tile{min-height:40px}.side-left,.side-right{justify-content:space-around}.filter-stack{padding:3px}.filter-lcd{height:31px}.filter-drawer{top:49px;max-height:45%;padding:6px}.filter-choice{min-height:29px;font-size:6.5px}.dial-wrap{width:56px}.shutter{width:52px}.mode-key{height:39px}.play-key{width:42px;height:42px;min-width:42px}.film-badge{height:112px}.menu-key{width:40px;height:44px}}
 @media (prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
 </style>
 </head>
@@ -290,13 +310,18 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent-soft);ou
 
       <!-- Cạnh phải: LCD tên film, núm chọn film và shutter -->
       <section class="side-right">
-        <div class="filter-stack">
-          <div class="filter-lcd" id="filterLCD">CLASSIC CHROME</div>
+        <div class="filter-stack" id="filterStack" aria-label="Cụm chọn Film Simulation Fujifilm">
+          <button class="filter-lcd pressable" id="filterLCD" aria-label="Mở danh sách Film Simulation Fujifilm" aria-expanded="false">CLASSIC CHROME</button>
           <div class="dial-wrap">
             <button class="dial pressable" id="filterDial" aria-label="Xoay núm chọn Film Simulation"><span class="dial-face" id="dialFace"></span></button>
             <div class="dial-arrows"><button id="filterPrev" aria-label="Film trước">‹</button><button id="filterNext" aria-label="Film tiếp">›</button></div>
           </div>
         </div>
+        <section class="filter-drawer" id="filterDrawer" aria-label="Danh sách Film Simulation Fujifilm" aria-hidden="true">
+          <div class="filter-drawer-head"><span>FUJIFILM FILM SIMULATION</span><button id="filterDrawerClose" aria-label="Đóng danh sách màu">×</button></div>
+          <div class="filter-choice-grid" id="filterChoiceGrid"></div>
+          <div class="filter-drawer-foot">VUỐT LÊN ĐỂ MỞ · VUỐT XUỐNG ĐỂ ĐÓNG</div>
+        </section>
         <div class="right-mid"><div class="function-dot" aria-hidden="true"></div><div class="shutter-area"><button class="shutter pressable" id="shutterButton" aria-label="Chụp ảnh"><span class="shutter-face"></span></button><span class="shutter-caption" id="shutterCaption">RELEASE</span></div><div class="strap-anchor" aria-hidden="true"></div></div>
         <div class="right-bottom"><span style="font:7px monospace;letter-spacing:.14em;color:#9ea7a5">SHUTTER</span><span style="width:32px;height:1px;background:#7c8585"></span><span style="font:7px monospace;color:var(--accent-soft)">MECHANICAL</span></div>
       </section>
@@ -355,6 +380,8 @@ let auto={EV:false,ISO:true,SHUTTER:true,K:true,FOCUS:true};
 let selected='ISO', skin='half', view='camera', filterIndex=3, afLocked=false, focusDistance=2.4;
 let stream=null, photos=[], viewerIndex=0, filmFrame=1, filmEnd=false, filmLongTimer=null, filmLongDone=false;
 let touchStartX=0,toastTimer=null,orientationTilt=0,lastPointerX=null,filterDrag=false;
+let filterGestureStart=null;
+const HALF_DISABLED_FEATURES=new Set(['lunadream','lunadream 1.0','lunadream 2.0','nightshot','night shot']);
 const screen=$('rearScreen');
 
 /* DPI / mật độ màn hình: dùng CSS px và vùng thực tế, tránh scale chữ theo DPR quá mức */
@@ -423,14 +450,61 @@ function toggleAuto(){
 }
 $('cameraAuto').addEventListener('click',toggleAuto);$('filmAuto').addEventListener('click',toggleAuto);
 
-/* Film Simulation: núm xoay, nút trái/phải và phím mũi tên */
-function setFilter(i){filterIndex=(i+filters.length)%filters.length;const f=filters[filterIndex];$('filterLCD').textContent=f.name;$('cameraFilmName').textContent=f.name;$('badgeName').textContent=f.name;$('dialFace').style.transform=`rotate(${filterIndex*25.7}deg)`;$('filmBadge').style.background=f.gradient;$('liveVideo').style.filter=f.css;$('fallbackScene').style.filter=f.css;document.querySelectorAll('.filter-lcd').forEach(x=>x.title=f.full);}
-function stepFilter(n){setFilter(filterIndex+n);toast(filters[filterIndex].full)}
+/* Film Simulation: chỉ dùng bộ màu Fujifilm; núm xoay và drawer vuốt dọc */
+function renderFilterChoices(){
+  $('filterChoiceGrid').innerHTML=filters.map((f,i)=>`<button class="filter-choice ${i===filterIndex?'active':''}" data-filter-index="${i}" aria-pressed="${i===filterIndex}"><span class="filter-swatch" style="background:${f.gradient}"></span><span>${f.name}<small>${f.desc||'FUJIFILM COLOR'}</small></span></button>`).join('');
+  $('filterChoiceGrid').querySelectorAll('[data-filter-index]').forEach(b=>b.addEventListener('click',()=>{setFilter(Number(b.dataset.filterIndex));closeFilterDrawer();toast('FUJIFILM · '+filters[filterIndex].full)}));
+}
+function setFilter(i){
+  filterIndex=(i+filters.length)%filters.length;const f=filters[filterIndex];
+  $('filterLCD').textContent=f.name;$('cameraFilmName').textContent=f.name;$('badgeName').textContent=f.name;
+  $('dialFace').style.transform=`rotate(${filterIndex*25.7}deg)`;$('filmBadge').style.background=f.gradient;
+  $('liveVideo').style.filter=f.css;$('fallbackScene').style.filter=f.css;
+  $('filterLCD').title=f.full;renderFilterChoices();
+}
+function stepFilter(n){setFilter(filterIndex+n);toast('FUJIFILM · '+filters[filterIndex].full)}
+function openFilterDrawer(){const d=$('filterDrawer');d.classList.add('open');d.setAttribute('aria-hidden','false');$('filterLCD').setAttribute('aria-expanded','true');}
+function closeFilterDrawer(){const d=$('filterDrawer');d.classList.remove('open');d.setAttribute('aria-hidden','true');$('filterLCD').setAttribute('aria-expanded','false');}
+function toggleFilterDrawer(){ $('filterDrawer').classList.contains('open')?closeFilterDrawer():openFilterDrawer(); }
+let drawerTouchStartY=null;
+$('filterDrawer').addEventListener('pointerdown',e=>{drawerTouchStartY=e.clientY;});
+$('filterDrawer').addEventListener('pointerup',e=>{if(drawerTouchStartY===null)return;const dy=e.clientY-drawerTouchStartY;drawerTouchStartY=null;if(dy>42)closeFilterDrawer();});
+$('filterDrawer').addEventListener('pointercancel',()=>drawerTouchStartY=null);
+$('filterLCD').addEventListener('click',toggleFilterDrawer);
+$('filterDrawerClose').addEventListener('click',closeFilterDrawer);
 $('filterPrev').addEventListener('click',()=>stepFilter(-1));$('filterNext').addEventListener('click',()=>stepFilter(1));
 $('filterDial').addEventListener('pointerdown',e=>{filterDrag=true;lastPointerX=e.clientX;$('filterDial').setPointerCapture?.(e.pointerId)});
 $('filterDial').addEventListener('pointermove',e=>{if(!filterDrag)return;let d=e.clientX-lastPointerX;if(Math.abs(d)>12){stepFilter(d>0?1:-1);lastPointerX=e.clientX}});
 $('filterDial').addEventListener('pointerup',()=>filterDrag=false);$('filterDial').addEventListener('pointercancel',()=>filterDrag=false);
 $('filterDial').addEventListener('wheel',e=>{e.preventDefault();stepFilter(e.deltaY>0?1:-1)},{passive:false});
+$('filterStack').addEventListener('pointerdown',e=>{filterGestureStart={y:e.clientY,x:e.clientX};});
+$('filterStack').addEventListener('pointerup',e=>{
+  if(!filterGestureStart)return;const dy=e.clientY-filterGestureStart.y,dx=e.clientX-filterGestureStart.x;filterGestureStart=null;
+  if(Math.abs(dy)>28&&Math.abs(dy)>Math.abs(dx)*1.1){if(dy<0)openFilterDrawer();else closeFilterDrawer();}
+});
+$('filterStack').addEventListener('pointercancel',()=>filterGestureStart=null);
+document.addEventListener('pointerdown',e=>{if($('filterDrawer').classList.contains('open')&&!e.target.closest('#filterDrawer')&&!e.target.closest('#filterStack'))closeFilterDrawer()});
+
+/* Half Mode bị rút gọn: không cho bật LunaDream hoặc Night Shot */
+function canUseCameraFeature(feature){
+  const key=String(feature||'').trim().toLowerCase().replace(/[_-]+/g,' ');
+  return !(skin==='half'&&HALF_DISABLED_FEATURES.has(key));
+}
+function requestCameraFeature(feature){
+  if(!canUseCameraFeature(feature)){toast(feature+' KHÔNG KHẢ DỤNG TRONG HALF MODE');return false;}
+  return true;
+}
+function applySkinCapabilities(){
+  $('cameraShell').dataset.skin=skin;
+  $('cameraShell').dataset.lunadream=canUseCameraFeature('LunaDream 2.0')?'enabled':'disabled';
+  $('cameraShell').dataset.nightshot=canUseCameraFeature('Night Shot')?'enabled':'disabled';
+  document.querySelectorAll('[data-special-feature]').forEach(button=>{
+    const allowed=canUseCameraFeature(button.dataset.specialFeature);
+    button.disabled=!allowed;button.hidden=!allowed;
+    button.setAttribute('aria-disabled',String(!allowed));
+  });
+}
+window.halfModeCanUseFeature=canUseCameraFeature;
 
 /* Chuyển CAMERA / FILM / THƯ VIỆN, menu nẩy từ nút */
 function openPopover(which){closePopovers();$(which).classList.add('open');$('popoverScrim').classList.add('visible')}
@@ -438,11 +512,17 @@ function closePopovers(){$('menuPopover').classList.remove('open');$('modePopove
 $('menuButton').addEventListener('click',()=>{$('menuPopover').classList.contains('open')?closePopovers():openPopover('menuPopover')});
 $('modeButton').addEventListener('click',()=>{$('modePopover').classList.contains('open')?closePopovers():openPopover('modePopover')});
 $('popoverScrim').addEventListener('click',closePopovers);
-function setView(v){view=v;screen.dataset.view=v;closePopovers();document.querySelectorAll('[data-view-choice]').forEach(b=>b.classList.toggle('active',b.dataset.viewChoice===v));if(v==='library')renderLibrary();if(v==='film')updateFilmHud();$('viewModeText').textContent=(skin==='half'?'HALF':'X-PRO 3')+' · '+(v==='camera'?'3:4':v.toUpperCase());}
+function setView(v){
+  if((v==='lunadream'||v==='nightshot'||v==='night-shot')&&!requestCameraFeature(v==='lunadream'?'LunaDream':'Night Shot'))return;
+  view=v;screen.dataset.view=v;closePopovers();closeFilterDrawer();
+  document.querySelectorAll('[data-view-choice]').forEach(b=>b.classList.toggle('active',b.dataset.viewChoice===v));
+  if(v==='library')renderLibrary();if(v==='film')updateFilmHud();
+  $('viewModeText').textContent=(skin==='half'?'HALF':'X-PRO 3')+' · '+(v==='camera'?'3:4':v.toUpperCase());
+}
 document.querySelectorAll('[data-view-choice]').forEach(b=>b.addEventListener('click',()=>setView(b.dataset.viewChoice)));
 $('playButton').addEventListener('click',()=>setView('library'));$('libraryBack').addEventListener('click',()=>setView('camera'));
 document.querySelectorAll('[data-skin-choice]').forEach(b=>b.addEventListener('click',()=>{
- skin=b.dataset.skinChoice;$('cameraShell').classList.toggle('skin-xpro',skin==='xpro');$('skinLabel').textContent=skin==='xpro'?'X-PRO 3':'HALF MODE';$('viewModeText').textContent=(skin==='half'?'HALF':'X-PRO 3')+' · 3:4';document.querySelectorAll('[data-skin-choice]').forEach(x=>x.classList.toggle('active',x===b));closePopovers();toast(skin==='half'?'HALF MODE · SILVER / BLACK':'X-PRO 3 · DURATECT BLACK');
+ skin=b.dataset.skinChoice;$('cameraShell').classList.toggle('skin-xpro',skin==='xpro');$('skinLabel').textContent=skin==='xpro'?'X-PRO 3':'HALF MODE';$('viewModeText').textContent=(skin==='half'?'HALF':'X-PRO 3')+' · 3:4';document.querySelectorAll('[data-skin-choice]').forEach(x=>x.classList.toggle('active',x===b));applySkinCapabilities();closeFilterDrawer();closePopovers();toast(skin==='half'?'HALF MODE · ĐÃ TẮT LUNADREAM / NIGHT SHOT':'X-PRO 3 · DURATECT BLACK');
 }));
 
 /* AF / AF-L: khóa khoảng cách focus hiện tại */
@@ -479,6 +559,8 @@ function captureCanvas(){const ratio=targetOutputRatio(),width=ratio<1?1200:1600
 function persistPhotos(){try{localStorage.setItem('halfMode.photos',JSON.stringify(photos.slice(0,10)))}catch(_){toast('BỘ NHỚ ĐẦY · ẢNH VẪN GIỮ TRONG PHIÊN NÀY')}}
 function loadPhotos(){try{const saved=JSON.parse(localStorage.getItem('halfMode.photos')||'[]');if(Array.isArray(saved))photos=saved.slice(0,10)}catch(_){photos=[]}}
 function takePhoto(){
+  // Half Mode chỉ chụp thường/Film; LunaDream và Night Shot không có đường kích hoạt trong skin này.
+  if(skin==='half' && (view==='lunadream'||view==='nightshot')){toast('TÍNH NĂNG KHÔNG KHẢ DỤNG TRONG HALF MODE');return;}
   const canvas=captureCanvas(),url=canvas.toDataURL('image/jpeg',.86),now=new Date();const frameLabel=view==='film'?(filmEnd?'END':String(filmFrame).padStart(2,'0')):String(photos.length+1).padStart(2,'0');
   photos.unshift({id:Date.now()+Math.random(),url,filter:filters[filterIndex].name,mode:view==='film'?'FILM':'CAMERA',frame:frameLabel,date:now.toLocaleString('vi-VN')});photos=photos.slice(0,10);persistPhotos();
   $('cameraFlash').classList.remove('active');void $('cameraFlash').offsetWidth;$('cameraFlash').classList.add('active');$('shutterButton').classList.add('pressed');setTimeout(()=>$('shutterButton').classList.remove('pressed'),110);shutterSound();
@@ -514,7 +596,7 @@ $('viewerImage').addEventListener('touchstart',e=>touchStartX=e.touches[0].clien
 $('libraryClear').addEventListener('click',()=>{if(confirm('Xóa toàn bộ ảnh trong thư viện prototype?')){photos=[];persistPhotos();renderLibrary();toast('ĐÃ XÓA THƯ VIỆN')}});
 
 /* Nút tắt nền mô phỏng khỏi nhãn khi camera thật đã bật */
-loadPhotos();renderTiles();renderSlider();renderAf();setFilter(filterIndex);setView('camera');updateFilmHud();
+loadPhotos();renderTiles();renderSlider();renderAf();applySkinCapabilities();setFilter(filterIndex);setView('camera');updateFilmHud();
 window.addEventListener('keydown',e=>{if(e.key==='Escape'){closeViewer();closePopovers()}if(e.key==='ArrowLeft')stepFilter(-1);if(e.key==='ArrowRight')stepFilter(1);if(e.key===' '&&view!=='library'){e.preventDefault();if(!(view==='film'&&filmEnd))takePhoto()}});
 // Không tự xin quyền lúc mở trang; trình duyệt chỉ cấp camera sau thao tác người dùng.
 </script>

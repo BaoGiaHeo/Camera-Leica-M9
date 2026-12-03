@@ -99,6 +99,7 @@ fun SettingsScreen(
     onReplayActivation: () -> Unit = {},
     onOpenWatermarkPanel: () -> Unit = {},
     onOpenCameraIds: () -> Unit = {},
+    performanceMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -263,11 +264,14 @@ fun SettingsScreen(
                 }
                 key(selectedCategory) {
                     val detailAlpha = remember { Animatable(0f) }
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(performanceMode) {
                         if (AnimaT.isSystemReducedMotion(context)) {
                             detailAlpha.snapTo(1f)
                         } else {
-                            detailAlpha.animateTo(1f, tween(140))
+                            detailAlpha.animateTo(
+                                1f,
+                                tween(if (performanceMode) 105 else 165)
+                            )
                         }
                     }
                     SettingsDetailPage(
@@ -282,7 +286,12 @@ fun SettingsScreen(
                         focusPeaking = focusPeaking,
                         onFocusPeaking = onFocusPeaking,
                         embedded = true,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = detailAlpha.value },
+                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                            // A short layer-only rise/fade keeps tab changes polished without
+                            // relaying out the detailed settings tree on every animation frame.
+                            alpha = detailAlpha.value
+                            translationY = (1f - detailAlpha.value) * 5.dp.toPx()
+                        },
                         onOpenBackup = {
                             categoryBeforeBackup = selectedCategory
                             selectedCategory = "Sao lưu & Khôi phục"

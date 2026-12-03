@@ -2260,10 +2260,23 @@ private object SuppliedCameraLookLutPack {
         }
     }
 
-    fun isAvailable(context: Context): Boolean = openDecryptedPack(context) != null
+    private fun installedToneLutFile(context: Context, lutIndex: Int): File =
+        File(context.filesDir, "licensed_camera_assets/1_LUT/assets/cameralook/tone-$lutIndex.lut")
+
+    fun isAvailable(context: Context): Boolean {
+        val installed = (0..22).all { installedToneLutFile(context, it).isFile }
+        return installed || openDecryptedPack(context) != null
+    }
 
     fun read(context: Context, lutIndex: Int): CubeLut? {
         if (lutIndex !in 0..22) return null
+        val installedFile = installedToneLutFile(context, lutIndex)
+        if (installedFile.isFile) {
+            return runCatching { parseClu1BinaryLut(installedFile.readBytes()) }
+                .onFailure {
+                    android.util.Log.e("FUJI_FILTER", "Installed CLU1 LUT is invalid index=$lutIndex", it)
+                }.getOrNull()
+        }
         val pack = openDecryptedPack(context) ?: return null
         val wantedEntry = "tone-$lutIndex.lut"
         var parsed: CubeLut? = null

@@ -2426,7 +2426,6 @@ internal fun installLicensedCameraAssetPack(
     val pngCandidates = ArrayList<String>()
     var fileCount = 0
     var expandedBytes = 0L
-    var compressedBytes = 0L
     var recipeCount = 0
     var watermarkCount = 0
     var processorLibraryCount = 0
@@ -2485,15 +2484,11 @@ internal fun installLicensedCameraAssetPack(
                             if (count == 0) continue
                             entryBytes += count
                             expandedBytes += count
-                            compressedBytes += count
                             require(entryBytes <= LICENSED_CAMERA_PACK_MAX_FILE_BYTES) {
                                 "Resource file is too large: ${entry.name}"
                             }
                             require(expandedBytes <= LICENSED_CAMERA_PACK_MAX_EXPANDED_BYTES) {
                                 "Expanded licensed resource pack exceeds the 680 MiB safety limit."
-                            }
-                            require(compressedBytes <= LICENSED_CAMERA_PACK_MAX_COMPRESSED_BYTES) {
-                                "Licensed resource input exceeds the 400 MiB input limit."
                             }
                             output.write(buffer, 0, count)
                         }
@@ -2556,9 +2551,13 @@ internal fun installLicensedCameraAssetPack(
         val allIds = contentPrefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
         val activeIds = contentPrefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
         val editor = contentPrefs.edit()
+        val existingSources = allIds.mapNotNull { id ->
+            contentPrefs.getString("camera_lut_source_file_" + id, null)?.let { it to id }
+        }.toMap()
         var importedPngLuts = 0
 
         pngCandidates.forEach { relative ->
+            if (relative in existingSources) return@forEach
             val sourceFile = File(active, relative)
             val bytes = runCatching {
                 if (sourceFile.length() !in 1..MAX_LUT_ENTRY_BYTES.toLong()) return@forEach
@@ -2588,6 +2587,7 @@ internal fun installLicensedCameraAssetPack(
             if (!restricted) activeIds.add(id)
             editor.putString("camera_lut_name_" + id, name)
             editor.putString("camera_lut_category_" + id, category)
+            editor.putString("camera_lut_source_file_" + id, relative)
             importedPngLuts += 1
         }
         editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, allIds)

@@ -1081,7 +1081,6 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun XProBatteryGlyph(percent: Int, modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        val density = this
         val stroke = 1.55.dp.toPx()
         val inset = 3.dp.toPx()
         val left = stroke + 0.5.dp.toPx()

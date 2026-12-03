@@ -160,6 +160,7 @@
     <string name="watermark_layout_dot_dark">DOT DARK</string>
     <string name="watermark_layout_split">SPLIT</string>
     <string name="watermark_layout_palette">PALETTE</string>
+    <string name="watermark_layout_film_frame">FILM FRAME</string>
     <string name="activation_step_language">SELECT LANGUAGE</string>
     <string name="activation_language_description">Choose the language used by FujiFilm Mode.</string>
     <string name="activation_step_storage">STORAGE &amp; BATTERY</string>
@@ -229,6 +230,7 @@
     <string name="watermark_layout_dot_dark_description">Dark footer, white Fuji logo and one dot beside the exposure line.</string>
     <string name="watermark_layout_split_description">Camera/date on the left, exposure data and Fuji logo on the right.</string>
     <string name="watermark_layout_palette_description">Near-square frame with five dominant colors extracted from the photo.</string>
+    <string name="watermark_layout_film_frame_description">A slim gallery border with a clean Fujifilm signature and two-line exposure footer.</string>
     <string name="settings_screen_title">CÀI ĐẶT</string>
     <string name="settings_menu_tabs">CÁC MỤC CÀI ĐẶT</string>
     <string name="settings_tab_assistive_tools">Công cụ hỗ trợ</string>

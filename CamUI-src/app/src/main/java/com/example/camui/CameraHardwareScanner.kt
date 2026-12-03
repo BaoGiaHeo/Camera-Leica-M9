@@ -122,7 +122,10 @@ object CameraHardwareScanner {
 
             for (physicalId in physicalIds) {
                 discoveredPhysicalIds += physicalId
-                if (physicalId to parentId in rawEntryKeys) continue
+                // If this physical camera is also a public ID, its standalone entry is already
+                // scanned in pass 1. Keep the parent-to-child relationship without a duplicate card.
+                if (physicalId in publicIdSet) continue
+                if ((physicalId to parentId) in rawEntryKeys) continue
 
                 val physicalCharacteristics = runCatching {
                     manager.getCameraCharacteristics(physicalId)
@@ -410,7 +413,7 @@ object CameraHardwareScanner {
             concurrentCameraSetCount = concurrentSets.size,
             vendorMetadataKeys = allVendorKeys.toList().sorted(),
             limitations = limitations,
-            numericProbeRange = "${safeRange.first}..${safeRange.last}",
+            numericProbeRange = if (safeRange.isEmpty()) "Tắt" else "${safeRange.first}..${safeRange.last}",
             numericProbeAttempts = numericProbeAttempts.size,
             numericProbeFoundIds = numericProbeFoundIds.toList().sortedBy { it.toIntOrNull() },
             concurrentCameraSets = concurrentSets

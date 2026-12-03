@@ -82,10 +82,10 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--accent-soft);ou
 .battery-gloss{width:28px;height:14px;border:2px solid #fff;border-radius:4px;position:relative;filter:drop-shadow(0 2px 2px #000);background:linear-gradient(180deg,#ffffff77,#ffffff08);box-shadow:inset 0 1px 2px #fff9}
 .battery-gloss:before{content:"";position:absolute;right:-5px;top:3px;width:3px;height:6px;border-radius:0 2px 2px 0;background:#fff}
 .battery-gloss:after{content:"";position:absolute;inset:2px 3px 2px 2px;border-radius:1px;background:linear-gradient(90deg,#ffffff,#d8f2df)}
-.grid-lines{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.65}
-.grid-lines:before,.grid-lines:after{content:"";position:absolute;background:#fff}
-.grid-lines:before{left:33.333%;top:0;bottom:0;width:1.2px;box-shadow:calc(var(--grid-step,100%)*.5) 0 #fff}
-.grid-lines:after{top:33.333%;left:0;right:0;height:1.2px;box-shadow:0 calc(var(--grid-step,100%)*.5) #fff}
+.grid-lines{position:absolute;inset:0;z-index:2;pointer-events:none;opacity:.65;
+ background:
+ linear-gradient(90deg,transparent 33.22%,#fff 33.22%,#fff 33.43%,transparent 33.43%,transparent 66.55%,#fff 66.55%,#fff 66.76%,transparent 66.76%),
+ linear-gradient(180deg,transparent 33.22%,#fff 33.22%,#fff 33.43%,transparent 33.43%,transparent 66.55%,#fff 66.55%,#fff 66.76%,transparent 66.76%)}
 .level-line{position:absolute;left:11%;right:11%;top:50%;height:2px;background:var(--accent);z-index:3;transform-origin:center;box-shadow:0 0 5px #0008;pointer-events:none}
 .level-line:after{content:"";position:absolute;left:50%;top:50%;width:5px;height:5px;border-radius:50%;background:var(--accent-soft);transform:translate(-50%,-50%);box-shadow:0 0 3px #000}
 .horizon-bubble{position:absolute;left:50%;top:50%;width:32px;height:12px;border:1px solid #f2d095aa;border-radius:10px;transform:translate(-50%,-50%);z-index:3;opacity:.35}
@@ -371,13 +371,15 @@ new ResizeObserver(updateDpiLayout).observe($('app'));window.addEventListener('r
 /* Fallback live view dạng gradient chuyển động */
 const fallback=$('fallbackScene'),fctx=fallback.getContext('2d');let fallbackTick=0;
 function drawFallback(){
-  if(view!=='camera'||stream)return;
-  const w=fallback.width,h=fallback.height,t=fallbackTick++*.006;
-  const g=fctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#a6aaa5');g.addColorStop(.48,'#697779');g.addColorStop(1,'#293438');fctx.fillStyle=g;fctx.fillRect(0,0,w,h);
-  const glow=fctx.createRadialGradient(w*.48,h*(.35+Math.sin(t)*.025),5,w*.48,h*.38,w*.66);glow.addColorStop(0,'#d7d3bd90');glow.addColorStop(.42,'#718c8290');glow.addColorStop(1,'#15212400');fctx.fillStyle=glow;fctx.fillRect(0,0,w,h);
-  fctx.fillStyle='#1d2d2e55';fctx.beginPath();fctx.moveTo(0,h*.67);fctx.lineTo(w*.22,h*.57);fctx.lineTo(w*.42,h*.66);fctx.lineTo(w*.63,h*.54);fctx.lineTo(w,h*.66);fctx.lineTo(w,h);fctx.lineTo(0,h);fctx.fill();
-  fctx.fillStyle='#d8d0b355';fctx.beginPath();fctx.arc(w*(.72+Math.sin(t*.7)*.015),h*.3,Math.min(w,h)*.11,0,Math.PI*2);fctx.fill();
-  setTimeout(()=>requestAnimationFrame(drawFallback),40);
+  if(view==='camera'&&!stream){
+    const w=fallback.width,h=fallback.height,t=fallbackTick++*.006;
+    const g=fctx.createLinearGradient(0,0,w,h);g.addColorStop(0,'#a6aaa5');g.addColorStop(.48,'#697779');g.addColorStop(1,'#293438');fctx.fillStyle=g;fctx.fillRect(0,0,w,h);
+    const glow=fctx.createRadialGradient(w*.48,h*(.35+Math.sin(t)*.025),5,w*.48,h*.38,w*.66);glow.addColorStop(0,'#d7d3bd90');glow.addColorStop(.42,'#718c8290');glow.addColorStop(1,'#15212400');fctx.fillStyle=glow;fctx.fillRect(0,0,w,h);
+    fctx.fillStyle='#1d2d2e55';fctx.beginPath();fctx.moveTo(0,h*.67);fctx.lineTo(w*.22,h*.57);fctx.lineTo(w*.42,h*.66);fctx.lineTo(w*.63,h*.54);fctx.lineTo(w,h*.66);fctx.lineTo(w,h);fctx.lineTo(0,h);fctx.fill();
+    fctx.fillStyle='#d8d0b355';fctx.beginPath();fctx.arc(w*(.72+Math.sin(t*.7)*.015),h*.3,Math.min(w,h)*.11,0,Math.PI*2);fctx.fill();
+  }
+  // Giảm tải khi ở Film/Thư viện hoặc đang dùng camera thật; tự khởi động lại khi quay về CAMERA.
+  setTimeout(()=>requestAnimationFrame(drawFallback),view==='camera'&&!stream?40:250);
 }
 requestAnimationFrame(drawFallback);
 

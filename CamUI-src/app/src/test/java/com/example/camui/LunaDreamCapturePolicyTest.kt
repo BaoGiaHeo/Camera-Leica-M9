@@ -70,7 +70,12 @@ class LunaDreamCapturePolicyTest {
             livePhotoEnabled: Boolean = false,
             oemExtensionActive: Boolean = false
         ) = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
-            zslSupported, multiFrameStackSelected, rawCaptureActive, livePhotoEnabled, oemExtensionActive
+            zslSupported,
+            multiFrameStackSelected,
+            postCaptureProcessingRequested,
+            rawCaptureActive,
+            livePhotoEnabled,
+            oemExtensionActive
         )
 
         assertFalse(selected(zslSupported = false))

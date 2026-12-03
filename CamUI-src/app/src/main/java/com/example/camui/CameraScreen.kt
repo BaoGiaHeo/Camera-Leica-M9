@@ -3927,7 +3927,16 @@ fun CameraScreen(
                 zoomRestoreBindGeneration = bindGeneration
                 zoomRestoreInteractionGeneration = zoomInteractionGeneration[0]
                 zoomRestorePending = true
-                runCatching { bound.cameraControl.setZoomRatio(restoredPlan.cameraControlZoomRatio) }
+                runCatching {
+                    applyCameraZoomRatio(
+                        camera = bound,
+                        requestedRatio = restoredPlan.cameraControlZoomRatio,
+                        cameraXMinimum = zoomStateOnBind?.minZoomRatio ?: 1f,
+                        cameraXMaximum = zoomStateOnBind?.maxZoomRatio ?: 1f,
+                        camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
+                        camera2Maximum = activeCameraDetails?.controlZoomRatioMax
+                    )
+                }
                 val capabilities = runCatching {
                     Camera2CameraInfo.from(bound.cameraInfo).getCameraCharacteristic(
                         CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES
@@ -7411,7 +7420,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     (lastZoomCameraCommandNs == 0L || nowNs - lastZoomCameraCommandNs >= 33_333_333L ||
                         value >= safeTarget - 0.0001f)
                 ) {
-                    activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                    applyCameraZoomRatio(
+                        camera = activeCamera,
+                        requestedRatio = plan.cameraControlZoomRatio,
+                        cameraXMinimum = state.minZoomRatio,
+                        cameraXMaximum = state.maxZoomRatio,
+                        camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
+                        camera2Maximum = activeCameraDetails?.controlZoomRatioMax
+                    )
                     lastZoomCameraCommandNs = nowNs
                 }
                 zoomSel = plan.effectiveZoomRatio
@@ -7457,7 +7473,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val observedCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: cameraZoomState.zoomRatio
             if (abs(observedCameraRatio - plan.cameraControlZoomRatio) > 0.002f) {
                 runCatching {
-                    activeCamera.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                    applyCameraZoomRatio(
+                        camera = activeCamera,
+                        requestedRatio = plan.cameraControlZoomRatio,
+                        cameraXMinimum = cameraZoomState.minZoomRatio,
+                        cameraXMaximum = cameraZoomState.maxZoomRatio,
+                        camera2Minimum = details?.controlZoomRatioMin,
+                        camera2Maximum = details?.controlZoomRatioMax
+                    )
                     lastZoomCameraCommandNs = SystemClock.elapsedRealtimeNanos()
                 }.onFailure {
                     android.util.Log.w("FUJI_ZOOM_BAR", "Could not apply throttled zoom target=${plan.cameraControlZoomRatio}", it)
@@ -9051,7 +9074,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             zoomInteractionGeneration[0]++
                                             camera?.let { active ->
                                                 runCatching {
-                                                    active.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
+                                                    applyCameraZoomRatio(
+                                                        camera = active,
+                                                        requestedRatio = plan.cameraControlZoomRatio,
+                                                        cameraXMinimum = minimumZoom,
+                                                        cameraXMaximum = zoomState?.maxZoomRatio ?: cameraReportedMaximum,
+                                                        camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
+                                                        camera2Maximum = activeCameraDetails?.controlZoomRatioMax
+                                                    )
                                                 }.onFailure {
                                                     android.util.Log.w("FUJI_PRO_FL", "Zoom request clamped to camera range", it)
                                                 }
@@ -9071,7 +9101,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             actualZoomRatio = plan.effectiveZoomRatio
                                             digitalZoomCropScale = plan.digitalCropRatio
                                             camera?.let { active ->
-                                                runCatching { active.cameraControl.setZoomRatio(plan.cameraControlZoomRatio) }
+                                                runCatching {
+                                                    applyCameraZoomRatio(
+                                                        camera = active,
+                                                        requestedRatio = plan.cameraControlZoomRatio,
+                                                        cameraXMinimum = minimumZoom,
+                                                        cameraXMaximum = zoomState?.maxZoomRatio ?: cameraReportedMaximum,
+                                                        camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
+                                                        camera2Maximum = activeCameraDetails?.controlZoomRatioMax
+                                                    )
+                                                }
                                             }
                                             appPrefs.edit().putFloat("camera_zoom_ratio", plan.effectiveZoomRatio).apply()
                                         }

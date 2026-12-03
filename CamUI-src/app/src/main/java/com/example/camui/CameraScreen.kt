@@ -1156,6 +1156,10 @@ fun CameraScreen(
         appPrefs.edit().putBoolean("xpro3_mode_enabled", xPro3ModeEnabled).apply()
     }
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
+    // Only CameraX-openable public camera IDs are candidates for independent tele routing.
+    var zoomPreferredCameraId by remember { mutableStateOf<String?>(null) }
+    var zoomDefaultCameraId by remember { mutableStateOf<String?>(null) }
+    var zoomCameraLensOptions by remember { mutableStateOf(emptyList<ZoomCameraLensOption>()) }
     val previewFpsEstimator = remember { PreviewFpsEstimator() }
     var measuredPreviewFps by remember { mutableFloatStateOf(Float.NaN) }
     var previewFpsTarget by remember { mutableFloatStateOf(Float.NaN) }
@@ -2435,7 +2439,7 @@ fun CameraScreen(
         nativeImageProcessingEnabled, livePhotoEnabled, lunaDreamMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        deepCameraRebindToken
+        zoomPreferredCameraId, deepCameraRebindToken
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request
@@ -2524,19 +2528,92 @@ fun CameraScreen(
                 try {
             if (bindGeneration != cameraBindGeneration) return@extensionListener
             val extensionsManager = runCatching { extensionsFuture.get() }.getOrNull()
-            val baseSelector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
+            val defaultSelector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
                 else CameraSelector.DEFAULT_BACK_CAMERA
             val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-            val activeFacingId = runCatching {
-                baseSelector.filter(provider.availableCameraInfos)
-                    .firstOrNull()
-                    ?.let { Camera2CameraInfo.from(it).cameraId }
-            }.getOrNull() ?: runCatching {
+            val defaultCameraInfo = runCatching {
+                defaultSelector.filter(provider.availableCameraInfos).firstOrNull()
+            }.getOrNull()
+            val defaultCameraId = defaultCameraInfo?.let { info ->
+                runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+            } ?: runCatching {
                 cameraManager.cameraIdList.firstOrNull { id ->
                     cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
                         if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
                 }
             }.getOrNull()
+
+            if (front) {
+                zoomDefaultCameraId = defaultCameraId
+                zoomCameraLensOptions = emptyList()
+                zoomPreferredCameraId = null
+            } else {
+                zoomDefaultCameraId = defaultCameraId
+                val accessibleBackLenses = provider.availableCameraInfos.mapNotNull { info ->
+                    val id = runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+                        ?: return@mapNotNull null
+                    val details = discoveredCamera2.firstOrNull {
+                        it.id == id && it.parentId == null && it.facing == "BACK"
+                    } ?: return@mapNotNull null
+                    val equivalent = details.eq35Mm ?: details.eq35MmMaximum
+                        ?: return@mapNotNull null
+                    val zoomState = info.zoomState.value
+                    ZoomCameraLensOption(
+                        cameraId = id,
+                        equivalent35Mm = equivalent,
+                        minimumZoomRatio = zoomState?.minZoomRatio ?: 1f,
+                        maximumZoomRatio = zoomState?.maxZoomRatio ?: 1f
+                    )
+                }.distinctBy { it.cameraId }
+                zoomCameraLensOptions = accessibleBackLenses
+                val defaultDetails = discoveredCamera2.firstOrNull {
+                    it.id == defaultCameraId && it.parentId == null && it.facing == "BACK"
+                }
+                val mainEquivalent = Camera2Info.opticalZoomAssessment(
+                    logical = defaultDetails,
+                    physical = emptyList(),
+                    inventory = discoveredCamera2
+                ).mainEquivalent35Mm ?: defaultDetails?.eq35Mm
+                val savedRoute = resolveIndependentZoomCameraRoute(
+                    requestedTotalZoomRatio = zoomSel,
+                    defaultCameraId = defaultCameraId,
+                    mainEquivalent35Mm = mainEquivalent,
+                    availableLenses = accessibleBackLenses
+                )
+                val desiredSavedCameraId = savedRoute?.cameraId?.takeIf { it != defaultCameraId }
+                if (desiredSavedCameraId != zoomPreferredCameraId) {
+                    // Re-enter this bind effect with the correct public tele camera selected.
+                    zoomPreferredCameraId = desiredSavedCameraId
+                    android.util.Log.i(
+                        "FUJI_ZOOM_LENS_ROUTE",
+                        "RESTORE_ROUTE requested=$zoomSel cameraId=${desiredSavedCameraId ?: defaultCameraId ?: "default"}"
+                    )
+                    return@extensionListener
+                }
+            }
+
+            val preferredCameraSelector = zoomPreferredCameraId
+                ?.takeIf { preferredId -> provider.availableCameraInfos.any { info ->
+                    runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }.getOrDefault(false)
+                } }
+                ?.let { preferredId ->
+                    runCatching {
+                        CameraSelector.Builder()
+                            .addCameraFilter { cameraInfos ->
+                                cameraInfos.filter { info ->
+                                    runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }
+                                        .getOrDefault(false)
+                                }
+                            }
+                            .build()
+                    }.getOrNull()
+                }
+            val baseSelector = preferredCameraSelector ?: defaultSelector
+            val activeFacingId = runCatching {
+                baseSelector.filter(provider.availableCameraInfos)
+                    .firstOrNull()
+                    ?.let { Camera2CameraInfo.from(it).cameraId }
+            }.getOrNull() ?: defaultCameraId
             val selectedCameraInfo = provider.availableCameraInfos.firstOrNull { info ->
                 runCatching { Camera2CameraInfo.from(info).cameraId == activeFacingId }.getOrDefault(false)
             }

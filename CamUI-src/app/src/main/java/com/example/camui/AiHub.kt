@@ -166,15 +166,15 @@ fun LunaDreamBottomSheet(
                             ) {
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
-                                    title = "LunaDream 1.0 · HQ",
-                                    description = "50MP · ghép 5 khung · HQ tile resampling",
+                                    title = "LunaDream 1.0",
+                                    description = "50MP · ghép 5 khung · xử lý và tái tạo ảnh LunaDream",
                                     selected = selectedMode == "luna10",
                                     enabled = !nightShotEnabled,
                                     icon = "bolt"
                                 ) { onSelectedModeChange(if (selectedMode == "luna10") "off" else "luna10") }
                                 LunaDreamModeCard(
                                     modifier = Modifier.fillMaxWidth().height(leftCardHeight),
-                                    title = "LunaDream 2.0 · Luna UP",
+                                    title = "LunaDream 2.0",
                                     description = "108MP · ghép 8 khung · căn chỉnh chuyển động và khử ghosting",
                                     selected = selectedMode == "luna20",
                                     enabled = !nightShotEnabled,

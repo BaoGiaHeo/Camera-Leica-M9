@@ -1017,7 +1017,7 @@ private fun XProLunaModeSelector(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text, color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 9.5.sp, maxLines = 2)
+                        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 13.sp, maxLines = 2)
                     }
                 }
                 Box(

@@ -227,15 +227,13 @@ object Camera2Info {
     }
 
     /**
-     * Returns the active CameraX/Camera2 upper bound. The final user-selectable
-     * maximum is also capped by the physical 35mm-equivalent optical lens ratio;
-     * devices without a disclosed telephoto are limited to 2x.
+     * Returns the strongest valid zoom range exposed by CameraX or the active Camera2
+     * logical camera. Some OEM CameraX adapters conservatively report 1x while the
+     * logical HAL still publishes CONTROL_ZOOM_RATIO_RANGE for its physical tele lenses.
+     * CameraScreen sends requests beyond CameraX's range through Camera2 interop.
      */
-    fun cameraReportedZoomMax(logical: CamDetails?, cameraXMaxZoom: Float): Float {
-        val cameraXMaximum = cameraXMaxZoom.takeIf { it.isFinite() && it >= 1f } ?: 1f
-        val camera2Maximum = logical?.controlZoomRatioMax?.takeIf { it.isFinite() && it >= 1f }
-        return if (camera2Maximum != null) minOf(cameraXMaximum, camera2Maximum) else cameraXMaximum
-    }
+    fun cameraReportedZoomMax(logical: CamDetails?, cameraXMaxZoom: Float): Float =
+        resolveCameraReportedZoomMaximum(cameraXMaxZoom, logical?.controlZoomRatioMax)
 
     fun maxSelectableZoom(
         logical: CamDetails?,

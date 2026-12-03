@@ -1137,8 +1137,17 @@ object NightShotProcessor {
                             val my = (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1)
                             (mask.values[my * mask.width + mx].toInt() and 0xFF) / 255f
                         } ?: 0f
-                        // Keep moving subjects on the first exposure; feather only the mask boundary.
-                        val temporalWeight = (1f - maskWeight).coerceIn(0f, 1f) / (frameIndex + 1f)
+                        // XPAN HQ uses a soft Cauchy confidence instead of a hard temporal
+                        // threshold: d=24 still contributes 50%, while large disagreements
+                        // are smoothly suppressed. Apply it to the running fused estimate and
+                        // combine it with the existing feathered motion mask.
+                        val photometricDelta = (
+                            luma(ar, ag, ab) - luma(br, bg, bb)
+                        ).toFloat()
+                        val deltaSquared = photometricDelta * photometricDelta
+                        val hqPhotometricWeight = 1f / (1f + deltaSquared / 576f)
+                        val maskGate = (1f - maskWeight).coerceIn(0f, 1f)
+                        val temporalWeight = hqPhotometricWeight * maskGate / (frameIndex + 1f)
                         if (temporalWeight > 0.001f) {
                             oldPixels[index] = packRgb(
                                 (ar + (br - ar) * temporalWeight).roundToInt().coerceIn(0, 255),

@@ -2709,12 +2709,23 @@ internal fun englishLutDisplayName(name: String): String {
 internal fun catalogLutCategory(path: String): String {
     val normalized = path.replace('\\', '/')
     val parts = normalized.split('/').filter { it.isNotBlank() }
+    val lower = normalized.lowercase(Locale.ROOT)
+    val fileStem = parts.lastOrNull().orEmpty().substringBeforeLast('.').lowercase(Locale.ROOT)
+
+    // The licensed camera pack stores 247 usable PNG LUT atlases under res/raw.
+    // Only these source profiles are explicitly Fujifilm CC/NC; generic AI-scene
+    // atlases in the same folder must not leak into Half Mode.
+    if (fileStem in setOf("lut_cc", "lut_nc") ||
+        fileStem.startsWith("lut_fuji_") ||
+        fileStem.startsWith("lut_fujifilm_") ||
+        normalized.contains("/富士/")
+    ) return "Fujifilm"
+
     val folder = parts.firstOrNull {
         it.matches(Regex("\\d{2}_[A-Za-z0-9_-]+"))
     }?.substringAfter('_')?.replace('_', ' ')
     if (folder != null) return "Canon · $folder"
 
-    val lower = normalized.lowercase(Locale.ROOT)
     val logInput = listOf(
         "v-log", "vlog", "s-log", "slog", "n-log", "nlog",
         "f-log", "flog", "logc", "cineon", "c-log", "clog",
@@ -2739,30 +2750,9 @@ internal fun catalogLutCategory(path: String): String {
         hasFolder("Arri", "ARRI") -> "Cinema / Log"
         hasFolder("RED") -> "Cinema / Log"
         hasFolder("Other", "Khác") -> "Other"
-        parts.any { it == "风格" } || normalized.contains("奶茶色静物") -> "Creative"
-        lower.contains("lut_fuji_") || lower.contains("lut_fuji") ||
-            lower.contains("lut_cc") || lower.contains("lut_nc") -> "Fujifilm"
-        lower.contains("lut_log_") || lower.contains("lut_709") -> "RAW/Log"
-        lower.contains("lut_aiscene") -> "AI Scene"
-        lower.contains("lut_ai_mode") -> "AI Mode"
-        lower.contains("lut_cvstyle") -> "CV Style"
-        lower.contains("lut_n_temperature") || lower.contains("lut_n_tone") ||
-            lower.contains("lut_n_tune") || lower.contains("lut_n_vibrance") -> "Adjustment"
-        lower.contains("lut_l_") -> "Leica Film"
-        lower.contains("lut_effect_") -> "Creative Effects"
-        lower.contains("lut_portrait_") -> "Portrait Looks"
-        lower.contains("lut_video_") -> "Video Looks"
-        lower.contains("lut_normal_") -> "Color Film"
-        lower.contains("lut_hassel_") || lower.contains("lut_hassel") -> "Hasselblad"
-        lower.contains("lut_kodak_") || lower.contains("lut_kodak") -> "Kodak"
-        lower.contains("lut_arri") || lower.contains("lut_alexa") -> "Cinema / Log"
-        lower.contains("lut_r_") -> "Creative Film"
-        lower.contains("lut_p9vibrant") -> "P9"
-        lower.contains("panasonic-standard") -> "Panasonic Lumix"
-        else -> "Imported LUT"
+        else -> "Other"
     }
 }
-
 private fun scanLutZip(
     archive: InputStream,
     depth: Int,

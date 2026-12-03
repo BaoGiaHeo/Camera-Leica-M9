@@ -3177,7 +3177,7 @@ fun CameraScreen(
                 if (zslRequestAllowed) {
                     Camera2Interop.Extender(captureBuilder)
                         .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
-                    android.util.Log.i("FUJI_CAPTURE", "Camera2 ZSL enabled for ordinary single-frame still")
+                    android.util.Log.i("FUJI_CAPTURE", "Camera2 ZSL interop request enabled for eligible ordinary still; CameraX/HAL may still decline it")
                 } else if (softwareStackCaptureRequested || postCaptureProcessingRequested) {
                     // Keep the same CameraX CameraGraph bound for the whole eight/five-frame
                     // queue. ZSL uses a reprocessing graph that has been observed to close

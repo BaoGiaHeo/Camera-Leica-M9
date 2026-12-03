@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 
 class MainActivity : AppCompatActivity() {
     private var frameMetricsDiagnostics: CameraFrameMetricsDiagnostics? = null
+    private var latestThermalStatusForDisplay: Int = PowerManager.THERMAL_STATUS_NONE
 
     override fun onDestroy() {
         frameMetricsDiagnostics?.close()
@@ -180,35 +181,59 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Request the highest refresh mode advertised for the display's current resolution.
-     * The system/HyperOS may still select a lower LTPO rate when appropriate.
-     */
+    /** Apply a thermal-aware display cadence without changing CameraX's 30 FPS preview target. */
+    private fun updateThermalStatusForDisplay(status: Int) {
+        latestThermalStatusForDisplay = status
+        applyThermalAwareRefreshRate(status)
+    }
+
     @Suppress("DEPRECATION")
-    private fun requestHighestSupportedRefreshRate() {
+    private fun applyThermalAwareRefreshRate(thermalStatus: Int) {
         runCatching {
             val activeDisplay = windowManager.defaultDisplay
             val currentMode = activeDisplay.mode
-            val highestMode = activeDisplay.supportedModes
-                .filter { it.physicalWidth == currentMode.physicalWidth && it.physicalHeight == currentMode.physicalHeight }
-                .maxByOrNull { it.refreshRate }
-                ?: return
+            val supportedModes = activeDisplay.supportedModes.filter {
+                it.physicalWidth == currentMode.physicalWidth &&
+                    it.physicalHeight == currentMode.physicalHeight
+            }
+            if (supportedModes.isEmpty()) return
+
+            val thermallyConstrained = thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+            val selectedMode = if (thermallyConstrained) {
+                supportedModes.filter { it.refreshRate <= 60.5f }
+                    .maxByOrNull { it.refreshRate }
+                    ?: supportedModes.minByOrNull { it.refreshRate }
+            } else {
+                supportedModes.maxByOrNull { it.refreshRate }
+            } ?: return
+
             val params = window.attributes
-            params.preferredDisplayModeId = highestMode.modeId
-            params.preferredRefreshRate = highestMode.refreshRate
+            params.preferredDisplayModeId = selectedMode.modeId
+            params.preferredRefreshRate = selectedMode.refreshRate
             window.attributes = params
-            if (android.os.Build.VERSION.SDK_INT >= 35) {
-                // Android 15+ high frame-rate category is a system preference, not a lock.
+            if (Build.VERSION.SDK_INT >= 35) {
                 window.decorView.setRequestedFrameRate(
-                    android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                    if (thermallyConstrained) {
+                        android.view.View.REQUESTED_FRAME_RATE_CATEGORY_NORMAL
+                    } else {
+                        android.view.View.REQUESTED_FRAME_RATE_CATEGORY_HIGH
+                    }
                 )
-                window.decorView.invalidate()
             }
             getSharedPreferences("fujifilm_settings", MODE_PRIVATE).edit()
-                .putFloat("preferred_refresh_rate", highestMode.refreshRate)
+                .putFloat("preferred_refresh_rate", selectedMode.refreshRate)
                 .apply()
-            android.util.Log.i("LUNADREAM_DISPLAY", "Requested ${highestMode.refreshRate}Hz at ${highestMode.physicalWidth}x${highestMode.physicalHeight}")
+            android.util.Log.i(
+                "LUNADREAM_DISPLAY",
+                "Thermal policy status=$thermalStatus constrained=$thermallyConstrained " +
+                    "requested=${selectedMode.refreshRate}Hz at ${selectedMode.physicalWidth}x${selectedMode.physicalHeight}"
+            )
         }.onFailure {
-            android.util.Log.w("LUNADREAM_DISPLAY", "Could not request maximum supported refresh mode; using system default", it)
+            android.util.Log.w(
+                "LUNADREAM_DISPLAY",
+                "Could not apply thermal-aware display mode; using system default",
+                it
+            )
         }
     }
 
@@ -222,7 +247,7 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         hideStatusBar()
-        requestHighestSupportedRefreshRate()
+        applyThermalAwareRefreshRate(latestThermalStatusForDisplay)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -313,7 +338,7 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
         )
         hideStatusBar()
-        requestHighestSupportedRefreshRate()
+        applyThermalAwareRefreshRate(latestThermalStatusForDisplay)
         setContent {
             // Explicitly expose the hosting Activity's registry to every nested ComposeView.
             // This prevents rememberLauncherForActivityResult from seeing a null owner when
@@ -390,10 +415,12 @@ class MainActivity : AppCompatActivity() {
                     val powerManager = this@MainActivity.getSystemService(Context.POWER_SERVICE) as? PowerManager
                     val listener = PowerManager.OnThermalStatusChangedListener { status ->
                         thermalStatus = status
+                        this@MainActivity.updateThermalStatusForDisplay(status)
                     }
                     thermalStatus = runCatching {
                         powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
                     }.getOrDefault(PowerManager.THERMAL_STATUS_NONE)
+                    this@MainActivity.updateThermalStatusForDisplay(thermalStatus)
                     runCatching { powerManager?.addThermalStatusListener(listener) }
                     onDispose { runCatching { powerManager?.removeThermalStatusListener(listener) } }
                 }
@@ -492,6 +519,7 @@ class MainActivity : AppCompatActivity() {
                                 .apply()
                         },
                         performanceMode = animationPerformanceMode,
+                        thermalStatus = thermalStatus,
                         onOpenWatermarkPanel = { settingsSubpageReturnTarget = "camera"; page = "watermark_panel" },
                         cameraScreenVisible = page == "camera"
                     )

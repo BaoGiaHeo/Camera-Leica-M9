@@ -239,14 +239,14 @@ jobs:
           if "onlyPixelCountRejectionsMentionMegapixels" not in rejection_tests:
               raise SystemExit("Non-MP rejection regression test is missing.")
           if "aberrationCorrection" not in quality_policy or "COLOR_CORRECTION_ABERRATION_MODE" not in screen:
-              raise SystemExit("Camera2 HQ aberration correction is not connected.")
+              raise SystemExit("Camera2 high-quality aberration correction is not connected.")
           if "LUNA_DREAM_WORKER_COUNT = 8" not in Path("CamUI-src/app/src/main/java/com/example/camui/Tuning.kt").read_text():
               raise SystemExit("LunaDream 2.0 CPU worker target is not eight.")
           if "alignedFrameSample(" not in night_processor or "rejectsOutOfBoundsWarpSamplesInsteadOfRepeatingEdgePixels" not in alignment_test:
               raise SystemExit("Night Shot warp edge-boundary regression test is missing.")
           if "sourceSample.y !in sourceTop..sourceBottom" not in night_processor:
               raise SystemExit("Night Shot fusion still clamps invalid affine samples.")
-          print("PASS: typed rejection messages, Camera2 HQ single-JPEG modes, eight CPU workers and warp edge checks")
+          print("PASS: typed rejection messages, Camera2 high-quality single-JPEG modes, eight CPU workers and warp edge checks")
 
           components = Path("CamUI-src/app/src/main/java/com/example/camui/Components.kt").read_text()
           quick_settings = Path("CamUI-src/app/src/main/java/com/example/camui/QuickSettings.kt").read_text()

@@ -57,18 +57,19 @@ internal object WatermarkFinalizer {
         val existingWatermarkPixelsVerified =
             enabled && !filterRequested && existing == "FM-WM=1" &&
                 ImageSink.verifyStoredWatermark(context, uri)
-        if (!filterRequested && !enabled && existing == "FM-WM=0") {
-            Log.i(TAG, "FINALIZER_OK uri=$uri marker=FM-WM=0 intentionalSkip=true")
-            return true
-        }
-        if (!filterRequested && enabled && existing == "FM-WM=1" &&
-            existingWatermarkPixelsVerified &&
-            (!requirePhotoContentRect || existingPhotoContentPixels != null)
+        if (canReuseExistingFinalizedPhoto(
+                watermarkEnabled = enabled,
+                existingMarker = existing,
+                watermarkPixelsVerified = existingWatermarkPixelsVerified,
+                photoContentPixels = existingPhotoContentPixels,
+                requirePhotoContentRect = requirePhotoContentRect,
+                filterRequested = filterRequested
+            )
         ) {
             Log.i(
                 TAG,
-                "FINALIZER_OK uri=$uri marker=FM-WM=1 pixelRegionVerified=true " +
-                    "photoContentPixels=$existingPhotoContentPixels"
+                "FINALIZER_OK uri=$uri marker=$existing pixelRegionVerified=$existingWatermarkPixelsVerified " +
+                    "photoContentPixels=$existingPhotoContentPixels filterRequested=$filterRequested"
             )
             return true
         }

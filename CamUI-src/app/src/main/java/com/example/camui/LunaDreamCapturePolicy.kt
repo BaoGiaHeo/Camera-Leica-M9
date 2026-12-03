@@ -57,9 +57,9 @@ internal object LunaDreamCapturePolicy {
             !livePhotoEnabled
 
     /**
-     * Camera2 ZSL is kept for ordinary stills only. Multi-frame stacks submit a sequence
-     * of ImageCapture requests on the same CameraGraph; on affected CameraX devices the
-     * ZSL reprocessing graph closes while the queue is active and cancels the first request.
+     * Camera2 ZSL is reserved for a single ordinary still with no pixel rewrite pending.
+     * Multi-frame, watermark and film-look paths keep one continuous CameraGraph for capture
+     * and downstream export instead of switching to the reprocessing graph.
      */
     fun shouldEnableCamera2Zsl(
         zslSupported: Boolean,

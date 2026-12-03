@@ -26,10 +26,12 @@ internal fun shouldRunFaceDetectionFrame(
 internal object CameraAnalysisPolicy {
     const val NORMAL_FACE_DETECTION_FPS = 15
     const val PERFORMANCE_FACE_DETECTION_FPS = 10
+    const val WARM_FACE_DETECTION_FPS = 12
     const val HOT_FACE_DETECTION_FPS = 7
     const val SEVERE_FACE_DETECTION_FPS = 4
     const val CRITICAL_FACE_DETECTION_FPS = 2
     const val PREVIEW_LUMA_SAMPLE_INTERVAL_MS = 200L
+    const val LIGHT_LUMA_SAMPLE_INTERVAL_MS = 250L
     const val MODERATE_LUMA_SAMPLE_INTERVAL_MS = 350L
     const val SEVERE_LUMA_SAMPLE_INTERVAL_MS = 700L
     const val CRITICAL_LUMA_SAMPLE_INTERVAL_MS = 1_000L
@@ -42,6 +44,7 @@ internal object CameraAnalysisPolicy {
         thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> SEVERE_FACE_DETECTION_FPS
         thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> HOT_FACE_DETECTION_FPS
         performanceMode -> PERFORMANCE_FACE_DETECTION_FPS
+        thermalStatus >= PowerManager.THERMAL_STATUS_LIGHT -> WARM_FACE_DETECTION_FPS
         else -> NORMAL_FACE_DETECTION_FPS
     }
 
@@ -49,6 +52,7 @@ internal object CameraAnalysisPolicy {
         thermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL -> CRITICAL_LUMA_SAMPLE_INTERVAL_MS
         thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> SEVERE_LUMA_SAMPLE_INTERVAL_MS
         thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> MODERATE_LUMA_SAMPLE_INTERVAL_MS
+        thermalStatus >= PowerManager.THERMAL_STATUS_LIGHT -> LIGHT_LUMA_SAMPLE_INTERVAL_MS
         else -> PREVIEW_LUMA_SAMPLE_INTERVAL_MS
     }
 
@@ -70,6 +74,7 @@ internal object CameraAnalysisPolicy {
             thermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL -> 20
             thermalStatus >= PowerManager.THERMAL_STATUS_SEVERE -> 16
             thermalStatus >= PowerManager.THERMAL_STATUS_MODERATE -> 12
+            thermalStatus >= PowerManager.THERMAL_STATUS_LIGHT -> 10
             else -> 1
         }
         return maxOf(baseStep, thermalMinimum)

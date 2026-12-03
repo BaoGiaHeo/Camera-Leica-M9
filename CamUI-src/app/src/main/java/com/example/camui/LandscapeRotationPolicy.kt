@@ -29,6 +29,24 @@ internal object CaptureOrientationPolicy {
     private fun matchesExpectedAspect(error: Float, tolerance: Float): Boolean =
         error.isFinite() && error >= 0f && error <= tolerance
 
+    /**
+     * Verify orientation class rather than one exact sensor aspect ratio.
+     * Tele modules and some OEM crops can legitimately produce 16:9, 3:2 or wider
+     * JPEGs while remaining correctly landscape/portrait. Their native ratio must
+     * be preserved; only a 90/270-degree axis swap is an orientation failure.
+     */
+    private fun matchesPixelOrientation(
+        width: Int,
+        height: Int,
+        expectedWidthOverHeight: Float
+    ): Boolean {
+        if (width <= 0 || height <= 0 ||
+            !expectedWidthOverHeight.isFinite() || expectedWidthOverHeight <= 0f
+        ) return false
+        if (width == height) return false
+        return (width > height) == (expectedWidthOverHeight > 1f)
+    }
+
     fun shouldUseCameraXRotationWhenMetadataNeutral(
         forceCameraXWhenMetadataNeutral: Boolean,
         hasExifTransform: Boolean,
@@ -67,12 +85,11 @@ internal object CaptureOrientationPolicy {
         expectedWidthOverHeight: Float,
         aspectTolerance: Float = 0.06f
     ): Boolean {
-        if (width <= 0 || height <= 0 || !orientationIsNormal ||
-            !expectedWidthOverHeight.isFinite() || expectedWidthOverHeight <= 0f
-        ) return false
-        val actualAspect = width.toFloat() / height.toFloat()
-        val relativeError = kotlin.math.abs(actualAspect / expectedWidthOverHeight - 1f)
-        return relativeError.isFinite() && relativeError <= aspectTolerance
+        if (!orientationIsNormal) return false
+        // Do not require a telephoto sensor to have the same 4:3 crop as the main lens.
+        // Preserve its native pixel ratio and verify only that the stored pixel axes
+        // agree with the expected physical landscape/portrait orientation.
+        return matchesPixelOrientation(width, height, expectedWidthOverHeight)
     }
 
     fun chooseSource(

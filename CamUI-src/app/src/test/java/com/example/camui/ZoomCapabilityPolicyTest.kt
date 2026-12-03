@@ -267,6 +267,15 @@ class ZoomCapabilityPolicyTest {
         )
     }
 
+    @Test
+    fun depthOnlyCameraIsNeverSelectedAsZoomTele() {
+        val lenses = listOf(
+            ZoomCameraLensOption("0", 26f, 1f, 1f),
+            ZoomCameraLensOption("depth", 90f, 1f, 1f, stillCaptureCapable = false)
+        )
+        assertEquals(null, resolveIndependentZoomCameraRoute(4f, "0", 26f, lenses))
+    }
+
     private fun sqrtProduct(a: Float, b: Float) = kotlin.math.sqrt(a * b)
     @Test
     fun nonTeleCameraMovesFromOneToTwoTimesInAboutOnePointTwoSeconds() {

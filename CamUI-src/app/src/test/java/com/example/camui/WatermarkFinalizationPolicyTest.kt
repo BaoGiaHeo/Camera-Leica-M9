@@ -134,4 +134,22 @@ class WatermarkFinalizationPolicyTest {
             )
         )
     }
+
+    @Test
+    fun noneStdAndStandardAreNeutralFilmLookPresets() {
+        assertTrue(isNeutralFilmLookPreset(null))
+        assertTrue(isNeutralFilmLookPreset(""))
+        assertTrue(isNeutralFilmLookPreset("None"))
+        assertTrue(isNeutralFilmLookPreset("STD"))
+        assertTrue(isNeutralFilmLookPreset("Standard"))
+        assertFalse(isNeutralFilmLookPreset("Classic Chrome"))
+    }
+
+    @Test
+    fun requestedFilterMustBeCommittedBeforeOutputCanBeAccepted() {
+        assertTrue(isFinalPhotoOutputAccepted(true, filterRequested = false, filterCommitted = false))
+        assertTrue(isFinalPhotoOutputAccepted(true, filterRequested = true, filterCommitted = true))
+        assertFalse(isFinalPhotoOutputAccepted(true, filterRequested = true, filterCommitted = false))
+        assertFalse(isFinalPhotoOutputAccepted(false, filterRequested = false, filterCommitted = true))
+    }
 }

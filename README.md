@@ -16,6 +16,10 @@ FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compos
 ## Camera and capture paths
 
 - CameraX owns the live preview and still capture use cases. Camera2 metadata discovery and interop provide sensor, lens and capture controls.
+- The Camera Hardware Scanner reads all IDs from `CameraManager.cameraIdList`, expands every logical camera's `physicalCameraIds`, and performs a bounded, read-only OEM numeric probe from `0` through `511` using `getCameraCharacteristics()`.
+- Every discovered entry is labeled as public, hidden physical, or numeric-probe candidate. The scanner never opens a camera or creates a capture session; a numeric-probe result is metadata-readable, not proof that it can be opened independently.
+- Numeric probing is heuristic and does not guarantee discovery of nonnumeric OEM-private IDs. Android API 29+ permits reading characteristics of physical IDs hidden from the public list, but those IDs cannot be opened independently unless they also appear in `cameraIdList`.
+- For service-level diagnostics beyond the app's SDK-visible inventory, use `adb shell dumpsys media.camera` from a connected development computer. The service dump is device/ROM dependent and does not grant an app permission to open private camera IDs.
 - The Camera2 ZSL interop request is limited to eligible ordinary single-frame stills. Multi-frame stacks and captures that require watermark or film-look rewriting stay on a stable non-ZSL CameraGraph; actual ZSL use remains subject to CameraX and device HAL capability.
 - LunaDream 1.0 captures 5 frames and targets a 50 MP JPEG output.
 - LunaDream 2.0 captures 8 frames and targets a 108 MP JPEG output.

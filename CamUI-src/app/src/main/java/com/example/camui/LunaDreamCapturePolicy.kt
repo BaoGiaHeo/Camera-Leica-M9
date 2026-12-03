@@ -57,21 +57,31 @@ internal object LunaDreamCapturePolicy {
             !livePhotoEnabled
 
     /**
-     * ZSL is only selected for the full-resolution LunaDream JPEG stack when the camera
-     * supports reprocessing and no incompatible capture path is active.
+     * Camera2 ZSL is kept for ordinary stills only. Multi-frame stacks submit a sequence
+     * of ImageCapture requests on the same CameraGraph; on affected CameraX devices the
+     * ZSL reprocessing graph closes while the queue is active and cancels the first request.
      */
+    fun shouldEnableCamera2Zsl(
+        zslSupported: Boolean,
+        multiFrameStackSelected: Boolean,
+        rawCaptureActive: Boolean,
+        livePhotoEnabled: Boolean,
+        oemExtensionActive: Boolean
+    ): Boolean =
+        zslSupported &&
+            !multiFrameStackSelected &&
+            !rawCaptureActive &&
+            !livePhotoEnabled &&
+            !oemExtensionActive
+
+    /** A multi-frame LunaDream stack always uses CameraX MINIMIZE_LATENCY, never ZSL. */
     fun shouldUseZeroShutterLag(
         zslSupported: Boolean,
         lunaDreamJpegCapture: Boolean,
         rawCaptureActive: Boolean,
         livePhotoEnabled: Boolean,
         oemExtensionActive: Boolean
-    ): Boolean =
-        zslSupported &&
-            lunaDreamJpegCapture &&
-            !rawCaptureActive &&
-            !livePhotoEnabled &&
-            !oemExtensionActive
+    ): Boolean = false
 
     /** RAW+JPEG capability check applies to the app's Pro capture path. */
     fun shouldRejectRawDreamFormatMismatch(

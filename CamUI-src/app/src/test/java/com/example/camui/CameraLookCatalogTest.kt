@@ -30,6 +30,20 @@ class CameraLookCatalogTest {
     }
 
     @Test
+    fun translatesImportedFujifilmSourceFilterNamesToEnglish() {
+        assertEquals("Fujifilm FJ", englishSourceFujifilmFilterName("1300003", "FJ"))
+        assertEquals(
+            "Fujifilm X-Pro3 Classic Negative",
+            englishSourceFujifilmFilterName("source_1300016", "X-Pro3 01")
+        )
+        assertEquals(
+            "Fujifilm X-Pro3 Film Look",
+            englishSourceFujifilmFilterName("catalog:1300017", "X-Pro3 02")
+        )
+        assertEquals("Imported", englishSourceFujifilmFilterName("9999999", "Imported"))
+    }
+
+    @Test
     fun keepsAllNinetyFiveBuiltInLookNamesAndTheirCategories() {
         val catalog = builtInCameraLookCatalog()
         assertEquals(95, catalog.size)

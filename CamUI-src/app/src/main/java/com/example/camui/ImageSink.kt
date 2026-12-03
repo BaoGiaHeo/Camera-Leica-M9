@@ -553,10 +553,14 @@ internal object ImageSink {
                 val photoDescription = photoContentRegion?.let {
                     "FM-WM-PHOTO-RECT=${it.left},${it.top},${it.right},${it.bottom}"
                 }
+                // Keep the compact photo-content rectangle at the start of ImageDescription.
+                // The watermark BASE proof can be several kilobytes; placing the rectangle
+                // after it risks losing the photo-area proof on EXIF providers that truncate
+                // long ImageDescription values, even while the earlier watermark proof survives.
                 val description = listOfNotNull(
-                    originalDescription.takeIf { it.isNotBlank() },
+                    photoDescription,
                     regionDescription,
-                    photoDescription
+                    originalDescription.takeIf { it.isNotBlank() }
                 ).joinToString("\n")
                 if (description.isNotBlank()) {
                     setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, description)
@@ -564,10 +568,29 @@ internal object ImageSink {
                 saveAttributes()
             }
         }
-        val verification = context.contentResolver.openFileDescriptor(uri, "r")?.use {
-            ExifInterface(it.fileDescriptor).getAttribute(ExifInterface.TAG_USER_COMMENT)
+        val persistedExif = context.contentResolver.openFileDescriptor(uri, "r")?.use { descriptor ->
+            ExifInterface(descriptor.fileDescriptor).let { exif ->
+                exif.getAttribute(ExifInterface.TAG_USER_COMMENT) to
+                    exif.getAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION).orEmpty()
+            }
         }
-        check(verification == marker) { "Final EXIF watermark marker mismatch: expected=$marker actual=$verification" }
+        val persistedMarker = persistedExif?.first
+        val persistedDescription = persistedExif?.second.orEmpty()
+        check(persistedMarker == marker) {
+            "Final EXIF watermark marker mismatch: expected=$marker actual=$persistedMarker"
+        }
+        photoContentRegion?.let { rect ->
+            val expectedPhotoRect = "FM-WM-PHOTO-RECT=${rect.left},${rect.top},${rect.right},${rect.bottom}"
+            check(persistedDescription.contains(expectedPhotoRect)) {
+                "Final EXIF photo-content rectangle mismatch: expected=$expectedPhotoRect " +
+                    "descriptionChars=${persistedDescription.length}"
+            }
+            Log.i(
+                TAG,
+                "PHOTO_CONTENT_RECT_PERSISTED rect=$expectedPhotoRect " +
+                    "descriptionChars=${persistedDescription.length}"
+            )
+        }
     }
 
     /** Re-reads the persisted watermark rectangle from EXIF and verifies image pixels. */

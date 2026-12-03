@@ -6,6 +6,7 @@ package com.example.camui
  */
 internal fun isCameraGraphBusy(
     captureSubmissionInFlight: Boolean,
+    burstMode: Boolean,
     processing: Boolean,
     multiFrameHoldActive: Boolean,
     nightShotCaptureInProgress: Boolean,
@@ -14,6 +15,7 @@ internal fun isCameraGraphBusy(
     bracketCaptureActive: Boolean
 ): Boolean =
     captureSubmissionInFlight ||
+        burstMode ||
         processing ||
         multiFrameHoldActive ||
         nightShotCaptureInProgress ||

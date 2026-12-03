@@ -7580,15 +7580,21 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     cameraReportedMaximum = cameraReportedMaximum,
                     assessment = zoomAssessment
                 )
+                val (independentRoute, routeReady) =
+                    syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, activeCamera)
+                val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
+                    ?: plan.cameraControlZoomRatio
+                val requestedCropRatio = independentRoute?.digitalCropRatio
+                    ?: plan.digitalCropRatio
                 val currentCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: state.zoomRatio
                 val nowNs = SystemClock.elapsedRealtimeNanos()
-                if (abs(currentCameraRatio - plan.cameraControlZoomRatio) > 0.002f &&
+                if (routeReady && abs(currentCameraRatio - requestedCameraRatio) > 0.002f &&
                     (lastZoomCameraCommandNs == 0L || nowNs - lastZoomCameraCommandNs >= 33_333_333L ||
                         value >= safeTarget - 0.0001f)
                 ) {
                     applyCameraZoomRatio(
                         camera = activeCamera,
-                        requestedRatio = plan.cameraControlZoomRatio,
+                        requestedRatio = requestedCameraRatio,
                         cameraXMinimum = state.minZoomRatio,
                         cameraXMaximum = state.maxZoomRatio,
                         camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
@@ -7599,7 +7605,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 zoomSel = plan.effectiveZoomRatio
                 zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                 actualZoomRatio = plan.effectiveZoomRatio
-                digitalZoomCropScale = plan.digitalCropRatio
+                digitalZoomCropScale = requestedCropRatio
                 zoomInteractionGeneration[0]++
             }
             appPrefs.edit().putFloat("camera_zoom_ratio", safeTarget).apply()
@@ -7637,12 +7643,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 cameraReportedMaximum = reportedMaximum,
                 assessment = assessment
             )
+            val (independentRoute, routeReady) =
+                syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, activeCamera)
+            val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
+                ?: plan.cameraControlZoomRatio
+            val requestedCropRatio = independentRoute?.digitalCropRatio
+                ?: plan.digitalCropRatio
             val observedCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: cameraZoomState.zoomRatio
-            if (abs(observedCameraRatio - plan.cameraControlZoomRatio) > 0.002f) {
+            if (routeReady && abs(observedCameraRatio - requestedCameraRatio) > 0.002f) {
                 runCatching {
                     applyCameraZoomRatio(
                         camera = activeCamera,
-                        requestedRatio = plan.cameraControlZoomRatio,
+                        requestedRatio = requestedCameraRatio,
                         cameraXMinimum = cameraZoomState.minZoomRatio,
                         cameraXMaximum = cameraZoomState.maxZoomRatio,
                         camera2Minimum = details?.controlZoomRatioMin,
@@ -7650,14 +7662,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     )
                     lastZoomCameraCommandNs = SystemClock.elapsedRealtimeNanos()
                 }.onFailure {
-                    android.util.Log.w("FUJI_ZOOM_BAR", "Could not apply throttled zoom target=${plan.cameraControlZoomRatio}", it)
+                    android.util.Log.w("FUJI_ZOOM_BAR", "Could not apply throttled zoom target=" + requestedCameraRatio, it)
                 }
             }
-            // Apply physical and digital crop together during the gesture, not only
-            // after release. The old code kept the digital crop stale until commit, then
-            // snapped the preview back to the requested zoom.
-            if (abs(digitalZoomCropScale - plan.digitalCropRatio) > 0.001f) {
-                digitalZoomCropScale = plan.digitalCropRatio
+            // Physical tele routing and residual crop move together during the drag.
+            if (abs(digitalZoomCropScale - requestedCropRatio) > 0.001f) {
+                digitalZoomCropScale = requestedCropRatio
             }
             if (abs(actualZoomRatio - plan.effectiveZoomRatio) > 0.001f) {
                 actualZoomRatio = plan.effectiveZoomRatio
@@ -9235,16 +9245,26 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 cameraReportedMaximum = cameraReportedMaximum,
                                                 assessment = assessment
                                             )
+                                            val active = camera
+                                            val routeAndReady = active?.let {
+                                                syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, it)
+                                            }
+                                            val independentRoute = routeAndReady?.first
+                                            val routeReady = routeAndReady?.second ?: false
+                                            val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
+                                                ?: plan.cameraControlZoomRatio
+                                            val requestedCropRatio = independentRoute?.digitalCropRatio
+                                                ?: plan.digitalCropRatio
                                             zoomSel = plan.effectiveZoomRatio
                                             zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                                             actualZoomRatio = plan.effectiveZoomRatio
-                                            digitalZoomCropScale = plan.digitalCropRatio
+                                            digitalZoomCropScale = requestedCropRatio
                                             zoomInteractionGeneration[0]++
-                                            camera?.let { active ->
+                                            if (active != null && routeReady) {
                                                 runCatching {
                                                     applyCameraZoomRatio(
                                                         camera = active,
-                                                        requestedRatio = plan.cameraControlZoomRatio,
+                                                        requestedRatio = requestedCameraRatio,
                                                         cameraXMinimum = minimumZoom,
                                                         cameraXMaximum = zoomState?.maxZoomRatio ?: cameraReportedMaximum,
                                                         camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
@@ -9265,15 +9285,25 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 cameraReportedMaximum = cameraReportedMaximum,
                                                 assessment = assessment
                                             )
+                                            val active = camera
+                                            val routeAndReady = active?.let {
+                                                syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, it)
+                                            }
+                                            val independentRoute = routeAndReady?.first
+                                            val routeReady = routeAndReady?.second ?: false
+                                            val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
+                                                ?: plan.cameraControlZoomRatio
+                                            val requestedCropRatio = independentRoute?.digitalCropRatio
+                                                ?: plan.digitalCropRatio
                                             zoomSel = plan.effectiveZoomRatio
                                             zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                                             actualZoomRatio = plan.effectiveZoomRatio
-                                            digitalZoomCropScale = plan.digitalCropRatio
-                                            camera?.let { active ->
+                                            digitalZoomCropScale = requestedCropRatio
+                                            if (active != null && routeReady) {
                                                 runCatching {
                                                     applyCameraZoomRatio(
                                                         camera = active,
-                                                        requestedRatio = plan.cameraControlZoomRatio,
+                                                        requestedRatio = requestedCameraRatio,
                                                         cameraXMinimum = minimumZoom,
                                                         cameraXMaximum = zoomState?.maxZoomRatio ?: cameraReportedMaximum,
                                                         camera2Minimum = activeCameraDetails?.controlZoomRatioMin,

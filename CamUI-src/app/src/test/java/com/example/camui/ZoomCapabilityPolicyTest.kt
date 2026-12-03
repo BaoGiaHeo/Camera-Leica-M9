@@ -8,34 +8,34 @@ import org.junit.Test
 
 class ZoomCapabilityPolicyTest {
     @Test
-    fun tenTimesOpticalPeriscopeStopsAtTenWithoutDigitalCrop() {
+    fun tenTimesOpticalPeriscopeKeepsTeleAndAllowsBoundedTwoTimesExtension() {
         val assessment = assessOpticalZoom(listOf(26f, 260f), mainEquivalent35Mm = 26f)
         val plan = resolveZoomExecutionPlan(100f, 0.6f, 60f, assessment)
-        assertEquals(10f, plan.cameraControlZoomRatio, 0.0001f)
+        assertEquals(20f, plan.cameraControlZoomRatio, 0.0001f)
         assertEquals(1f, plan.digitalCropRatio, 0.0001f)
-        assertEquals(10f, plan.effectiveZoomRatio, 0.0001f)
-        assertEquals(10f, plan.totalSelectableMaximum, 0.0001f)
-        assertEquals(10f, plan.cameraControlMaximum, 0.0001f)
+        assertEquals(20f, plan.effectiveZoomRatio, 0.0001f)
+        assertEquals(20f, plan.totalSelectableMaximum, 0.0001f)
+        assertEquals(60f, plan.cameraControlMaximum, 0.0001f)
     }
 
     @Test
-    fun threeTimesTelephotoIsCappedByItsOpticalRatioEvenWhenHalReportsMore() {
+    fun threeTimesTelephotoAllowsTwoTimesExtensionWhenHalReportsMore() {
         val assessment = assessOpticalZoom(listOf(26f, 78f), mainEquivalent35Mm = 26f)
         val plan = resolveZoomExecutionPlan(40f, 1f, 12f, assessment)
-        assertEquals(3f, plan.cameraControlZoomRatio, 0.0001f)
+        assertEquals(6f, plan.cameraControlZoomRatio, 0.0001f)
         assertEquals(1f, plan.digitalCropRatio, 0.0001f)
-        assertEquals(3f, plan.effectiveZoomRatio, 0.0001f)
-        assertEquals(3f, plan.totalSelectableMaximum, 0.0001f)
+        assertEquals(6f, plan.effectiveZoomRatio, 0.0001f)
+        assertEquals(6f, plan.totalSelectableMaximum, 0.0001f)
     }
 
     @Test
-    fun nonTeleCameraNeverExceedsTwoTimesAndNeverUsesDigitalCrop() {
+    fun nonTeleCameraRetainsTwoTimesFallbackWhenHalReportsOnlyOneTimes() {
         val assessment = assessOpticalZoom(listOf(26f), mainEquivalent35Mm = 26f)
         val apiCapped = resolveZoomExecutionPlan(2f, 1f, 1f, assessment)
         assertEquals(1f, apiCapped.cameraControlZoomRatio, 0.0001f)
-        assertEquals(1f, apiCapped.effectiveZoomRatio, 0.0001f)
-        assertEquals(1f, apiCapped.totalSelectableMaximum, 0.0001f)
-        assertEquals(1f, apiCapped.digitalCropRatio, 0.0001f)
+        assertEquals(2f, apiCapped.effectiveZoomRatio, 0.0001f)
+        assertEquals(2f, apiCapped.totalSelectableMaximum, 0.0001f)
+        assertEquals(2f, apiCapped.digitalCropRatio, 0.0001f)
 
         val capped = resolveZoomExecutionPlan(2.5f, 1f, 10f, assessment)
         assertEquals(2f, capped.effectiveZoomRatio, 0.0001f)
@@ -76,7 +76,7 @@ class ZoomCapabilityPolicyTest {
     }
 
     @Test
-    fun cameraWithoutTelephotoIsCappedAtTwoTimesEvenWhenHalReportsMore() {
+    fun cameraWithoutTelephotoRemainsCappedAtTwoTimesEvenWhenHalReportsMore() {
         val assessment = assessOpticalZoom(listOf(13f, 26f), mainEquivalent35Mm = 26f)
         assertFalse(assessment.hasOpticalTelephoto)
         assertEquals(2f, selectableCameraZoomMax(12f, assessment), 0.0001f)
@@ -87,7 +87,7 @@ class ZoomCapabilityPolicyTest {
         val assessment = assessOpticalZoom(listOf(26f, 78f), mainEquivalent35Mm = 26f)
         assertTrue(assessment.hasOpticalTelephoto)
         assertEquals(3f, assessment.opticalRatio!!, 0.0001f)
-        assertEquals(3f, selectableCameraZoomMax(12f, assessment), 0.0001f)
+        assertEquals(6f, selectableCameraZoomMax(12f, assessment), 0.0001f)
     }
 
     @Test
@@ -105,9 +105,9 @@ class ZoomCapabilityPolicyTest {
         val assessment = assessOpticalZoom(listOf(24f, 36f), mainEquivalent35Mm = 24f)
         assertTrue(assessment.hasOpticalTelephoto)
         assertEquals(1.5f, assessment.opticalRatio!!, 0.0001f)
-        assertEquals(1.5f, selectableCameraZoomMax(10f, assessment), 0.0001f)
+        assertEquals(3f, selectableCameraZoomMax(10f, assessment), 0.0001f)
         val plan = resolveZoomExecutionPlan(3f, 1f, 10f, assessment)
-        assertEquals(1.5f, plan.effectiveZoomRatio, 0.0001f)
+        assertEquals(3f, plan.effectiveZoomRatio, 0.0001f)
         assertEquals(1f, plan.digitalCropRatio, 0.0001f)
     }
 
@@ -142,6 +142,21 @@ class ZoomCapabilityPolicyTest {
         assertEquals(1f, logarithmicZoomPosition(10f, 0.6f, 10f), 0.0001f)
         val midpoint = logarithmicZoomPosition( sqrtProduct(0.6f, 10f), 0.6f, 10f)
         assertEquals(0.5f, midpoint, 0.0001f)
+    }
+
+    @Test
+    fun independentTeleDisclosureKeepsZoomSliderUsableWhenCameraXRangeIsOneTimes() {
+        val assessment = assessOpticalZoom(listOf(24f, 72f), mainEquivalent35Mm = 24f)
+        val plan = resolveZoomExecutionPlan(
+            requestedZoomRatio = 3f,
+            minimumCameraRatio = 1f,
+            cameraReportedMaximum = 1f,
+            assessment = assessment
+        )
+        assertEquals(3f, plan.effectiveZoomRatio, 0.0001f)
+        assertEquals(1f, plan.cameraControlZoomRatio, 0.0001f)
+        assertEquals(3f, plan.digitalCropRatio, 0.0001f)
+        assertEquals(3f, plan.totalSelectableMaximum, 0.0001f)
     }
 
     private fun sqrtProduct(a: Float, b: Float) = kotlin.math.sqrt(a * b)

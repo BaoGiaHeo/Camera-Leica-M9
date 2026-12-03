@@ -7463,6 +7463,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     lastZoomCameraCommandNs = nowNs
                 }
                 zoomSel = plan.effectiveZoomRatio
+                zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                 actualZoomRatio = plan.effectiveZoomRatio
                 digitalZoomCropScale = plan.digitalCropRatio
                 zoomInteractionGeneration[0]++
@@ -9101,6 +9102,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 assessment = assessment
                                             )
                                             zoomSel = plan.effectiveZoomRatio
+                                            zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                                             actualZoomRatio = plan.effectiveZoomRatio
                                             digitalZoomCropScale = plan.digitalCropRatio
                                             zoomInteractionGeneration[0]++
@@ -9130,6 +9132,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                 assessment = assessment
                                             )
                                             zoomSel = plan.effectiveZoomRatio
+                                            zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
                                             actualZoomRatio = plan.effectiveZoomRatio
                                             digitalZoomCropScale = plan.digitalCropRatio
                                             camera?.let { active ->

@@ -215,6 +215,40 @@ class ZoomCapabilityPolicyTest {
         assertEquals(null, resolveIndependentZoomCameraRoute(4f, "0", null, lenses))
     }
 
+    @Test
+    fun standaloneTeleZoomResultIsConvertedToPrimaryCameraTotalRatio() {
+        assertEquals(
+            3f,
+            cameraLensBaseZoomRatio(
+                activeEquivalent35Mm = 78f,
+                mainEquivalent35Mm = 26f,
+                activeCameraIsLogical = false,
+                activeCameraFacing = "BACK",
+                activeCameraParentId = null
+            ),
+            0.0001f
+        )
+    }
+
+    @Test
+    fun logicalAndNestedPhysicalCameraResultsAreAlreadyInParentZoomSpace() {
+        assertEquals(
+            1f,
+            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = true, "BACK", null),
+            0.0001f
+        )
+        assertEquals(
+            1f,
+            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = false, "BACK", "0"),
+            0.0001f
+        )
+        assertEquals(
+            1f,
+            cameraLensBaseZoomRatio(78f, 26f, activeCameraIsLogical = false, "FRONT", null),
+            0.0001f
+        )
+    }
+
     private fun sqrtProduct(a: Float, b: Float) = kotlin.math.sqrt(a * b)
     @Test
     fun nonTeleCameraMovesFromOneToTwoTimesInAboutOnePointTwoSeconds() {

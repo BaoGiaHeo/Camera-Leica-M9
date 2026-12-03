@@ -6,7 +6,7 @@ import org.junit.Test
 
 class CameraUiAdaptiveScalePolicyTest {
     @Test
-    fun phoneLandscapeKeepsUniformGeometryAndBoostsTypography() {
+    fun phoneLandscapeUsesOneScaleForGeometryButtonsAndTypography() {
         val scale = CameraUiAdaptiveScalePolicy.calculate(
             availableWidthDp = 900f,
             availableHeightDp = 412f,
@@ -16,25 +16,25 @@ class CameraUiAdaptiveScalePolicyTest {
             designHeightDp = 852f
         )
         assertEquals(412f / 852f, scale.geometryScale, 0.001f)
-        assertEquals(0.72f, scale.typographyScale, 0.001f)
-        assertTrue(scale.typographyScale > scale.geometryScale)
+        assertEquals(scale.geometryScale, scale.typographyScale, 0.001f)
     }
 
     @Test
-    fun compactSmallestWidthStillGetsReadableTextFloor() {
+    fun compactHighDensityLandscapeDoesNotKeepTextLargerThanItsControls() {
         val scale = CameraUiAdaptiveScalePolicy.calculate(
             availableWidthDp = 520f,
             availableHeightDp = 230f,
             smallestScreenWidthDp = 350,
-            densityDpi = 320,
+            densityDpi = 640,
             designWidthDp = 1536f,
             designHeightDp = 688f
         )
-        assertEquals(0.66f, scale.typographyScale, 0.001f)
+        assertEquals(230f / 688f, scale.geometryScale, 0.001f)
+        assertEquals(scale.geometryScale, scale.typographyScale, 0.001f)
     }
 
     @Test
-    fun largeLandscapeUsesScreenAspectWithoutUnboundedTextGrowth() {
+    fun largeLandscapeUsesUniformScaleWithoutUnboundedGrowth() {
         val scale = CameraUiAdaptiveScalePolicy.calculate(
             availableWidthDp = 1280f,
             availableHeightDp = 720f,
@@ -44,7 +44,7 @@ class CameraUiAdaptiveScalePolicyTest {
             designHeightDp = 852f
         )
         assertTrue(scale.geometryScale > 0.68f)
-        assertTrue(scale.typographyScale <= 1.08f)
-        assertTrue(scale.typographyScale >= scale.geometryScale * 0.8f)
+        assertEquals(scale.geometryScale, scale.typographyScale, 0.001f)
+        assertTrue(scale.typographyScale <= 1.5f)
     }
 }

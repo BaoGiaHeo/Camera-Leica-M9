@@ -3139,9 +3139,17 @@ fun CameraScreen(
                 }.getOrDefault(false)
                 val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
                     (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
+                val filterPresetForCapture = (appPrefs.getString("selected_filter", "None") ?: "None").trim()
+                val filmLookRequestedForCapture = filterPresetForCapture.isNotBlank() &&
+                    !filterPresetForCapture.equals("None", ignoreCase = true) &&
+                    !filterPresetForCapture.equals("STD", ignoreCase = true) &&
+                    !filterPresetForCapture.equals("Standard", ignoreCase = true)
+                val postCaptureProcessingRequested = WatermarkPreferences.isEnabled(appPrefs) ||
+                    filmLookRequestedForCapture
                 val zslRequestAllowed = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                     zslSupported = zslSupported,
                     multiFrameStackSelected = softwareStackCaptureRequested,
+                    postCaptureProcessingRequested = postCaptureProcessingRequested,
                     rawCaptureActive = rawCaptureActive,
                     livePhotoEnabled = livePhotoEnabled,
                     oemExtensionActive = hdrExtensionActive || nightExtensionActive ||
@@ -3151,7 +3159,7 @@ fun CameraScreen(
                     Camera2Interop.Extender(captureBuilder)
                         .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
                     android.util.Log.i("FUJI_CAPTURE", "Camera2 ZSL enabled for ordinary single-frame still")
-                } else if (softwareStackCaptureRequested) {
+                } else if (softwareStackCaptureRequested || postCaptureProcessingRequested) {
                     // Keep the same CameraX CameraGraph bound for the whole eight/five-frame
                     // queue. ZSL uses a reprocessing graph that has been observed to close
                     // between requests on some devices, cancelling capture on a closed graph.

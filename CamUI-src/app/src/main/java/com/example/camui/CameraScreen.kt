@@ -10062,7 +10062,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     zoomHoldTimingNanos[0] = 0L
                     zoomHoldTimingNanos[1] = 0L
                     zoomSliderCommitJob[0]?.cancel()
-                    if (continuousZoomActive) {
+                    if (continuousZoomActive[0]) {
                         val committedRatio = exp(continuousZoomFilteredLog[0]).coerceIn(uiMinZoom, uiMaxZoom)
                         continuousZoomActive[0] = false
                         continuousZoomTargetLog[0] = ln(committedRatio)

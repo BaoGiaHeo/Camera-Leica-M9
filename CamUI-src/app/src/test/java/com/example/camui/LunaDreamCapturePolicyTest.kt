@@ -42,6 +42,7 @@ class LunaDreamCapturePolicyTest {
             LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                 zslSupported = true,
                 multiFrameStackSelected = false,
+                postCaptureProcessingRequested = false,
                 rawCaptureActive = false,
                 livePhotoEnabled = false,
                 oemExtensionActive = false
@@ -51,6 +52,7 @@ class LunaDreamCapturePolicyTest {
             LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                 zslSupported = true,
                 multiFrameStackSelected = true,
+                postCaptureProcessingRequested = false,
                 rawCaptureActive = false,
                 livePhotoEnabled = false,
                 oemExtensionActive = false
@@ -63,6 +65,7 @@ class LunaDreamCapturePolicyTest {
         fun selected(
             zslSupported: Boolean = true,
             multiFrameStackSelected: Boolean = false,
+            postCaptureProcessingRequested: Boolean = false,
             rawCaptureActive: Boolean = false,
             livePhotoEnabled: Boolean = false,
             oemExtensionActive: Boolean = false
@@ -72,6 +75,7 @@ class LunaDreamCapturePolicyTest {
 
         assertFalse(selected(zslSupported = false))
         assertFalse(selected(multiFrameStackSelected = true))
+        assertFalse(selected(postCaptureProcessingRequested = true))
         assertFalse(selected(rawCaptureActive = true))
         assertFalse(selected(livePhotoEnabled = true))
         assertFalse(selected(oemExtensionActive = true))

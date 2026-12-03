@@ -2420,9 +2420,15 @@ fun CameraScreen(
         // or while its saved image is being finalized. Do not unbind that CameraGraph until
         // the callback and export have released it; otherwise CameraX can cancel the request.
         snapshotFlow {
-            captureSubmissionInFlight || isProcessing || multiFrameHoldActive ||
-                nightShotCaptureInProgress || livePhotoCaptureInProgress ||
-                starTrailCaptureInProgress || bracketCaptureActive
+            isCameraGraphBusy(
+                captureSubmissionInFlight = captureSubmissionInFlight,
+                processing = isProcessing,
+                multiFrameHoldActive = multiFrameHoldActive,
+                nightShotCaptureInProgress = nightShotCaptureInProgress,
+                livePhotoCaptureInProgress = livePhotoCaptureInProgress,
+                starTrailCaptureInProgress = starTrailCaptureInProgress,
+                bracketCaptureActive = bracketCaptureActive
+            )
         }.first { busy -> !busy }
         // Disable new shutter submissions before the expensive capability scan starts.
         // This closes the gap where a user could tap the shutter during discovery and then

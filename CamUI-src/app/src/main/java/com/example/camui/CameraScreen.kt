@@ -4901,7 +4901,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         if (rawModeConflictsWithComputationalCapture) {
             localizedToast(
                 context,
-                "RAW không kết hợp với LunaDream, NightShotMode, Burst hoặc Bracketing. Hãy tắt chế độ tính toán hoặc chuyển định dạng về JPEG.",
+                "RAW không kết hợp với LunaDream, Night Shot, Burst hoặc Bracketing. Hãy tắt chế độ tính toán hoặc chuyển định dạng về JPEG.",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -5403,7 +5403,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     captureUseLunaDream10 -> "LunaDream 1.0 · đang chụp khung đầu tiên"
                     captureUseRawDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
                     captureUseLunaDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
-                    else -> "NightShotMode · đang chụp khung đầu tiên"
+                    else -> "Night Shot · đang chụp khung đầu tiên"
                 }
             }
 // JPEG_INTERMEDIATE_ALLOWLIST: CameraX capture JPEG is an IS_PENDING source frame; final photo is rewritten through WatermarkFinalizer/ImageSink.
@@ -5511,8 +5511,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 captureUseLunaDream10 -> "LunaDream 1.0 · chuẩn bị ghép tối đa 5 khung"
                                 captureUseRawDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung, giữ DNG gốc"
                                 captureUseLunaDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung"
-                                captureUseMilkyWayStack -> "NightShotMode Milky Way · chuẩn bị căn chỉnh 8 khung"
-                                captureUseNightShot -> "NightShotMode · chuẩn bị căn chỉnh và ghép nhiều khung"
+                                captureUseMilkyWayStack -> "Night Shot Milky Way · chuẩn bị căn chỉnh 8 khung"
+                                captureUseNightShot -> "Night Shot · chuẩn bị căn chỉnh và ghép nhiều khung"
                                 captureUseSoftwareHdr -> "Đang xử lý Software HDR"
                                 else -> "Ảnh đang được xử lý"
                             }
@@ -5783,9 +5783,9 @@ withContext(Dispatchers.Main) {
                                                             captureUseLunaDream20 ->
                                                                 "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseMilkyWayStack ->
-                                                                "NightShotMode Milky Way: thu khung $expectedFrame/$maxFrames"
+                                                                "Night Shot Milky Way: thu khung $expectedFrame/$maxFrames"
                                                             captureUseNightShot ->
-                                                                "NightShotMode: thu khung $expectedFrame/$maxFrames"
+                                                                "Night Shot: thu khung $expectedFrame/$maxFrames"
                                                             else -> "Multi-frame: chụp khung $expectedFrame/5"
                                                         }
                                                         processingProgress = if (captureUseNightShot) {
@@ -6073,9 +6073,9 @@ withContext(Dispatchers.Main.immediate) {
                                                         captureUseLunaDream20 ->
                                                             "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
                                                         captureUseMilkyWayStack ->
-                                                            "NightShotMode Milky Way: căn chỉnh và gộp " + stackedFrames.size + "/8 khung"
+                                                            "Night Shot Milky Way: căn chỉnh và gộp " + stackedFrames.size + "/8 khung"
                                                         captureUseNightShot ->
-                                                            "NightShotMode: căn chỉnh và gộp " + stackedFrames.size + " khung"
+                                                            "Night Shot: căn chỉnh và gộp " + stackedFrames.size + " khung"
                                                         else -> "Multi-frame: căn chỉnh và gộp " + stackedFrames.size + "/5 khung"
                                                     }
                                                     processingProgress = 27
@@ -6151,7 +6151,7 @@ withContext(Dispatchers.Main.immediate) {
                                                                         "LunaDream 2.0 Render · khử nhiễu và phục hồi vi chi tiết"
                                                                     captureUseLunaDream20 ->
                                                                         "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                                    captureUseNightShot -> "NightShotMode: căn khung và giảm nhiễu"
+                                                                    captureUseNightShot -> "Night Shot: căn khung và giảm nhiễu"
                                                                     captureUseMilkyWayStack -> "Milky Way: căn chỉnh sao và giảm nhiễu"
                                                                     else -> "Multi-frame: ghép 5 khung"
                                                                 }
@@ -6891,8 +6891,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     captureUseRawDream20 && lunaDreamApplied -> "LunaDream 2.0 · DNG gốc + JPEG ghép " + lunaDreamCapturedFrameCount + "/8 khung bằng LunaDream 2.0"
                                     captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi vi chi tiết"
                                     captureUseLunaDream -> "LunaDream fallback · " + (lunaDreamFailureReason ?: "engine failure")
-                                    captureUseNightShot && nightShotMerged -> "NightShotMode · ghép đa khung"
-                                    captureUseNightShot -> "NightShotMode · chụp đêm"
+                                    captureUseNightShot && nightShotMerged -> "Night Shot · ghép đa khung"
+                                    captureUseNightShot -> "Night Shot · chụp đêm"
                                     captureUseDeviceProcessing && deviceProcessingApplied -> "Xử lý ảnh gốc thiết bị · ISP + tối ưu tông/chi tiết"
                                     captureUseDeviceProcessing -> "Xử lý ảnh gốc thiết bị chưa hoàn tất · giữ ảnh JPEG"
                                     else -> "Chụp ảnh thường"

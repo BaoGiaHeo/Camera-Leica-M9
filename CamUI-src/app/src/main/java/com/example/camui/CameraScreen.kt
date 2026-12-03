@@ -5424,7 +5424,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             var captureRequestAtMs = SystemClock.elapsedRealtime()
             val imageSavedCallback = object : ImageCapture.OnImageSavedCallback {
                     override fun onImageSaved(result: ImageCapture.OutputFileResults) {
-                        captureSubmissionInFlight = false
                         val callbackAtMs = SystemClock.elapsedRealtime()
                         val saved = result.savedUri
                         val isRawCallback = result.imageFormat == ImageFormat.RAW_SENSOR
@@ -5437,6 +5436,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             )
                             android.util.Log.i("FUJI_RAW", "DNG saved: $saved")
                             if (captureRawOnly) {
+                                captureSubmissionInFlight = false
                                 localizedToast(
                                     context,
                                     "Đã lưu ảnh RAW DNG gốc vào Pictures/FujifilmMode/RAW.",
@@ -5446,13 +5446,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 processingProgress = 0
                                 processingEtaSeconds = -1
                             }
+                            // RAW+JPEG still owns the same CameraGraph until its JPEG callback.
                             return
                         }
                         if (captureRawOnly) {
+                            captureSubmissionInFlight = false
                             localizedToast(context, "Camera không trả về dữ liệu RAW_SENSOR hợp lệ.", Toast.LENGTH_LONG).show()
                             isProcessing = false
                             return
                         }
+                        // For RAW+JPEG, release only when the JPEG callback arrives; the earlier
+                        // RAW_SENSOR callback above deliberately keeps the graph lease active.
+                        captureSubmissionInFlight = false
                         if (captureNightShotExtension) {
                             nightShotCaptureInProgress = false
                         }

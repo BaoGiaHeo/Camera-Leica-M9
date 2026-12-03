@@ -43,9 +43,7 @@ internal object WatermarkFinalizer {
                 kotlin.math.abs(preferences.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) * toneIntensity) > 0.001f
             )
         val filterRequested = applyFilter && (
-            (!selectedFilter.equals("None", ignoreCase = true) &&
-                !selectedFilter.equals("STD", ignoreCase = true) &&
-                !selectedFilter.equals("Standard", ignoreCase = true)) ||
+            !selectedFilter.equals("None", ignoreCase = true) ||
                 tonePadHasAdjustment
             )
         val existing = ImageSink.readWatermarkMarker(context, uri)

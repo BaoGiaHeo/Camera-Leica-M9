@@ -318,7 +318,6 @@ internal fun XPro3ModeUi(
                     Modifier.align(Alignment.TopEnd)
                         .padding(end = px(100f), top = py(31f))
                         .size(px(50f), py(25f))
-                        .shadow(5.dp, RoundedCornerShape(3.dp), clip = false)
                 )
                 Row(
                     Modifier.align(Alignment.BottomCenter).padding(start = px(28f), end = px(28f), bottom = py(53f)),
@@ -1082,10 +1081,79 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
 @Composable
 private fun XProBatteryGlyph(percent: Int, modifier: Modifier = Modifier) {
     Canvas(modifier) {
-        drawRoundRect(Color.White, topLeft = Offset(0f, 1.dp.toPx()), size = Size(size.width * 0.86f, size.height - 2.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx()), style = Stroke(1.7.dp.toPx()))
-        drawRect(Color.White, topLeft = Offset(size.width * 0.9f, size.height * 0.31f), size = Size(size.width * 0.1f, size.height * 0.38f))
+        val density = this
+        val stroke = 1.55.dp.toPx()
+        val inset = 3.dp.toPx()
+        val left = stroke + 0.5.dp.toPx()
+        val top = 2.6.dp.toPx()
+        val bodyWidth = size.width * 0.82f
+        val bodyHeight = (size.height - top * 2f).coerceAtLeast(1f)
+        val bodyCorner = androidx.compose.ui.geometry.CornerRadius(3.dp.toPx())
+        val bodyTopLeft = Offset(left, top)
+        val bodySize = Size(bodyWidth, bodyHeight)
+
+        // A subtle drawn halo follows the battery silhouette; avoid View.shadow(), whose
+        // rectangular layer produced a detached square shadow around this transparent glyph.
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.12f),
+            topLeft = Offset(left - 1.dp.toPx(), top - 1.dp.toPx()),
+            size = Size(bodyWidth + 2.dp.toPx(), bodyHeight + 2.dp.toPx()),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(4.dp.toPx()),
+            style = Stroke(width = 2.8.dp.toPx())
+        )
+        drawRoundRect(
+            color = Color(0xFF172126).copy(alpha = 0.62f),
+            topLeft = bodyTopLeft,
+            size = bodySize,
+            cornerRadius = bodyCorner
+        )
+        val pad = 2.5.dp.toPx()
+        val innerLeft = left + stroke + pad
+        val innerTop = top + stroke + pad
+        val innerWidth = (bodyWidth - 2f * (stroke + pad)).coerceAtLeast(0f)
+        val innerHeight = (bodyHeight - 2f * (stroke + pad)).coerceAtLeast(0f)
         val fraction = percent.coerceIn(0, 100) / 100f
-        drawRoundRect(if (percent <= 15) Color(0xFFFF6B62) else Color.White, topLeft = Offset(3.dp.toPx(), 4.dp.toPx()), size = Size((size.width * 0.78f - 4.dp.toPx()) * fraction, size.height - 8.dp.toPx()), cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.dp.toPx()))
+        val fillWidth = innerWidth * fraction
+        if (fillWidth > 0f && innerHeight > 0f) {
+            val fillColors = if (percent <= 15) {
+                listOf(Color(0xFFFF9B91), Color(0xFFE84D50), Color(0xFFB92735))
+            } else {
+                listOf(Color.White, Color(0xFFE2F0F4), Color(0xFFB8CDD4))
+            }
+            drawRoundRect(
+                brush = Brush.verticalGradient(fillColors, startY = innerTop, endY = innerTop + innerHeight),
+                topLeft = Offset(innerLeft, innerTop),
+                size = Size(fillWidth, innerHeight),
+                cornerRadius = androidx.compose.ui.geometry.CornerRadius(1.6.dp.toPx())
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.50f),
+                start = Offset(innerLeft + 1.dp.toPx(), innerTop + 0.7.dp.toPx()),
+                end = Offset(innerLeft + (fillWidth - 1.dp.toPx()).coerceAtLeast(0f), innerTop + 0.7.dp.toPx()),
+                strokeWidth = 0.75.dp.toPx()
+            )
+        }
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.94f),
+            topLeft = bodyTopLeft,
+            size = bodySize,
+            cornerRadius = bodyCorner,
+            style = Stroke(width = stroke)
+        )
+        val tipLeft = left + bodyWidth + 1.2.dp.toPx()
+        val tipTop = top + bodyHeight * 0.30f
+        val tipWidth = (size.width - tipLeft - 0.5.dp.toPx()).coerceAtLeast(0f)
+        val tipHeight = bodyHeight * 0.40f
+        drawRoundRect(
+            brush = Brush.verticalGradient(
+                listOf(Color.White, Color(0xFFDDE8EC)),
+                startY = tipTop,
+                endY = tipTop + tipHeight
+            ),
+            topLeft = Offset(tipLeft, tipTop),
+            size = Size(tipWidth, tipHeight),
+            cornerRadius = androidx.compose.ui.geometry.CornerRadius(0.8.dp.toPx())
+        )
     }
 }
 

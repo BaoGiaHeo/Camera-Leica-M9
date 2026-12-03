@@ -60,8 +60,9 @@ import kotlin.math.sqrt
 
 /**
  * Read-only Camera2 inventory adapted from vibhorSrv/CameraIDs (MIT).
- * It uses CameraManager.cameraIdList as the sole source of IDs. It does not
- * probe guessed numbers, open a camera, issue capture requests, or use root.
+ * All discovery is delegated to CameraHardwareScanner: public IDs, logical-camera
+ * physical IDs, and a bounded numeric OEM probe. The scanner never opens a camera,
+ * issues capture requests, or uses root/hidden-API reflection.
  */
 internal data class CameraIdRecord(
     val cameraId: String,
@@ -356,7 +357,6 @@ fun CameraIdsScreen(onBack: () -> Unit) {
                 )
                 Text(
                     "Public: ${scanResult?.publicIdCount ?: 0} · Physical: ${scanResult?.physicalIdCount ?: 0} · Probe: ${scanResult?.numericProbeFoundIds?.size ?: 0} ID mới từ dải 0–511.",
-
                     color = Color(0xFFB8C2C4),
                     fontSize = 9.sp
                 )
@@ -377,7 +377,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
                     Modifier.weight(1f).fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    items(records, key = { it.cameraId }) { record ->
+                    items(records, key = { "${it.cameraId}:${it.parentId.orEmpty()}" }) { record ->
                         CameraIdRecordCard(record)
                     }
                 }

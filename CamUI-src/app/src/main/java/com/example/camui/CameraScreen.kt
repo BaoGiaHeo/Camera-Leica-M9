@@ -6944,7 +6944,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         captureUseLunaDream && !lunaDreamApplied ->
                                             "LunaDream không hoàn tất: " + (lunaDreamFailureReason ?: "không có kết quả fusion hợp lệ") + ". Ảnh gốc được giữ lại, không thay model."
                                         captureUseRawDream20 && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream 2.0 giữ DNG gốc nhưng không thể xuất JPEG Luna UP 108MP an toàn."
+                                            "LunaDream 2.0 giữ DNG gốc nhưng không thể xuất JPEG 108MP an toàn."
                                         (captureUseLunaDream20 || captureUseNightShot) && lunaDreamApplied && !outputResolutionApplied ->
                                             "LunaDream 2.0 không thể xuất JPEG 108MP an toàn: " +
                                                 (lunaDreamFailureReason ?: "không tạo được ảnh đúng target") +

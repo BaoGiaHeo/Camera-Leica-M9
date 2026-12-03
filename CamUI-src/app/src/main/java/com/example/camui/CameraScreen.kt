@@ -5529,19 +5529,40 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nightShotTargetFrameCount = captureNightTargetFrames
             }
             if (captureUseLunaDream || captureUseNightShot) {
-                frozenPreviewBitmap = runCatching { previewView.bitmap?.asImageBitmap() }.getOrNull()
-                // Freeze only when PreviewView supplied a real frame. Some CameraX devices
-                // cannot snapshot their Surface-backed preview; enabling a freeze overlay
-                // without a bitmap left the viewfinder black throughout LunaDream export.
-                previewFreezeEffect = if (frozenPreviewBitmap != null) {
+                val previewSnapshot = runCatching { previewView.bitmap }.getOrNull()
+                val previewSnapshotUsable = previewSnapshot?.let { snapshot ->
+                    runCatching {
+                        val x1 = (snapshot.width / 4).coerceIn(0, (snapshot.width - 1).coerceAtLeast(0))
+                        val x2 = (snapshot.width / 2).coerceIn(0, (snapshot.width - 1).coerceAtLeast(0))
+                        val x3 = ((snapshot.width * 3) / 4).coerceIn(0, (snapshot.width - 1).coerceAtLeast(0))
+                        val y1 = (snapshot.height / 4).coerceIn(0, (snapshot.height - 1).coerceAtLeast(0))
+                        val y2 = (snapshot.height / 2).coerceIn(0, (snapshot.height - 1).coerceAtLeast(0))
+                        val y3 = ((snapshot.height * 3) / 4).coerceIn(0, (snapshot.height - 1).coerceAtLeast(0))
+                        isUsablePreviewSnapshot(
+                            intArrayOf(
+                                snapshot.getPixel(x1, y1), snapshot.getPixel(x2, y1), snapshot.getPixel(x3, y1),
+                                snapshot.getPixel(x1, y2), snapshot.getPixel(x2, y2), snapshot.getPixel(x3, y2),
+                                snapshot.getPixel(x1, y3), snapshot.getPixel(x2, y3), snapshot.getPixel(x3, y3)
+                            )
+                        )
+                    }.getOrDefault(false)
+                } ?: false
+                frozenPreviewBitmap = if (previewSnapshotUsable) {
+                    previewSnapshot?.asImageBitmap()
+                } else {
+                    null
+                }
+                // Freeze only a real frame with visible pixel information. A null or
+                // all-black Surface snapshot must never cover the live camera preview.
+                previewFreezeEffect = if (previewSnapshotUsable) {
                     if (captureUseNightShot) "night" else "luna"
                 } else {
                     "off"
                 }
-                if (frozenPreviewBitmap == null) {
+                if (!previewSnapshotUsable) {
                     android.util.Log.w(
                         "FUJI_PREVIEW_FREEZE",
-                        "No snapshot available; retain the live PreviewView instead of covering it."
+                        "No usable preview snapshot; keep the live PreviewView visible."
                     )
                 }
                 multiFrameHoldActive = true

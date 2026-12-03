@@ -20,3 +20,23 @@ internal fun isWatermarkFinalizationVerified(
         (photoContentPixels ?: 0L) > 0L
     return markerMatches && watermarkPixelsMatch && photoRectangleMatches
 }
+
+/**
+ * An already-finalized JPEG may be reused only when no new film-look pass is requested.
+ * Marker/pixel proof is enough for ordinary photos; LunaDream/Night Shot also require
+ * their content rectangle when the caller is enforcing the high-resolution MP target.
+ */
+internal fun canReuseExistingFinalizedPhoto(
+    watermarkEnabled: Boolean,
+    existingMarker: String?,
+    watermarkPixelsVerified: Boolean,
+    photoContentPixels: Long?,
+    requirePhotoContentRect: Boolean,
+    filterRequested: Boolean
+): Boolean {
+    if (filterRequested) return false
+    if (!watermarkEnabled) return existingMarker == "FM-WM=0"
+    return existingMarker == "FM-WM=1" &&
+        watermarkPixelsVerified &&
+        (!requirePhotoContentRect || (photoContentPixels ?: 0L) > 0L)
+}

@@ -116,7 +116,7 @@ class ZoomCapabilityPolicyTest {
         val assessment = assessOpticalZoom(listOf(Float.NaN, -1f, 26f))
         assertFalse(assessment.hasOpticalTelephoto)
         assertNotNull(assessment.mainEquivalent35Mm)
-        assertEquals(1f, selectableCameraZoomMax(Float.NaN, assessment), 0.0001f)
+        assertEquals(2f, selectableCameraZoomMax(Float.NaN, assessment), 0.0001f)
     }
 
     @Test

@@ -49,7 +49,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -773,7 +772,8 @@ private fun XProMinimalZoomKey(
                             while (true) {
                                 holdFired[0] = true
                                 currentHold()
-                                withFrameNanos { }
+                                // Match the 30 Hz camera-command queue instead of waking on every display frame.
+                                delay(CAMERA_ZOOM_HOLD_REPEAT_INTERVAL_MS)
                             }
                         }
                         try {

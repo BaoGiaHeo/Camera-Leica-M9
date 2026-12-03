@@ -76,15 +76,6 @@ internal object LunaDreamCapturePolicy {
             !livePhotoEnabled &&
             !oemExtensionActive
 
-    /** A multi-frame LunaDream stack always uses CameraX MINIMIZE_LATENCY, never ZSL. */
-    fun shouldUseZeroShutterLag(
-        zslSupported: Boolean,
-        lunaDreamJpegCapture: Boolean,
-        rawCaptureActive: Boolean,
-        livePhotoEnabled: Boolean,
-        oemExtensionActive: Boolean
-    ): Boolean = false
-
     /** RAW+JPEG capability check applies to the app's Pro capture path. */
     fun shouldRejectRawDreamFormatMismatch(
         cameraMode: String,

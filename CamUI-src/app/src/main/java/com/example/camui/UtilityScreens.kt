@@ -2399,6 +2399,7 @@ internal data class LicensedCameraAssetPackImportResult(
     val watermarkTemplateCount: Int,
     val processorLibraryCount: Int,
     val modelAssetCount: Int,
+    val parameterAssetCount: Int,
     val nativeAbi: String
 )
 
@@ -2430,7 +2431,9 @@ internal fun installLicensedCameraAssetPack(
     var watermarkCount = 0
     var processorLibraryCount = 0
     var modelAssetCount = 0
+    var parameterAssetCount = 0
     var seenRoots = HashSet<String>()
+    var published = false
     check(staging.mkdirs()) { "Cannot create licensed asset staging directory." }
 
     return try {
@@ -2505,7 +2508,9 @@ internal fun installLicensedCameraAssetPack(
                         root == "4_WATERMARK" && normalized.startsWith("4_WATERMARK/lib/") &&
                             normalized.endsWith(".so") -> processorLibraryCount += 1
                         root == "3_XU_LY_BO_LOC" && normalized.substringAfterLast('.').lowercase(Locale.ROOT)
-                            in setOf("minn", "onnx", "m9w", "bin") -> modelAssetCount += 1
+                            in setOf("minn", "onnx", "m9w") -> modelAssetCount += 1
+                        root == "3_XU_LY_BO_LOC" && normalized.endsWith(".bin", ignoreCase = true) ->
+                            parameterAssetCount += 1
                     }
                     if (root == "1_LUT" &&
                         normalized.startsWith("1_LUT/res/raw/lut_") &&
@@ -2542,7 +2547,18 @@ internal fun installLicensedCameraAssetPack(
             if (backup.exists()) backup.renameTo(active)
             error("Cannot publish the licensed resource pack.")
         }
-        runCatching { backup.deleteRecursively() }
+        published = true
+
+        // Validate every CLU1 table before the new pack is considered installed.
+        val toneLutFiles = (0..22).map { index ->
+            File(active, "1_LUT/assets/cameralook/tone-$index.lut")
+        }
+        require(toneLutFiles.all { file ->
+            file.isFile && file.length() <= MAX_LUT_ENTRY_BYTES &&
+                runCatching { parseClu1BinaryLut(file.readBytes()) != null }.getOrDefault(false)
+        }) {
+            "The licensed pack must contain all 23 valid CLU1 LUT tables."
+        }
 
         val lutDirectory = File(context.filesDir, "camera_luts").apply {
             check(isDirectory || mkdirs()) { "Cannot create custom LUT storage." }
@@ -2595,6 +2611,7 @@ internal fun installLicensedCameraAssetPack(
             .apply()
 
         synchronized(customCameraLutCache) { customCameraLutCache.clear() }
+        runCatching { backup.deleteRecursively() }
         android.util.Log.i(
             "FUJI_FILTER",
             "LICENSED_RESOURCE_PACK_READY files=$fileCount pngLuts=$importedPngLuts recipes=$recipeCount watermarks=$watermarkCount nativeLibs=$processorLibraryCount models=$modelAssetCount bytes=$expandedBytes"
@@ -2607,10 +2624,21 @@ internal fun installLicensedCameraAssetPack(
             watermarkTemplateCount = watermarkCount,
             processorLibraryCount = processorLibraryCount,
             modelAssetCount = modelAssetCount,
-            nativeAbi = "arm64-v8a"
+            parameterAssetCount = parameterAssetCount,
+            nativeAbi = "arm64-v8a + ARM DSP modules"
         )
     } catch (failure: Throwable) {
         runCatching { staging.deleteRecursively() }
+        if (published) {
+            runCatching { active.deleteRecursively() }
+            if (backup.exists()) {
+                val restored = backup.renameTo(active)
+                if (!restored) android.util.Log.e(
+                    "FUJI_FILTER",
+                    "Could not restore previous licensed resource pack after install failure."
+                )
+            }
+        }
         throw failure
     }
 }
@@ -4279,7 +4307,9 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                         result.cameraRecipeCount + " recipes · " +
                         result.watermarkTemplateCount + " watermark templates · " +
                         result.processorLibraryCount + " native libraries · " +
-                        result.modelAssetCount + " models",
+                        result.modelAssetCount + " models · " +
+                        result.parameterAssetCount + " parameter tables · " +
+                        result.nativeAbi,
                     Toast.LENGTH_LONG
                 ).show()
             } catch (failure: Throwable) {

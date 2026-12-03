@@ -94,6 +94,15 @@ class CubeLutParserTest {
     }
 
     @Test
+    fun classifiesLicensedFujifilmCcAndNcAtlasesWithoutWhitelistingAiSceneLuts() {
+        assertEquals("Fujifilm", catalogLutCategory("1_LUT/res/raw/lut_cc.png"))
+        assertEquals("Fujifilm", catalogLutCategory("1_LUT/res/raw/lut_nc.png"))
+        assertEquals("Fujifilm", catalogLutCategory("1_LUT/res/raw/lut_fuji_classic_negative.png"))
+        assertEquals("Other", catalogLutCategory("1_LUT/res/raw/lut_aiscene_autumn.png"))
+        assertEquals("Other", catalogLutCategory("1_LUT/res/raw/lut_ai_mode_sunset.png"))
+    }
+
+    @Test
     fun parsesClu1BigEndianBinaryLutWithRedFastestAxis() {
         val size = 2
         val buffer = ByteBuffer.allocate(32 + size * size * size * 3 * 4)

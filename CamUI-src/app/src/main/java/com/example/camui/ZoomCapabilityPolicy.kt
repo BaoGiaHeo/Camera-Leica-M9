@@ -22,6 +22,26 @@ internal data class ZoomCameraLensRoute(
 )
 
 /**
+ * A standalone public tele camera has an optical base magnification relative to the
+ * primary rear camera. Logical multi-camera CaptureResults already report total
+ * CONTROL_ZOOM_RATIO, so they must not receive this extra multiplier.
+ */
+internal fun cameraLensBaseZoomRatio(
+    activeEquivalent35Mm: Float?,
+    mainEquivalent35Mm: Float?,
+    activeCameraIsLogical: Boolean,
+    activeCameraFacing: String?,
+    activeCameraParentId: String?
+): Float {
+    if (activeCameraIsLogical || activeCameraParentId != null ||
+        !activeCameraFacing.equals("BACK", ignoreCase = true)
+    ) return 1f
+    val active = activeEquivalent35Mm?.takeIf { it.isFinite() && it > 0f } ?: return 1f
+    val main = mainEquivalent35Mm?.takeIf { it.isFinite() && it > 0f } ?: return 1f
+    return (active / main).takeIf { it.isFinite() && it > 0f } ?: 1f
+}
+
+/**
  * Select the longest independently openable rear lens that does not overshoot the
  * requested field of view. Physical IDs nested under a logical camera are not passed
  * here; those are controlled by CONTROL_ZOOM_RATIO on their parent logical camera.

@@ -29,6 +29,25 @@ internal object WatermarkFinalizer {
     ): Boolean {
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
+        val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+        val selectedFilter = (preferences.getString("selected_filter", "None") ?: "None").trim()
+        val tonePadActive = isNightShotTonePadEnabled(
+            nightShotMode = preferences.getString("nightshot_mode", "off"),
+            storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
+            cameraMode = preferences.getString("camera_mode", "Pro"),
+            lunaDreamMode = preferences.getString("lunadream_mode", "off")
+        )
+        val toneIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
+        val tonePadHasAdjustment = tonePadActive && (
+            kotlin.math.abs(preferences.getFloat("nightshot_tone_pad_x", 0f).coerceIn(-1f, 1f) * toneIntensity) > 0.001f ||
+                kotlin.math.abs(preferences.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) * toneIntensity) > 0.001f
+            )
+        val filterRequested = applyFilter && (
+            (!selectedFilter.equals("None", ignoreCase = true) &&
+                !selectedFilter.equals("STD", ignoreCase = true) &&
+                !selectedFilter.equals("Standard", ignoreCase = true)) ||
+                tonePadHasAdjustment
+            )
         val existing = ImageSink.readWatermarkMarker(context, uri)
         val existingPhotoContentPixels = if (
             enabled && requirePhotoContentRect && existing == "FM-WM=1"
@@ -36,12 +55,13 @@ internal object WatermarkFinalizer {
             PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
         } else null
         val existingWatermarkPixelsVerified =
-            enabled && existing == "FM-WM=1" && ImageSink.verifyStoredWatermark(context, uri)
-        if (!enabled && existing == "FM-WM=0") {
+            enabled && !filterRequested && existing == "FM-WM=1" &&
+                ImageSink.verifyStoredWatermark(context, uri)
+        if (!filterRequested && !enabled && existing == "FM-WM=0") {
             Log.i(TAG, "FINALIZER_OK uri=$uri marker=FM-WM=0 intentionalSkip=true")
             return true
         }
-        if (enabled && existing == "FM-WM=1" &&
+        if (!filterRequested && enabled && existing == "FM-WM=1" &&
             existingWatermarkPixelsVerified &&
             (!requirePhotoContentRect || existingPhotoContentPixels != null)
         ) {

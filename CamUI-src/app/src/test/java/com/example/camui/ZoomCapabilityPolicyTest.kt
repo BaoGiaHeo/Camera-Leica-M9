@@ -159,6 +159,23 @@ class ZoomCapabilityPolicyTest {
         assertEquals(3f, plan.totalSelectableMaximum, 0.0001f)
     }
 
+    @Test
+    fun camera2LogicalZoomRangeIsNotDiscardedWhenCameraXReportsOneTimes() {
+        assertEquals(10f, resolveCameraReportedZoomMaximum(1f, 10f), 0.0001f)
+        assertEquals(3f, resolveCameraReportedZoomMaximum(2f, 3f), 0.0001f)
+        assertEquals(4f, resolveCameraReportedZoomMaximum(4f, null), 0.0001f)
+        assertEquals(1f, resolveCameraReportedZoomMaximum(Float.NaN, Float.NaN), 0.0001f)
+    }
+
+    @Test
+    fun camera2ZoomOverrideRequiresAValidAdvertisedHalRange() {
+        assertTrue(canUseCamera2ZoomRatio(3f, 1f, 10f))
+        assertTrue(canUseCamera2ZoomRatio(0.6f, 0.6f, 10f))
+        assertFalse(canUseCamera2ZoomRatio(11f, 1f, 10f))
+        assertFalse(canUseCamera2ZoomRatio(3f, null, 10f))
+        assertFalse(canUseCamera2ZoomRatio(Float.NaN, 1f, 10f))
+    }
+
     private fun sqrtProduct(a: Float, b: Float) = kotlin.math.sqrt(a * b)
     @Test
     fun nonTeleCameraMovesFromOneToTwoTimesInAboutOnePointTwoSeconds() {

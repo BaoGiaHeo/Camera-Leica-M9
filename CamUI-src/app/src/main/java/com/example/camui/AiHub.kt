@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
@@ -93,6 +97,23 @@ fun LunaDreamBottomSheet(
                 Modifier.fillMaxSize()
                     .background(Brush.linearGradient(listOf(Color(0xFF050A0D), Color(0xFF10212A), Color(0xFF05080B))))
             ) {
+                val baseDensity = LocalDensity.current
+                val configuration = LocalConfiguration.current
+                val adaptiveScale = CameraUiAdaptiveScalePolicy.calculate(
+                    availableWidthDp = maxWidth.value,
+                    availableHeightDp = maxHeight.value,
+                    smallestScreenWidthDp = configuration.smallestScreenWidthDp,
+                    densityDpi = configuration.densityDpi,
+                    designWidthDp = 1536f,
+                    designHeightDp = 688f
+                )
+                // All geometry, typography, icons and touch targets share one display scale.
+                CompositionLocalProvider(
+                    LocalDensity provides Density(
+                        density = baseDensity.density * adaptiveScale.geometryScale,
+                        fontScale = baseDensity.fontScale
+                    )
+                ) {
                 val sideMargin = maxWidth * 0.032f
                 val verticalMargin = maxHeight * 0.035f
                 val headerHeight = (maxHeight * 0.105f).coerceIn(48.dp, 72.dp)
@@ -260,6 +281,7 @@ fun LunaDreamBottomSheet(
                             contentAlignment = Alignment.Center
                         ) { Text(if (nightShotEnabled) "ON" else "OFF", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold) }
                     }
+                }
                 }
             }
         }

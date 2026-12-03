@@ -1531,8 +1531,13 @@ private fun aspectErrorAfterRotation(
     val swapsAxes = ((degrees % 180) + 180) % 180 != 0
     val outputWidth = if (swapsAxes) height else width
     val outputHeight = if (swapsAxes) width else height
-    val actual = outputWidth.toFloat() / outputHeight.coerceAtLeast(1)
-    return kotlin.math.abs(actual / expectedAspectRatio - 1f)
+    // Only the portrait/landscape axis matters for orientation. Telephoto sensors
+    // can have a different native crop (e.g. 16:9) from the main camera; do not
+    // misclassify a correctly oriented frame because its aspect ratio differs.
+    val expectedLandscape = expectedAspectRatio > 1f
+    val actualLandscape = outputWidth > outputHeight
+    if (outputWidth == outputHeight) return 0.5f
+    return if (expectedLandscape == actualLandscape) 0f else 1f
 }
 
 private fun writeUprightExifMetadata(

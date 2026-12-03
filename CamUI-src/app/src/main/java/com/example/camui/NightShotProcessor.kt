@@ -2594,20 +2594,30 @@ object NightShotProcessor {
 
         val rowsPerStripe = 64
         val workerCount = activeWorkerCount(workers).coerceIn(1, rowsPerStripe)
-        val carryRow = IntArray(width)
+        val carryLuma = FloatArray(width)
         val sourceRows = IntArray((rowsPerStripe + 1) * width)
+        val sourceLuma = FloatArray((rowsPerStripe + 1) * width)
         val outputRows = IntArray(rowsPerStripe * width)
-        bitmap.getPixels(carryRow, 0, width, 0, 0, width, 1)
 
         fun luma(pixel: Int): Float =
             (((pixel ushr 16) and 0xFF) * 0.2126f +
                 ((pixel ushr 8) and 0xFF) * 0.7152f +
                 (pixel and 0xFF) * 0.0722f)
 
+        // The preceding source row is the only halo needed from the previous stripe.
+        // Cache its luminance once so workers never decode the same RGB channels repeatedly.
+        val firstRow = IntArray(width)
+        bitmap.getPixels(firstRow, 0, width, 0, 0, width, 1)
+        for (x in 0 until width) carryLuma[x] = luma(firstRow[x])
+
         for (top in 0 until height step rowsPerStripe) {
             val rowCount = min(rowsPerStripe, height - top)
             val availableRows = min(rowCount + 1, height - top)
             bitmap.getPixels(sourceRows, 0, width, 0, top, width, availableRows)
+            val availablePixels = availableRows * width
+            for (index in 0 until availablePixels) {
+                sourceLuma[index] = luma(sourceRows[index])
+            }
 
             val jobs = (0 until workerCount).mapNotNull { worker ->
                 val fromRow = rowCount * worker / workerCount
@@ -2623,24 +2633,22 @@ object NightShotProcessor {
                             val hasNextSourceRow = localY + 1 < availableRows
                             for (x in 0 until width) {
                                 val center = sourceRows[rowOffset + x]
-                                val centerLuma = luma(center)
-                                val leftLuma = luma(sourceRows[rowOffset + (x - 1).coerceAtLeast(0)])
-                                val rightLuma = luma(sourceRows[rowOffset + (x + 1).coerceAtMost(width - 1)])
-                                val upPixel = if (localY == 0) carryRow[x] else sourceRows[previousOffset + x]
-                                val downPixel = if (hasNextSourceRow) sourceRows[nextOffset + x] else center
-                                val upLuma = luma(upPixel)
-                                val downLuma = luma(downPixel)
+                                val centerLuma = sourceLuma[rowOffset + x]
+                                val leftLuma = sourceLuma[rowOffset + (x - 1).coerceAtLeast(0)]
+                                val rightLuma = sourceLuma[rowOffset + (x + 1).coerceAtMost(width - 1)]
+                                val upLuma = if (localY == 0) carryLuma[x] else sourceLuma[previousOffset + x]
+                                val downLuma = if (hasNextSourceRow) sourceLuma[nextOffset + x] else centerLuma
                                 val crossMean = (leftLuma + rightLuma + upLuma + downLuma) * 0.25f
-                                val upLeft = luma(if (localY == 0) carryRow[(x - 1).coerceAtLeast(0)]
-                                    else sourceRows[previousOffset + (x - 1).coerceAtLeast(0)])
-                                val upRight = luma(if (localY == 0) carryRow[(x + 1).coerceAtMost(width - 1)]
-                                    else sourceRows[previousOffset + (x + 1).coerceAtMost(width - 1)])
+                                val upLeft = if (localY == 0) carryLuma[(x - 1).coerceAtLeast(0)]
+                                    else sourceLuma[previousOffset + (x - 1).coerceAtLeast(0)]
+                                val upRight = if (localY == 0) carryLuma[(x + 1).coerceAtMost(width - 1)]
+                                    else sourceLuma[previousOffset + (x + 1).coerceAtMost(width - 1)]
                                 val leftX = (x - 1).coerceAtLeast(0)
                                 val rightX = (x + 1).coerceAtMost(width - 1)
-                                val downLeft = luma(if (hasNextSourceRow) sourceRows[nextOffset + leftX]
-                                    else sourceRows[rowOffset + leftX])
-                                val downRight = luma(if (hasNextSourceRow) sourceRows[nextOffset + rightX]
-                                    else sourceRows[rowOffset + rightX])
+                                val downLeft = if (hasNextSourceRow) sourceLuma[nextOffset + leftX]
+                                    else sourceLuma[rowOffset + leftX]
+                                val downRight = if (hasNextSourceRow) sourceLuma[nextOffset + rightX]
+                                    else sourceLuma[rowOffset + rightX]
                                 val diagonalMean = (upLeft + upRight + downLeft + downRight) * 0.25f
                                 val localMin = minOf(
                                     centerLuma, leftLuma, rightLuma, upLuma, downLuma,
@@ -2674,8 +2682,8 @@ object NightShotProcessor {
             workers.invokeAll(jobs).forEach { it.get() }
 
             // Preserve the last original row before publishing this stripe's output.
-            sourceRows.copyInto(
-                carryRow,
+            sourceLuma.copyInto(
+                carryLuma,
                 destinationOffset = 0,
                 startIndex = (rowCount - 1) * width,
                 endIndex = rowCount * width

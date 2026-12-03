@@ -4284,7 +4284,9 @@ fun ContentManagementScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var luts by remember { mutableStateOf(loadCustomCameraLuts(context)) }
+    var licensedRecipes by remember { mutableStateOf(loadLicensedCameraRecipeCatalog(context)) }
     var lutSearch by remember { mutableStateOf("") }
+    var showRecipeCatalog by remember { mutableStateOf(false) }
     var activeLutIds by remember { mutableStateOf(activeCustomCameraLutIds(context)) }
     var pendingDeleteLut by remember { mutableStateOf<CustomCameraLut?>(null) }
     var isImportingLut by remember { mutableStateOf(false) }
@@ -4298,6 +4300,7 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                     installLicensedCameraAssetPack(context, uri)
                 }
                 luts = loadCustomCameraLuts(context)
+                licensedRecipes = loadLicensedCameraRecipeCatalog(context)
                 activeLutIds = activeCustomCameraLutIds(context)
                 Toast.makeText(
                     context,
@@ -4434,6 +4437,75 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                                 .height(0.6.dp).background(Color(0xFF2A383B))
                         )
                     }
+                }
+            }
+
+            FujiKey(
+                if (showRecipeCatalog) "HIDE LICENSED RECIPE CATALOG" else "BROWSE LICENSED RECIPE CATALOG · " + licensedRecipes.size,
+                onClick = { showRecipeCatalog = !showRecipeCatalog },
+                modifier = Modifier.fillMaxWidth()
+            )
+            if (showRecipeCatalog) {
+                Text(
+                    "Baibian recipe definitions and their preview references. A recipe is marked reference-only until its own native transform has a verified app adapter; the working PNG/CLU1 LUTs remain separately selectable above.",
+                    color = FujiSkin.muted,
+                    fontSize = 9.sp
+                )
+                val matchingRecipes = licensedRecipes.filter { entry ->
+                    lutSearch.isBlank() ||
+                        entry.displayName.contains(lutSearch.trim(), ignoreCase = true) ||
+                        entry.category.contains(lutSearch.trim(), ignoreCase = true) ||
+                        entry.groups.any { it.contains(lutSearch.trim(), ignoreCase = true) } ||
+                        entry.sourceName.contains(lutSearch.trim(), ignoreCase = true) ||
+                        entry.id.toString().contains(lutSearch.trim())
+                }
+                Text(
+                    "Showing " + matchingRecipes.size.coerceAtMost(100) + " / " + matchingRecipes.size +
+                        " matches · " + licensedRecipes.size + " recipes · " +
+                        licensedRecipes.count { it.hasEffectParameters } + " with vendor parameters",
+                    color = FujiSkin.muted,
+                    fontSize = 9.sp
+                )
+                matchingRecipes.take(100).forEach { recipe ->
+                    Column(
+                        Modifier.fillMaxWidth()
+                            .background(FujiSkin.lcd)
+                            .padding(horizontal = 8.dp, vertical = 7.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                recipe.displayName,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text("#" + recipe.id, color = FujiSkin.muted, fontSize = 8.sp)
+                        }
+                        Text(
+                            recipe.category + " · " + recipe.groups.joinToString(" / "),
+                            color = FujiSkin.lcdGreen,
+                            fontSize = 8.sp
+                        )
+                        Text(
+                            recipe.scene + if (recipe.camera.isNotBlank()) " · " + recipe.camera else "",
+                            color = FujiSkin.muted,
+                            fontSize = 8.sp
+                        )
+                        Text(
+                            recipe.processingStatus,
+                            color = Color(0xFFFFC36D),
+                            fontSize = 8.sp
+                        )
+                    }
+                }
+                if (matchingRecipes.size > 100) {
+                    Text(
+                        "Use search to narrow the remaining " + (matchingRecipes.size - 100) + " recipes.",
+                        color = FujiSkin.muted,
+                        fontSize = 8.sp
+                    )
                 }
             }
         }

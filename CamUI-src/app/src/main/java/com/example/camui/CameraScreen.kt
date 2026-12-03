@@ -2571,6 +2571,16 @@ fun CameraScreen(
                     val details = discoveredCamera2.firstOrNull {
                         it.id == id && it.parentId == null && it.facing == "BACK"
                     } ?: return@mapNotNull null
+                    // Only route to a camera that can produce ordinary JPEG stills.
+                    // Depth-only/metadata-only IDs remain visible in CameraIdList but
+                    // must never become a photo zoom target.
+                    val hasBackwardCompatibleStill = runCatching {
+                        cameraManager.getCameraCharacteristics(id)
+                            .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                            ?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE)
+                            == true
+                    }.getOrDefault(false)
+                    if (!hasBackwardCompatibleStill) return@mapNotNull null
                     val equivalent = details.eq35Mm ?: details.eq35MmMaximum
                         ?: return@mapNotNull null
                     val zoomState = info.zoomState.value

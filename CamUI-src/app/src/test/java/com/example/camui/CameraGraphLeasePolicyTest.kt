@@ -10,6 +10,7 @@ class CameraGraphLeasePolicyTest {
         assertFalse(
             isCameraGraphBusy(
                 captureSubmissionInFlight = false,
+                burstMode = false,
                 processing = false,
                 multiFrameHoldActive = false,
                 nightShotCaptureInProgress = false,
@@ -22,19 +23,20 @@ class CameraGraphLeasePolicyTest {
 
     @Test
     fun everyCaptureOrProcessingLeaseDefersRebind() {
-        val idle = listOf(false, false, false, false, false, false, false)
+        val idle = listOf(false, false, false, false, false, false, false, false)
         for (index in idle.indices) {
             val flags = idle.toMutableList().also { it[index] = true }
             assertTrue(
                 "lease index $index must defer CameraGraph teardown",
                 isCameraGraphBusy(
                     captureSubmissionInFlight = flags[0],
-                    processing = flags[1],
-                    multiFrameHoldActive = flags[2],
-                    nightShotCaptureInProgress = flags[3],
-                    livePhotoCaptureInProgress = flags[4],
-                    starTrailCaptureInProgress = flags[5],
-                    bracketCaptureActive = flags[6]
+                    burstMode = flags[1],
+                    processing = flags[2],
+                    multiFrameHoldActive = flags[3],
+                    nightShotCaptureInProgress = flags[4],
+                    livePhotoCaptureInProgress = flags[5],
+                    starTrailCaptureInProgress = flags[6],
+                    bracketCaptureActive = flags[7]
                 )
             )
         }
@@ -45,6 +47,7 @@ class CameraGraphLeasePolicyTest {
         assertTrue(
             isCameraGraphBusy(
                 captureSubmissionInFlight = false,
+                burstMode = false,
                 processing = false,
                 multiFrameHoldActive = false,
                 nightShotCaptureInProgress = false,

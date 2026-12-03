@@ -137,9 +137,9 @@ internal fun assessOpticalZoom(
 }
 
 /**
- * CameraX accepts only ratios inside the active camera's advertised range.
- * This function returns the lower of that public range and the physical optical
- * ratio. No digital zoom segment is available above this maximum.
+ * Returns the UI's total zoom ceiling: the active CameraX/Camera2 range plus a
+ * bounded crop segment. Logical telephoto ratios are retained even when a HAL's
+ * active CameraX adapter exposes only a conservative 1x range.
  */
 internal fun selectableCameraZoomMax(
     cameraReportedMax: Float,

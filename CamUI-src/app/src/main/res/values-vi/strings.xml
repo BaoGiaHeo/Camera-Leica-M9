@@ -214,13 +214,13 @@
     <string name="mf_mode_ld25">LD 2.0</string>
     <string name="mf_mode_ld30">LD 2.0</string>
     <string name="lunadream_15_title">LunaDream 1.0</string>
-    <string name="lunadream_15_subtitle">Mục tiêu 50 MP · ghép 5 khung · bộ nội suy HQ</string>
+    <string name="lunadream_15_subtitle">Mục tiêu 50 MP · ghép 5 khung · tái tạo chi tiết LunaDream</string>
     <string name="lunadream_20_title">LunaDream 2.0</string>
     <string name="lunadream_20_subtitle">Mục tiêu 108 MP · ghép 8 khung Lucas–Kanade</string>
     <string name="lunadream_25_title">LunaDream 2.0</string>
-    <string name="lunadream_25_subtitle">Mục tiêu 108 MP · ghép 8 khung · bộ nội suy Luna UP</string>
+    <string name="lunadream_25_subtitle">Mục tiêu 108 MP · ghép 8 khung · tái tạo chi tiết LunaDream</string>
     <string name="lunadream_30_title">LunaDream 2.0</string>
-    <string name="lunadream_30_subtitle">Mục tiêu 108 MP · ghép 8 khung · bộ nội suy Luna UP</string>
+    <string name="lunadream_30_subtitle">Mục tiêu 108 MP · ghép 8 khung · tái tạo chi tiết LunaDream</string>
     <string name="watermark_layout_bar_description">Thanh cổ điển với logo, tên máy và thông số phơi sáng.</string>
     <string name="watermark_layout_caption_description">Khung chú thích quanh ảnh gốc với thông số chụp gọn.</string>
     <string name="watermark_layout_gallery_description">Khung trắng phong cách gallery với logo Fuji ở giữa.</string>

@@ -3138,7 +3138,7 @@ fun CameraScreen(
                     android.util.Log.w("FUJI_CAPTURE", "CameraX ZSL capability query failed; using latency fallback", it)
                 }.getOrDefault(false)
                 val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
-                    (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode == "night"))
+                    (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 val zslRequestAllowed = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
                     zslSupported = zslSupported,
                     multiFrameStackSelected = softwareStackCaptureRequested,

@@ -1276,6 +1276,13 @@ fun CameraScreen(
             XPro3ModePolicy.visibleFujifilmLooks(camera310FilterPresets) +
             xPro3CustomFilterPresets
     }
+    LaunchedEffect(xPro3ModeEnabled, activeFilter, xPro3FilterPresets) {
+        if (xPro3ModeEnabled && xPro3FilterPresets.none { it.first == activeFilter }) {
+            activeFilter = "None"
+            preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+                .edit().putString("selected_filter", "None").apply()
+        }
+    }
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }
     val shutterEffectProgress = remember { Animatable(0f) }

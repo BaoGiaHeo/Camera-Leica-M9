@@ -3163,10 +3163,17 @@ fun CameraScreen(
                     // Keep the same CameraX CameraGraph bound for the whole eight/five-frame
                     // queue. ZSL uses a reprocessing graph that has been observed to close
                     // between requests on some devices, cancelling capture on a closed graph.
+                    val zslDisabledMode = when {
+                        !softwareStackCaptureRequested -> "ordinary"
+                        lunaDreamRequestedInPrefs -> "LunaDream"
+                        else -> "Night Shot"
+                    }
                     android.util.Log.i(
                         "FUJI_CAPTURE",
-                        "ZSL_DISABLED_FOR_MULTIFRAME mode=${if (lunaDreamRequestedInPrefs) "LunaDream" else "Night Shot"}; " +
-                            "captureMode=MINIMIZE_LATENCY; graph=continuous"
+                        "ZSL_DISABLED_FOR_POST_CAPTURE mode=" + zslDisabledMode +
+                            " watermark=" + WatermarkPreferences.isEnabled(appPrefs) +
+                            " filmLook=" + filmLookRequestedForCapture +
+                            " captureMode=MINIMIZE_LATENCY; graph=continuous"
                     )
                 }
                 if (softwareStackCaptureRequested) {

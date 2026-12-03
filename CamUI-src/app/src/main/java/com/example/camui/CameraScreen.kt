@@ -5130,7 +5130,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             return
         }
         if (!captureSetupReady || camera == null || imageCapture == null ||
-            isProcessing || livePhotoCaptureInProgress ||
+            captureSubmissionInFlight || isProcessing || livePhotoCaptureInProgress ||
             nightShotCaptureInProgress || starTrailCaptureInProgress
         ) return
         if (mode == "Pro" && nightShotMode == "star_trails") {

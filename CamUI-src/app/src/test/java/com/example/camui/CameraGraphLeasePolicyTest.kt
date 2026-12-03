@@ -59,6 +59,7 @@ class CameraGraphLeasePolicyTest {
         assertFalse(
             isCameraGraphBusy(
                 captureSubmissionInFlight = false,
+                burstMode = false,
                 processing = false,
                 multiFrameHoldActive = false,
                 nightShotCaptureInProgress = false,

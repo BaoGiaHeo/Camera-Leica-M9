@@ -20,6 +20,20 @@ class XPro3ModePolicyTest {
         )
     }
 
+    @Test fun includesFujifilmEntriesFromImportedCameraCatalog() {
+        val imported = listOf(
+            "1300003" to "FJ",
+            "catalog:1300016" to "X-Pro3 01",
+            "source_1300017" to "X-Pro3 02",
+            "1300002" to "CN",
+            "1300009" to "KD"
+        )
+        assertEquals(
+            imported.take(3),
+            XPro3ModePolicy.visibleFujifilmLooks(imported)
+        )
+    }
+
     @Test fun xProDisablesComputationalCaptureModes() {
         assertFalse(XPro3ModePolicy.allowsLunaDream(true))
         assertFalse(XPro3ModePolicy.allowsNightShot(true))

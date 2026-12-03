@@ -2715,6 +2715,17 @@ internal fun catalogLutCategory(path: String): String {
         parts.any { it == "风格" } || normalized.contains("奶茶色静物") -> "Creative"
         lower.contains("lut_fuji_") || lower.contains("lut_fuji") ||
             lower.contains("lut_cc") || lower.contains("lut_nc") -> "Fujifilm"
+        lower.contains("lut_log_") || lower.contains("lut_709") -> "RAW/Log"
+        lower.contains("lut_aiscene") -> "AI Scene"
+        lower.contains("lut_ai_mode") -> "AI Mode"
+        lower.contains("lut_cvstyle") -> "CV Style"
+        lower.contains("lut_n_temperature") || lower.contains("lut_n_tone") ||
+            lower.contains("lut_n_tune") || lower.contains("lut_n_vibrance") -> "Adjustment"
+        lower.contains("lut_l_") -> "Leica Film"
+        lower.contains("lut_effect_") -> "Creative Effects"
+        lower.contains("lut_portrait_") -> "Portrait Looks"
+        lower.contains("lut_video_") -> "Video Looks"
+        lower.contains("lut_normal_") -> "Color Film"
         lower.contains("lut_hassel_") || lower.contains("lut_hassel") -> "Hasselblad"
         lower.contains("lut_kodak_") || lower.contains("lut_kodak") -> "Kodak"
         lower.contains("lut_arri") || lower.contains("lut_alexa") -> "Cinema / Log"
@@ -4251,6 +4262,37 @@ fun ContentManagementScreen(onBack: () -> Unit) {
     var activeLutIds by remember { mutableStateOf(activeCustomCameraLutIds(context)) }
     var pendingDeleteLut by remember { mutableStateOf<CustomCameraLut?>(null) }
     var isImportingLut by remember { mutableStateOf(false) }
+    var isInstallingLicensedPack by remember { mutableStateOf(false) }
+
+    val licensedPackPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            isInstallingLicensedPack = true
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    installLicensedCameraAssetPack(context, uri)
+                }
+                luts = loadCustomCameraLuts(context)
+                activeLutIds = activeCustomCameraLutIds(context)
+                Toast.makeText(
+                    context,
+                    "Installed " + result.importedPngLuts + " PNG LUTs · " +
+                        result.cameraRecipeCount + " recipes · " +
+                        result.watermarkTemplateCount + " watermark templates · " +
+                        result.processorLibraryCount + " native libraries · " +
+                        result.modelAssetCount + " models",
+                    Toast.LENGTH_LONG
+                ).show()
+            } catch (failure: Throwable) {
+                Toast.makeText(
+                    context,
+                    "Licensed pack install failed: " + (failure.message ?: "unknown error"),
+                    Toast.LENGTH_LONG
+                ).show()
+            } finally {
+                isInstallingLicensedPack = false
+            }
+        }
+    }
 
     val lutPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
@@ -4301,9 +4343,22 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                 placeholder = "Tìm LUT theo tên hoặc nhóm"
             )
             FujiKey(
+                if (isInstallingLicensedPack) "INSTALLING LICENSED PACK…" else "+ INSTALL FULL LICENSED FILTER / WATERMARK PACK",
+                onClick = {
+                    licensedPackPicker.launch(arrayOf("application/zip", "application/octet-stream", "*/*"))
+                },
+                enabled = !isInstallingLicensedPack && !isImportingLut,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                "Installs 1_LUT, 2_BO_LOC, 3_XU_LY_BO_LOC and 4_WATERMARK into private app storage. Verified PNG/CLU1 LUTs are registered with the live preview and photo-export pipeline.",
+                color = FujiSkin.muted,
+                fontSize = 9.sp
+            )
+            FujiKey(
                 if (isImportingLut) "ĐANG NHẬP LUT…" else "+ IMPORT LUT",
                 onClick = { lutPicker.launch(arrayOf("*/*")) },
-                enabled = !isImportingLut,
+                enabled = !isImportingLut && !isInstallingLicensedPack,
                 modifier = Modifier.fillMaxWidth()
             )
             if (luts.isEmpty()) {

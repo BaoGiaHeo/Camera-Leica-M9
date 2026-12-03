@@ -653,6 +653,7 @@ fun CameraScreen(
     ratioIdx: Int,
     onRatio: (Int) -> Unit,
     performanceMode: Boolean = false,
+    thermalStatus: Int = PowerManager.THERMAL_STATUS_NONE,
     onOpenWatermarkPanel: () -> Unit = {},
     cameraScreenVisible: Boolean = true
 ) {
@@ -1272,6 +1273,7 @@ fun CameraScreen(
     var previewEffectBloom by remember { mutableStateOf(false) }
     val previewFreezeBlockInteraction = remember { MutableInteractionSource() }
     var isProcessing by remember { mutableStateOf(false) }
+    val isProcessingState = rememberUpdatedState(isProcessing)
     var livePhotoCaptureInProgress by remember { mutableStateOf(false) }
     var processingProgress by remember { mutableIntStateOf(0) }
     var noiseReductionProgress by remember { mutableIntStateOf(0) }
@@ -1282,7 +1284,11 @@ fun CameraScreen(
     var multiFrameCapturedFrames by remember { mutableIntStateOf(0) }
     var multiFrameTargetFrames by remember { mutableIntStateOf(5) }
     var processingElapsedSeconds by remember { mutableIntStateOf(0) }
-    var thermalStatusCode by remember { mutableIntStateOf(PowerManager.THERMAL_STATUS_NONE) }
+    var thermalStatusCode by remember { mutableIntStateOf(thermalStatus) }
+    val thermalStatusState = rememberUpdatedState(thermalStatusCode)
+    LaunchedEffect(thermalStatus) {
+        thermalStatusCode = thermalStatus
+    }
     // Upgrade legacy selections into LunaDream 1.0 / 2.0.
     var lunaDreamMode by remember {
         mutableStateOf(normalizeLunaDreamModeId(appPrefs.getString("lunadream_mode", "off")))
@@ -1407,17 +1413,14 @@ fun CameraScreen(
         }
     }
     LaunchedEffect(Unit) {
-        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+        // MainActivity owns the single PowerManager thermal listener. This loop only
+        // refreshes battery temperature; it no longer polls/duplicates thermal state.
         while (true) {
             val batteryIntent = runCatching {
                 context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
             }.getOrNull()
             val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
             if (tempTenths >= 0) measuredBatteryTempC = (tempTenths / 10f).roundToInt()
-            thermalStatusCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                runCatching { powerManager?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE }
-                    .getOrDefault(PowerManager.THERMAL_STATUS_NONE)
-            } else PowerManager.THERMAL_STATUS_NONE
             delay(5_000L)
         }
     }
@@ -2224,28 +2227,35 @@ fun CameraScreen(
             implementationMode = PreviewView.ImplementationMode.COMPATIBLE
         }
     }
-    LaunchedEffect(cameraScreenVisible, previewUseCase, analysisUseCase, analysisFrameAnalyzer, previewView) {
+    LaunchedEffect(cameraScreenVisible, isProcessing, previewUseCase, analysisUseCase, analysisFrameAnalyzer, previewView) {
         val activePreview = previewUseCase
         if (cameraScreenVisible) {
             runCatching { activePreview?.setSurfaceProvider(previewView.surfaceProvider) }
                 .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not resume preview surface", it) }
+        } else {
+            // Keep the camera bound for a quick return, but remove the hidden preview surface.
+            runCatching { activePreview?.setSurfaceProvider(null) }
+                .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause preview surface", it) }
+        }
+
+        val shouldRunAnalysis = cameraScreenVisible && !isProcessing
+        if (shouldRunAnalysis) {
             val analyzer = analysisFrameAnalyzer
             if (analyzer != null) {
                 runCatching { analysisUseCase?.setAnalyzer(analysisExecutor, analyzer) }
                     .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not resume image analysis", it) }
             }
         } else {
-            // Camera stays bound for a quick return, but its hidden preview surface and
-            // per-frame analyzer stop consuming camera/GPU/CPU resources while covered.
-            runCatching { activePreview?.setSurfaceProvider(null) }
-                .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause preview surface", it) }
+            // Still capture/preview remains bound. Pause secondary YUV analysis while
+            // Settings cover the camera or LunaDream/Night Shot is consuming CPU.
             runCatching { analysisUseCase?.clearAnalyzer() }
                 .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause image analysis", it) }
         }
         CrashContextDiagnostics.recordUiEvent(
             "CAMERA_VISIBILITY visible=" + cameraScreenVisible +
+                " processing=" + isProcessing +
                 " previewSurface=" + (cameraScreenVisible && activePreview != null) +
-                " analysisAttached=" + (cameraScreenVisible && analysisFrameAnalyzer != null && analysisUseCase != null)
+                " analysisAttached=" + (shouldRunAnalysis && analysisFrameAnalyzer != null && analysisUseCase != null)
         )
     }
     val digitalZoomPreviewEffect = remember(previewView) { DigitalZoomPreviewEffect() }
@@ -3458,7 +3468,7 @@ fun CameraScreen(
                     try {
                         // Keep PreviewView/session alive under Settings, but suspend costly
                         // ML face detection, histogram and peaking analysis while covered.
-                        if (!cameraScreenVisibleState.value) return@Analyzer
+                        if (!cameraScreenVisibleState.value || isProcessingState.value) return@Analyzer
                         // Deep Camera2 ZSL ingestion stays disabled with deepBurstEligible=false.
                         // Copying YUV frames every 160 ms had no active consumer and wasted CPU/RAM.
                         val activeFaceDetector = faceDetector.current()
@@ -3468,11 +3478,10 @@ fun CameraScreen(
                             shouldRunFaceDetectionFrame(
                                 nowMs = faceDetectionNowMs,
                                 lastStartedAtMs = lastFaceDetectionStartAtMs,
-                                maxFramesPerSecond = if (performanceModeState.value) {
-                                    CameraAnalysisPolicy.PERFORMANCE_FACE_DETECTION_FPS
-                                } else {
-                                    CameraAnalysisPolicy.NORMAL_FACE_DETECTION_FPS
-                                }
+                                maxFramesPerSecond = CameraAnalysisPolicy.faceDetectionFramesPerSecond(
+                                    thermalStatus = thermalStatusState.value,
+                                    performanceMode = performanceModeState.value
+                                )
                             ) &&
                             faceDetectionBusy.compareAndSet(false, true)
                         ) {
@@ -3612,7 +3621,8 @@ fun CameraScreen(
                             }
                         }
                         val now = SystemClock.elapsedRealtime()
-                        if (now - lastAnalysis >= CameraAnalysisPolicy.PREVIEW_LUMA_SAMPLE_INTERVAL_MS) {
+                        val analysisThermalStatus = thermalStatusState.value
+                        if (now - lastAnalysis >= CameraAnalysisPolicy.previewLumaSampleIntervalMs(analysisThermalStatus)) {
                             lastAnalysis = now
                             if (now - lastLensCheckAt >= 2_000L) {
                                 lastLensCheckAt = now
@@ -3639,7 +3649,8 @@ fun CameraScreen(
                                 val sampleStep = CameraAnalysisPolicy.previewLumaSampleStep(
                                     image.width,
                                     image.height,
-                                    renderZebra || renderFocusPeaking
+                                    renderZebra || renderFocusPeaking,
+                                    analysisThermalStatus
                                 )
                                 val edges: MutableList<Offset> =
                                     if (renderFocusPeaking) ArrayList(250) else mutableListOf()
@@ -3749,7 +3760,7 @@ fun CameraScreen(
                     }
                 }
                 analysisFrameAnalyzer = analysisFrameHandler
-                if (cameraScreenVisibleState.value) {
+                if (cameraScreenVisibleState.value && !isProcessingState.value) {
                     analysis.setAnalyzer(analysisExecutor, analysisFrameHandler)
                 } else {
                     analysis.clearAnalyzer()

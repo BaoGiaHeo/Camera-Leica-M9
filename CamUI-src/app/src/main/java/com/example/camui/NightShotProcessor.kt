@@ -2587,6 +2587,7 @@ object NightShotProcessor {
         val workerCount = activeWorkerCount(workers).coerceIn(1, rowsPerStripe)
         val carryRow = IntArray(width)
         val sourceRows = IntArray((rowsPerStripe + 1) * width)
+        val outputRows = IntArray(rowsPerStripe * width)
         bitmap.getPixels(carryRow, 0, width, 0, 0, width, 1)
 
         fun luma(pixel: Int): Float =
@@ -2597,7 +2598,6 @@ object NightShotProcessor {
         for (top in 0 until height step rowsPerStripe) {
             val rowCount = min(rowsPerStripe, height - top)
             val availableRows = min(rowCount + 1, height - top)
-            val outputRows = IntArray(rowCount * width)
             bitmap.getPixels(sourceRows, 0, width, 0, top, width, availableRows)
 
             val jobs = (0 until workerCount).mapNotNull { worker ->
@@ -2626,10 +2626,12 @@ object NightShotProcessor {
                                     else sourceRows[previousOffset + (x - 1).coerceAtLeast(0)])
                                 val upRight = luma(if (localY == 0) carryRow[(x + 1).coerceAtMost(width - 1)]
                                     else sourceRows[previousOffset + (x + 1).coerceAtMost(width - 1)])
-                                val downLeft = luma(if (hasNextSourceRow) sourceRows[nextOffset + (x - 1).coerceAtLeast(0)]
-                                    else center)
-                                val downRight = luma(if (hasNextSourceRow) sourceRows[nextOffset + (x + 1).coerceAtMost(width - 1)]
-                                    else center)
+                                val leftX = (x - 1).coerceAtLeast(0)
+                                val rightX = (x + 1).coerceAtMost(width - 1)
+                                val downLeft = luma(if (hasNextSourceRow) sourceRows[nextOffset + leftX]
+                                    else sourceRows[rowOffset + leftX])
+                                val downRight = luma(if (hasNextSourceRow) sourceRows[nextOffset + rightX]
+                                    else sourceRows[rowOffset + rightX])
                                 val diagonalMean = (upLeft + upRight + downLeft + downRight) * 0.25f
                                 val localMin = minOf(
                                     centerLuma, leftLuma, rightLuma, upLuma, downLuma,

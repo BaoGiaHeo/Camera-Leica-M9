@@ -5460,9 +5460,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             isProcessing = false
                             return
                         }
-                        // For RAW+JPEG, release only when the JPEG callback arrives; the earlier
-                        // RAW_SENSOR callback above deliberately keeps the graph lease active.
-                        captureSubmissionInFlight = false
+                        // The callback counter above releases the graph only after every
+                        // expected RAW/JPEG output callback has completed, in either callback order.
                         if (captureNightShotExtension) {
                             nightShotCaptureInProgress = false
                         }

@@ -2422,6 +2422,7 @@ fun CameraScreen(
         snapshotFlow {
             isCameraGraphBusy(
                 captureSubmissionInFlight = captureSubmissionInFlight,
+                burstMode = burstMode,
                 processing = isProcessing,
                 multiFrameHoldActive = multiFrameHoldActive,
                 nightShotCaptureInProgress = nightShotCaptureInProgress,

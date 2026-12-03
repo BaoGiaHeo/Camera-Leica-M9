@@ -2433,7 +2433,7 @@ internal fun installLicensedCameraAssetPack(
     var seenRoots = HashSet<String>()
     check(staging.mkdirs()) { "Cannot create licensed asset staging directory." }
 
-    try {
+    return try {
         val rawInput = context.contentResolver.openInputStream(uri)
             ?: error("Cannot open licensed resource ZIP.")
         rawInput.use { source ->

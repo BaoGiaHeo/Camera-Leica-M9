@@ -40,6 +40,19 @@ class XPro3ModePolicyTest {
         assertFalse(XPro3ModePolicy.isFujifilmLook("camera_lut:custom-id", "Leica"))
     }
 
+    @Test fun onlyLicensedFujifilmPngLutsEnterHalfMode() {
+        val imported = listOf(
+            "camera_lut:cc-id" to "Fujifilm",
+            "camera_lut:nc-id" to "Fujifilm",
+            "camera_lut:autumn-id" to "Other",
+            "camera_lut:sony-id" to "Sony"
+        )
+        assertEquals(
+            imported.take(2),
+            imported.filter { (id, category) -> XPro3ModePolicy.isFujifilmLook(id, category) }
+        )
+    }
+
     @Test fun xProDisablesComputationalCaptureModes() {
         assertFalse(XPro3ModePolicy.allowsLunaDream(true))
         assertFalse(XPro3ModePolicy.allowsNightShot(true))

@@ -43,9 +43,16 @@ internal object WatermarkFinalizer {
                 kotlin.math.abs(preferences.getFloat("nightshot_tone_pad_y", 0f).coerceIn(-1f, 1f) * toneIntensity) > 0.001f
             )
         val filterRequested = applyFilter && (
-            !selectedFilter.equals("None", ignoreCase = true) ||
+            !isNeutralFilmLookPreset(selectedFilter) ||
                 tonePadHasAdjustment
             )
+        // A watermark-only recovery may preserve the photo, but it must never be reported
+        // as a successful filtered export when the requested LUT/tone operation failed.
+        var filterCommitted = !filterRequested
+        val filterCommitCallback: ((Boolean) -> Unit)? = { committed ->
+            filterCommitted = committed
+            onFilterCommitted?.invoke(committed)
+        }
         val existing = ImageSink.readWatermarkMarker(context, uri)
         val existingPhotoContentPixels = if (
             enabled && !filterRequested && requirePhotoContentRect && existing == "FM-WM=1"
@@ -97,7 +104,7 @@ internal object WatermarkFinalizer {
                 applyFilter = applyFilter,
                 captureTimestampMillis = captureTimestampMillis,
                 onStageDuration = onStageDuration,
-                onFilterCommitted = onFilterCommitted,
+                onFilterCommitted = filterCommitCallback,
                 forceSkipWatermark = forceSkipWatermark
             )
         }.onFailure {
@@ -163,6 +170,18 @@ internal object WatermarkFinalizer {
             "FINALIZER_OK uri=$uri marker=$actual rendered=$rendered pixelVerified=$pixelVerified " +
                 "photoContentPixels=${finalPhotoContentPixels ?: -1L}"
         )
+        if (!isFinalPhotoOutputAccepted(
+                watermarkVerified = verified,
+                filterRequested = filterRequested,
+                filterCommitted = filterCommitted
+            )
+        ) {
+            val message = "CẢNH BÁO: watermark có thể đã được đóng nhưng bộ lọc được yêu cầu chưa được xác minh; " +
+                "filterRequested=$filterRequested filterCommitted=$filterCommitted rendered=$rendered"
+            CaptureDiagnostics.recordWarning(context, message)
+            Log.e(TAG, "$message uri=$uri")
+            return false
+        }
         return rendered && verified
     }
 }

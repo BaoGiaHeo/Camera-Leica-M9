@@ -48,7 +48,7 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 The current project configuration disables Release variants; do not use `:app:assembleRelease` for this branch.
 
-The branch-specific GitHub Actions workflow is `.github/workflows/build-fuji-6.6.7-dev.yml`. It verifies versionCode 66 / versionName 6.6.7 DEV, runs unit tests, assembles the Debug APK, checks APK package metadata and uploads the build artifact.
+The branch-specific GitHub Actions workflow is `.github/workflows/build-fuji-6.6.7-dev.yml` and is manually dispatched only (it does not build on every source push). It verifies versionCode 66 / versionName 6.6.7 DEV, runs unit tests, assembles the Debug APK, checks APK package metadata and uploads the build artifact.
 
 ## Validation status
 

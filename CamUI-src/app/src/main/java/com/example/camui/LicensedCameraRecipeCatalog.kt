@@ -109,6 +109,11 @@ private val recipeCategoryTranslations = mapOf(
     "波西米亚" to "Bohemian",
     "人文" to "Documentary",
     "美食" to "Food",
+    "35mm" to "35mm Film",
+    "CCD" to "CCD Film",
+    "Vlog" to "Vlog",
+    "复古LOMO" to "Retro LOMO",
+    "暗房特调" to "Darkroom Specials",
     "风景" to "Landscape",
     "复古LOMO" to "Retro LOMO",
     "宝丽来" to "Polaroid",
@@ -144,11 +149,14 @@ private val recipeGroupTranslations = mapOf(
     "柔焦梦幻" to "Soft Focus"
 )
 
-private fun recipeDisplayName(name: String, camera: String): String {
+private fun recipeDisplayName(name: String, camera: String, category: String): String {
     recipeNameTranslations[name]?.let { return it }
     val cameraLabel = recipeCameraNames[camera.lowercase(Locale.ROOT)]
     if (cameraLabel != null && name.matches(Regex("[A-Z0-9-]{2,8}"))) {
         return "$cameraLabel $name"
+    }
+    if (name.matches(Regex("[A-Z0-9_-]{2,10}"))) {
+        return translatedRecipeCategory(category) + " " + name.replace('_', ' ')
     }
     return name
         .replace(" · 相机", " · Camera")
@@ -178,6 +186,7 @@ internal fun loadLicensedCameraRecipeCatalog(context: Context): List<LicensedCam
                 if (id < 0) continue
                 val camera = item.optString("camera", "")
                 val sourceName = item.optString("name", "Recipe $id")
+                val categorySource = item.optString("category", "Other")
                 val paths = item.optJSONArray("paths") ?: JSONArray()
                 val previewRelative = paths.optString(0).takeIf {
                     it.isNotBlank() && !it.startsWith("/") && !it.split('/').any { part -> part == ".." }
@@ -196,9 +205,9 @@ internal fun loadLicensedCameraRecipeCatalog(context: Context): List<LicensedCam
                     LicensedCameraRecipe(
                         id = id,
                         sourceId = item.optInt("sourceId", id),
-                        displayName = recipeDisplayName(sourceName, camera),
+                        displayName = recipeDisplayName(sourceName, camera, categorySource),
                         sourceName = sourceName,
-                        category = translatedRecipeCategory(item.optString("category", "Other")),
+                        category = translatedRecipeCategory(categorySource),
                         groups = groups,
                         scene = translateRecipeScene(item.optString("scene", "")),
                         camera = recipeCameraNames[camera.lowercase(Locale.ROOT)] ?: camera,

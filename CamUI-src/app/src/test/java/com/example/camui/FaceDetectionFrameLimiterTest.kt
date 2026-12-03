@@ -68,6 +68,14 @@ class FaceDetectionFrameLimiterTest {
         )
         assertEquals(
             CameraAnalysisPolicy.PERFORMANCE_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_NONE, true)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.WARM_FACE_DETECTION_FPS,
+            CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_LIGHT, false)
+        )
+        assertEquals(
+            CameraAnalysisPolicy.PERFORMANCE_FACE_DETECTION_FPS,
             CameraAnalysisPolicy.faceDetectionFramesPerSecond(PowerManager.THERMAL_STATUS_LIGHT, true)
         )
         assertEquals(
@@ -91,6 +99,10 @@ class FaceDetectionFrameLimiterTest {
             CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_NONE)
         )
         assertEquals(
+            CameraAnalysisPolicy.LIGHT_LUMA_SAMPLE_INTERVAL_MS,
+            CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_LIGHT)
+        )
+        assertEquals(
             CameraAnalysisPolicy.MODERATE_LUMA_SAMPLE_INTERVAL_MS,
             CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_MODERATE)
         )
@@ -103,6 +115,12 @@ class FaceDetectionFrameLimiterTest {
             CameraAnalysisPolicy.previewLumaSampleIntervalMs(PowerManager.THERMAL_STATUS_CRITICAL)
         )
         assertEquals(8, CameraAnalysisPolicy.previewLumaSampleStep(640, 480, true))
+        assertEquals(
+            10,
+            CameraAnalysisPolicy.previewLumaSampleStep(
+                640, 480, true, PowerManager.THERMAL_STATUS_LIGHT
+            )
+        )
         assertEquals(
             12,
             CameraAnalysisPolicy.previewLumaSampleStep(

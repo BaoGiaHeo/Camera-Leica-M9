@@ -5,6 +5,22 @@ package com.example.camui
  * that the final 50/108MP target belongs to the photo and not to a watermark footer.
  * Ordinary captures are verified by the watermark marker and encoded pixel-region proof.
  */
+/** These labels represent the unmodified camera rendering, not a film-look transform. */
+internal fun isNeutralFilmLookPreset(preset: String?): Boolean {
+    val value = preset?.trim().orEmpty()
+    return value.isEmpty() ||
+        value.equals("None", ignoreCase = true) ||
+        value.equals("STD", ignoreCase = true) ||
+        value.equals("Standard", ignoreCase = true)
+}
+
+/** A saved JPEG is successful only when every requested image transform was committed. */
+internal fun isFinalPhotoOutputAccepted(
+    watermarkVerified: Boolean,
+    filterRequested: Boolean,
+    filterCommitted: Boolean
+): Boolean = watermarkVerified && (!filterRequested || filterCommitted)
+
 internal fun isWatermarkFinalizationVerified(
     watermarkEnabled: Boolean,
     expectedMarker: String,

@@ -87,17 +87,6 @@ class LunaDreamCapturePolicyTest {
     }
 
     @Test
-    fun rawDreamFormatMismatchGuardRejectsMissingRawJpegOutputInProMode() {
-        assertTrue(
-            LunaDreamCapturePolicy.shouldRejectRawDreamFormatMismatch(
-                cameraMode = "Pro",
-                rawDreamSelected = true,
-                imageCaptureUsesRawJpeg = false
-            )
-        )
-    }
-
-    @Test
     fun rawDreamFormatMismatchGuardProtectsTheProOnlyCameraMode() {
         assertTrue(
             LunaDreamCapturePolicy.shouldRejectRawDreamFormatMismatch(

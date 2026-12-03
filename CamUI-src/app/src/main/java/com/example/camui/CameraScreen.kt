@@ -5782,10 +5782,6 @@ withContext(Dispatchers.Main) {
                                                                 "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseLunaDream20 ->
                                                                 "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
-                                                            captureUseLunaDream20 ->
-                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
-                                                            captureUseLunaDream20 ->
-                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
                                                             captureUseMilkyWayStack ->
                                                                 "NightShotMode Milky Way: thu khung $expectedFrame/$maxFrames"
                                                             captureUseNightShot ->
@@ -6076,10 +6072,6 @@ withContext(Dispatchers.Main.immediate) {
                                                             "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
                                                         captureUseLunaDream20 ->
                                                             "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
-                                                        captureUseLunaDream20 ->
-                                                            "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
-                                                        captureUseLunaDream20 ->
-                                                            "LunaDream 2.0: căn chỉnh và phục hồi vi chi tiết " + stackedFrames.size + "/8 khung"
                                                         captureUseMilkyWayStack ->
                                                             "NightShotMode Milky Way: căn chỉnh và gộp " + stackedFrames.size + "/8 khung"
                                                         captureUseNightShot ->

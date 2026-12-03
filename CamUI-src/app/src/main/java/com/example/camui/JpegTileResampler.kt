@@ -17,6 +17,6 @@ internal fun lunaDreamTileResampler(modeId: String): JpegTileResampler = when (m
 /** Human-readable output engine name, kept separate from the model's merge algorithm. */
 internal fun lunaDreamUpscaleEngineName(modeId: String): String = when (lunaDreamTileResampler(modeId)) {
     JpegTileResampler.BILINEAR -> "Legacy"
-    JpegTileResampler.HQ_BICUBIC -> "HQ"
-    JpegTileResampler.LUNA_UP_LANCZOS3 -> "Luna UP"
+    JpegTileResampler.HQ_BICUBIC -> "LunaDream 1.0"
+    JpegTileResampler.LUNA_UP_LANCZOS3 -> "LunaDream 2.0"
 }

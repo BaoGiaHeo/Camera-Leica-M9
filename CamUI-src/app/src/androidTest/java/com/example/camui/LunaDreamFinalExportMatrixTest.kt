@@ -130,8 +130,19 @@ class LunaDreamFinalExportMatrixTest {
                                 if (watermarkEnabled) {
                                     assertTrue("Pixel watermark proof failed for $caseName",
                                         ImageSink.verifyStoredWatermark(context, uri))
+                                    val photoContentPixelsBeforeMetadata = PhotoOutputResolution
+                                        .readWatermarkedPhotoContentPixels(context, uri)
                                     assertNotNull("Photo-content rectangle missing for $caseName",
-                                        PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri))
+                                        photoContentPixelsBeforeMetadata)
+                                    assertTrue(
+                                        "Upright metadata finalization failed for $caseName",
+                                        finalizeCapturedImageMetadata(context, uri)
+                                    )
+                                    assertEquals(
+                                        "Photo-content proof changed after metadata finalization for $caseName",
+                                        photoContentPixelsBeforeMetadata,
+                                        PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, uri)
+                                    )
                                 }
                             } finally {
                                 resolver.delete(uri, null, null)

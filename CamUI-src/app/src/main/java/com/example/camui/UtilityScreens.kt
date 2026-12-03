@@ -2593,14 +2593,12 @@ internal fun installLicensedCameraAssetPack(
                 temporary.delete()
             }
             allIds.add(id)
-            // RAW/Log and mask/scene-specific tables remain in Content Management but
-            // are not activated as a general-purpose still-photo look by default.
-            val restricted = category.startsWith("RAW/Log", ignoreCase = true) ||
-                category.startsWith("AI Scene", ignoreCase = true) ||
-                category.startsWith("AI Mode", ignoreCase = true) ||
-                category.startsWith("CV Style", ignoreCase = true) ||
-                category.startsWith("Adjustment", ignoreCase = true)
-            if (!restricted) activeIds.add(id)
+            // Every verified 3D atlas is a real colour transform and can run through
+            // the shared preview/JPEG CubeLut pipeline. Keep only Log-domain looks out
+            // of the ordinary sRGB camera list; scene-labelled and adjustment LUTs are
+            // still explicit user-selectable colour looks, not hidden resources.
+            val requiresLogInput = category.startsWith("RAW/Log", ignoreCase = true)
+            if (!requiresLogInput) activeIds.add(id)
             editor.putString("camera_lut_name_" + id, name)
             editor.putString("camera_lut_category_" + id, category)
             editor.putString("camera_lut_source_file_" + id, relative)

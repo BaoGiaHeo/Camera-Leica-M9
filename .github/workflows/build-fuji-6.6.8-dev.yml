@@ -1,0 +1,86 @@
+name: Build Fujifilm Mode 6.6.8 HOTFIX
+
+'on':
+  workflow_dispatch:
+  push:
+    branches: [fuji-6.6.8]
+    paths:
+      - 'CamUI-src/**'
+      - '.github/workflows/build-fuji-6.6.8-dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuji-6.6.8-hotfix-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Unit tests and APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout 6.6.8 source
+        uses: actions/checkout@v4
+        with:
+          ref: fuji-6.6.8
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 17 SDK, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses --channel=3 >/dev/null
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1" \
+            --channel=3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Verify HOTFIX version configuration
+        working-directory: CamUI-src
+        run: |
+          grep -F 'versionCode = 67' app/build.gradle.kts
+          grep -F 'versionName = "6.6.8 HOTFIX"' app/build.gradle.kts
+
+      - name: Run unit tests and assemble APK
+        working-directory: CamUI-src
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify generated APK package version and checksum
+        run: |
+          set -euo pipefail
+          APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -F "versionCode='67' versionName='6.6.8 HOTFIX'" apk-badging.txt
+          sha256sum "$APK" | tee apk-sha256.txt
+
+      - name: Upload installable 6.6.8 HOTFIX APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fujifilm-Mode-6.6.8-HOTFIX
+          path: |
+            CamUI-src/app/build/outputs/apk/debug/app-debug.apk
+            apk-sha256.txt
+            apk-badging.txt
+          if-no-files-found: error
+          retention-days: 14

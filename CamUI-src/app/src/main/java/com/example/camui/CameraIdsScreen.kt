@@ -113,14 +113,17 @@ internal data class CameraIdScanResult(
     val unreadableIds: List<String> = emptyList(),
     val limitations: List<String> = emptyList(),
     val concurrentCameraSets: List<String> = emptyList()
-)
+) {
+    val uniqueIdCount: Int get() = records.map { it.cameraId }.distinct().size
+}
 
 internal fun cameraIdScanReport(result: CameraIdScanResult): String = buildString {
     appendLine("FUJIFILM MODE — CAMERA ID REPORT")
     appendLine("Nguồn: Camera2 public + physical + bounded OEM numeric probe · read-only")
     appendLine("Camera ID công khai: ${result.publicIdCount}")
     appendLine("Physical ID đã đọc: ${result.physicalIdCount}")
-    appendLine("Tổng entry: ${result.records.size}")
+    appendLine("ID duy nhất: ${result.uniqueIdCount}")
+    appendLine("Tổng entry/quan hệ cha-con: ${result.records.size}")
     appendLine("Quét số: ${result.numericProbeRange} · đã thử ${result.numericProbeAttempts} · tìm thấy ${result.numericProbeFoundIds.size}")
     if (result.numericProbeFoundIds.isNotEmpty()) {
         appendLine("ID dò sâu: ${result.numericProbeFoundIds.joinToString()}")
@@ -344,7 +347,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
         } else {
             CameraIdInfoPanel {
                 Text(
-                    "TỔNG ĐỌC ĐƯỢC: ${records.size} CAMERA ID",
+                    "ID DUY NHẤT ĐỌC ĐƯỢC: ${scanResult?.uniqueIdCount ?: 0}",
                     color = Color(0xFF83E4DD),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black

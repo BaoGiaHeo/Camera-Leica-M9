@@ -616,7 +616,7 @@ internal object WatermarkRenderer {
         val filter = metadata.filterName.takeIf { settings.fields.filter && it.isNotBlank() }
         if (filter != null) {
             drawMeasuredText(
-                canvas, filter.uppercase(Locale.ROOT), right, footer.centerY,
+                canvas, filter.uppercase(java.util.Locale.ROOT), right, footer.centerY,
                 s * 0.34f, s * 0.014f,
                 fonts.medium, secondary, fonts.mediumCapRatio, Paint.Align.RIGHT
             )

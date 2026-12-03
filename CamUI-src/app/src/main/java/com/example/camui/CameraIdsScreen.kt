@@ -65,6 +65,9 @@ import kotlin.math.sqrt
  */
 internal data class CameraIdRecord(
     val cameraId: String,
+    val source: String = "Không công bố",
+    val parentId: String? = null,
+    val standaloneAccess: String = "Chưa xác minh",
     val facing: String = "Không công bố",
     val hardwareLevel: String = "Không công bố",
     val focalLengths: List<String> = emptyList(),
@@ -83,6 +86,9 @@ internal data class CameraIdRecord(
 ) {
     fun toReportText(): String = buildString {
         appendLine("Camera ID: " + cameraId)
+        appendLine("Source: " + source)
+        parentId?.let { appendLine("Logical parent: " + it) }
+        appendLine("Standalone access: " + standaloneAccess)
         appendLine("Facing: " + facing)
         appendLine("Hardware level: " + hardwareLevel)
         appendLine("Focal length: " + focalLengths.joinToString(", ").ifBlank { "Không công bố" })
@@ -103,112 +109,92 @@ internal data class CameraIdRecord(
 
 internal data class CameraIdScanResult(
     val records: List<CameraIdRecord>,
-    val error: String? = null
+    val error: String? = null,
+    val publicIdCount: Int = records.size,
+    val physicalIdCount: Int = 0,
+    val numericProbeRange: String = "0..511",
+    val numericProbeAttempts: Int = 0,
+    val numericProbeFoundIds: List<String> = emptyList(),
+    val limitations: List<String> = emptyList(),
+    val concurrentCameraSets: List<String> = emptyList()
 )
 
 internal fun cameraIdScanReport(result: CameraIdScanResult): String = buildString {
     appendLine("FUJIFILM MODE — CAMERA ID REPORT")
-    appendLine("Nguồn: Android Camera2 API · read-only")
-    appendLine("Số Camera ID Android công bố: " + result.records.size)
-    appendLine("Camera logic có thể đại diện cho nhiều camera vật lý.")
-    result.error?.let { appendLine("Lỗi quét: " + it) }
-    if (result.records.isEmpty() && result.error == null) {
-        appendLine("Android không công bố Camera ID nào.")
+    appendLine("Nguồn: Camera2 public + physical + bounded OEM numeric probe · read-only")
+    appendLine("Camera ID công khai: ${result.publicIdCount}")
+    appendLine("Physical ID đã đọc: ${result.physicalIdCount}")
+    appendLine("Tổng entry: ${result.records.size}")
+    appendLine("Quét số: ${result.numericProbeRange} · đã thử ${result.numericProbeAttempts} · tìm thấy ${result.numericProbeFoundIds.size}")
+    if (result.numericProbeFoundIds.isNotEmpty()) {
+        appendLine("ID dò sâu: ${result.numericProbeFoundIds.joinToString()}")
     }
+    result.error?.let { appendLine("Lỗi quét: " + it) }
     result.records.forEachIndexed { index, record ->
         appendLine()
         appendLine("[${index + 1}]")
         appendLine(record.toReportText())
     }
+    result.limitations.forEach { appendLine("LIMIT: " + it) }
+    if (result.concurrentCameraSets.isNotEmpty()) {
+        appendLine("Concurrent camera ID sets:")
+        result.concurrentCameraSets.forEach { appendLine("  " + it) }
+    }
 }.trimEnd()
 
 internal object CameraIdScanner {
     fun scan(context: Context): CameraIdScanResult {
-        val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager
-            ?: return CameraIdScanResult(emptyList(), "CameraManager không khả dụng trên thiết bị này.")
         return try {
-            val ids = manager.cameraIdList
-            val records = ids.map { id ->
-                try {
-                    readCamera(manager, id)
-                } catch (failure: SecurityException) {
-                    CameraIdRecord(cameraId = id, error = "Không đủ quyền đọc camera: " + failure.message.orEmpty())
-                } catch (failure: Exception) {
-                    CameraIdRecord(
-                        cameraId = id,
-                        error = failure.javaClass.simpleName + ": " + failure.message.orEmpty()
-                    )
-                }
-            }
-            CameraIdScanResult(records)
-        } catch (failure: SecurityException) {
-            CameraIdScanResult(emptyList(), "Ứng dụng chưa được cấp quyền CAMERA.")
-        } catch (failure: CameraAccessException) {
-            CameraIdScanResult(emptyList(), "Camera2 không truy cập được danh sách: " + failure.message.orEmpty())
-        } catch (failure: Exception) {
-            CameraIdScanResult(emptyList(), failure.javaClass.simpleName + ": " + failure.message.orEmpty())
-        }
-    }
-
-    private fun readCamera(manager: CameraManager, id: String): CameraIdRecord {
-        val c = manager.getCameraCharacteristics(id)
-        val sensor = c.get(CameraCharacteristics.SENSOR_INFO_PHYSICAL_SIZE)
-        val pixels = c.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
-        val focal = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
-            ?.filter { it.isFinite() && it > 0f }
-            ?.toList()
-            .orEmpty()
-        val apertures = c.get(CameraCharacteristics.LENS_INFO_AVAILABLE_APERTURES)
-            ?.filter { it.isFinite() && it > 0f }
-            ?.toList()
-            .orEmpty()
-        val pixelSize = if (sensor != null && pixels != null && pixels.width > 0) {
-            sensor.width * 1000f / pixels.width
-        } else null
-        val angle = if (sensor != null && focal.isNotEmpty() && focal.first() > 0f) {
-            val diagonal = sqrt(
-                sensor.width.toDouble() * sensor.width.toDouble() +
-                    sensor.height.toDouble() * sensor.height.toDouble()
+            val hardware = CameraHardwareScanner.scan(
+                context = context,
+                numericProbeRange = CameraIdDeepProbePolicy.DEFAULT_RANGE
             )
-            Math.toDegrees(2.0 * atan(diagonal / (2.0 * focal.first().toDouble())))
-        } else null
-        val equivalent35mm = if (sensor != null && sensor.width > 0f && focal.isNotEmpty()) {
-            focal.first() * (36f / sensor.width)
-        } else null
-        val streamMap = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
-        val rawSizes = streamMap?.getOutputSizes(ImageFormat.RAW_SENSOR)
-            ?.take(12)
-            ?.map { size -> size.width.toString() + "×" + size.height.toString() }
-            .orEmpty()
-        val physicalIds = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            runCatching { c.physicalCameraIds.toList().sorted() }.getOrDefault(emptyList())
-        } else emptyList()
-        val flashAvailable = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE)
-        return CameraIdRecord(
-            cameraId = id,
-            facing = cameraFacingLabel(c.get(CameraCharacteristics.LENS_FACING)),
-            hardwareLevel = cameraHardwareLevelLabel(c.get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)),
-            focalLengths = focal.map { String.format(Locale.US, "%.2f mm", it) },
-            apertures = apertures.map { String.format(Locale.US, "f/%.2f", it) },
-            sensorSize = sensor?.let {
-                String.format(Locale.US, "%.2f × %.2f mm", it.width, it.height)
-            } ?: "Không công bố",
-            pixelArray = pixels?.let { it.width.toString() + "×" + it.height } ?: "Không công bố",
-            pixelSizeMicrometers = pixelSize?.let { String.format(Locale.US, "%.2f µm", it) }
-                ?: "Không công bố",
-            angleOfView = angle?.let { String.format(Locale.US, "%.1f°", it) } ?: "Không công bố",
-            equivalent35mm = equivalent35mm?.let { String.format(Locale.US, "%.1f mm", it) }
-                ?: "Không công bố",
-            flash = flashAvailable?.let { if (it) "Có" else "Không" } ?: "Không công bố",
-            aeModes = c.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_MODES)
-                ?.map(::cameraAeModeLabel)
-                .orEmpty(),
-            rawSizes = rawSizes,
-            physicalCameraIds = physicalIds,
-            capabilities = c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                ?.map(::cameraCapabilityLabel)
-                .orEmpty()
-        )
+            val records = hardware.entries.map { entry ->
+                CameraIdRecord(
+                    cameraId = entry.id,
+                    source = entry.source,
+                    parentId = entry.parentId,
+                    standaloneAccess = entry.standaloneAccess,
+                    facing = entry.facing,
+                    hardwareLevel = entry.hardwareLevel,
+                    focalLengths = entry.focalLengths
+                        .takeIf { it.isNotBlank() && it != "Không công bố" }
+                        ?.let(::listOf).orEmpty(),
+                    apertures = entry.apertures
+                        .takeIf { it.isNotBlank() && it != "Không công bố" }
+                        ?.let(::listOf).orEmpty(),
+                    sensorSize = entry.sensorSizeMm,
+                    pixelArray = entry.sensorPixels,
+                    angleOfView = "Không công bố",
+                    equivalent35mm = entry.equivalent35mm?.let {
+                        String.format(Locale.US, "%.1f mm", it)
+                    } ?: "Không công bố",
+                    flash = if (entry.hasFlash) "Có" else "Không / không công bố",
+                    aeModes = entry.autoExposureModes,
+                    rawSizes = listOf(entry.rawMax),
+                    physicalCameraIds = entry.physicalIds,
+                    capabilities = entry.capabilities,
+                    error = null
+                )
+            }
+            CameraIdScanResult(
+                records = records,
+                publicIdCount = hardware.publicIdCount,
+                physicalIdCount = hardware.physicalIdCount,
+                numericProbeRange = hardware.numericProbeRange,
+                numericProbeAttempts = hardware.numericProbeAttempts,
+                numericProbeFoundIds = hardware.numericProbeFoundIds,
+                limitations = hardware.limitations,
+                concurrentCameraSets = hardware.concurrentCameraSets
+            )
+        } catch (failure: SecurityException) {
+            CameraIdScanResult(emptyList(), "Không đủ quyền CAMERA: " + failure.message.orEmpty())
+        } catch (failure: Exception) {
+            CameraIdScanResult(
+                emptyList(),
+                failure.javaClass.simpleName + ": " + failure.message.orEmpty()
+            )
+        }
     }
 }
 
@@ -304,7 +290,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
             Column(Modifier.weight(1f)) {
                 Text("CAMERA ID SCANNER", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black)
                 Text(
-                    "ANDROID CAMERA2 · READ ONLY",
+                    "CAMERA2 + PHYSICAL + OEM DEEP PROBE · READ ONLY",
                     color = Color(0xFF83DCD7),
                     fontSize = 8.sp,
                     fontWeight = FontWeight.Bold,
@@ -353,13 +339,14 @@ fun CameraIdsScreen(onBack: () -> Unit) {
         } else {
             CameraIdInfoPanel {
                 Text(
-                    "ANDROID CÔNG BỐ: ${records.size} CAMERA ID",
+                    "TỔNG ĐỌC ĐƯỢC: ${records.size} CAMERA ID",
                     color = Color(0xFF83E4DD),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Black
                 )
                 Text(
-                    "ID được giữ nguyên dạng chuỗi. Một logical camera có thể công bố thêm nhiều physical camera IDs.",
+                    "Public: ${scanResult?.publicIdCount ?: 0} · Physical: ${scanResult?.physicalIdCount ?: 0} · Probe: ${scanResult?.numericProbeFoundIds?.size ?: 0} ID mới từ dải 0–511.",
+
                     color = Color(0xFFB8C2C4),
                     fontSize = 9.sp
                 )
@@ -452,6 +439,9 @@ private fun CameraIdRecordCard(record: CameraIdRecord) {
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text("CAMERA ID = ${record.cameraId}", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp)
+        Text(record.source, color = Color(0xFF83E4DD), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        record.parentId?.let { Text("Logical parent: " + it, color = Color(0xFFC4CDCF), fontSize = 9.sp) }
+        Text("Mở độc lập: " + record.standaloneAccess, color = Color(0xFFFFD28B), fontSize = 9.sp)
         Text(
             "Facing: ${record.facing}    ·    Hardware: ${record.hardwareLevel}",
             color = Color(0xFF83E4DD),

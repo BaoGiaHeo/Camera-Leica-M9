@@ -1181,8 +1181,8 @@ fun CameraScreen(
     val zoomBarDrawRatio = remember { mutableFloatStateOf(zoomSel) }
     val zoomBarRequests = remember { Channel<Pair<Float, Boolean>>(Channel.CONFLATED) }
     // Internal generation token for camera zoom transactions; retained independently of UI bars.
-    var zoomInteractionGeneration by remember { mutableIntStateOf(0) }
-    var zoomSliderCommitJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val zoomInteractionGeneration = remember { intArrayOf(0) }
+    val zoomSliderCommitJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     LaunchedEffect(actualZoomRatio) {
         zoomBarDrawRatio.floatValue = actualZoomRatio
     }
@@ -1202,7 +1202,7 @@ fun CameraScreen(
         appPrefs.registerOnSharedPreferenceChangeListener(preferenceListener)
         onDispose { appPrefs.unregisterOnSharedPreferenceChangeListener(preferenceListener) }
     }
-    var zoomHoldDirection by remember { mutableIntStateOf(0) }
+    val zoomHoldDirection = remember { intArrayOf(0) }
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
     var lensTransitionVisible by remember { mutableStateOf(false) }
     var lensTransitionLabel by remember { mutableStateOf("") }
@@ -1425,7 +1425,7 @@ fun CameraScreen(
     var evIndex by remember { mutableIntStateOf(appPrefs.getInt("pro_ev_index", 0)) }
     val evDragPositionState = remember { mutableFloatStateOf(evIndex.toFloat()) }
     val pendingEvIndex = remember { intArrayOf(evIndex) }
-    var lastEvCommandAtMs by remember { mutableLongStateOf(0L) }
+    val lastEvCommandAtMs = remember { longArrayOf(0L) }
     var evCommandJob by remember { mutableStateOf<Job?>(null) }
     val evDisplayIndex by animateFloatAsState(
         targetValue = evIndex.toFloat(),
@@ -1570,7 +1570,7 @@ fun CameraScreen(
             runCatching { active.cameraControl.setExposureCompensationIndex(safeIndex) }
                 .onFailure { android.util.Log.w("FUJI_EV", "Could not apply EV index=$safeIndex", it) }
         }
-        lastEvCommandAtMs = SystemClock.elapsedRealtime()
+        lastEvCommandAtMs[0] = SystemClock.elapsedRealtime()
         if (persist) {
             // Publish one stable camera/UI value only after the drag ends.
             evIndex = safeIndex
@@ -1583,7 +1583,7 @@ fun CameraScreen(
     fun queueEvCommand(index: Int) {
         pendingEvIndex[0] = index
         evDragPositionState.floatValue = index.toFloat()
-        val elapsed = SystemClock.elapsedRealtime() - lastEvCommandAtMs
+        val elapsed = SystemClock.elapsedRealtime() - lastEvCommandAtMs[0]
         val waitMs = (Tuning.CAMERA_SLIDER_COMMAND_INTERVAL_MS - elapsed).coerceAtLeast(0L)
         if (waitMs == 0L) {
             evCommandJob?.cancel()
@@ -2074,7 +2074,7 @@ fun CameraScreen(
         val startedAt = SystemClock.elapsedRealtime()
         var acknowledged = false
         while (SystemClock.elapsedRealtime() - startedAt < 500L) {
-            if (camera !== active || zoomInteractionGeneration != userGeneration) break
+            if (camera !== active || zoomInteractionGeneration[0] != userGeneration) break
             val observed = zoomFromCaptureResult
             if (isZoomWithinRestoreTolerance(observed, expected)) {
                 acknowledged = true
@@ -2084,7 +2084,7 @@ fun CameraScreen(
         }
         if (camera === active && zoomRestoreBindGeneration == cameraBindGeneration) {
             val observed = zoomFromCaptureResult
-            if (zoomInteractionGeneration == userGeneration) {
+            if (zoomInteractionGeneration[0] == userGeneration) {
                 if (acknowledged) {
                     android.util.Log.i(
                         "FUJI_ZOOM_RESTORE",
@@ -2108,7 +2108,7 @@ fun CameraScreen(
                     )
                 }
             } else {
-                android.util.Log.d("FUJI_ZOOM_RESTORE", "SKIP userInteractionChanged generation=$zoomInteractionGeneration")
+                android.util.Log.d("FUJI_ZOOM_RESTORE", "SKIP userInteractionChanged generation=${zoomInteractionGeneration[0]}")
             }
             zoomRestorePending = false
         }
@@ -2117,7 +2117,7 @@ fun CameraScreen(
     LaunchedEffect(zoomFromCaptureResult, cameraBindGeneration) {
         val observed = zoomFromCaptureResult
         if (!observed.isFinite() || camera == null || zoomRestorePending) return@LaunchedEffect
-        if (zoomHoldDirection != 0 || zoomAnimationJob?.isActive == true || digitalZoomCropScale > 1.001f) {
+        if (zoomHoldDirection[0] != 0 || zoomAnimationJob?.isActive == true || digitalZoomCropScale > 1.001f) {
             return@LaunchedEffect
         }
         val drift = kotlin.math.abs(observed - zoomSel)
@@ -3890,7 +3890,7 @@ fun CameraScreen(
                 zoomFromCaptureResult = Float.NaN
                 zoomRestoreExpectedCameraRatio = restoredPlan.cameraControlZoomRatio
                 zoomRestoreBindGeneration = bindGeneration
-                zoomRestoreInteractionGeneration = zoomInteractionGeneration
+                zoomRestoreInteractionGeneration = zoomInteractionGeneration[0]
                 zoomRestorePending = true
                 runCatching { bound.cameraControl.setZoomRatio(restoredPlan.cameraControlZoomRatio) }
                 val capabilities = runCatching {
@@ -7264,19 +7264,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         }
     }
 
-    var zoomHoldLastFrameNanos by remember { mutableLongStateOf(0L) }
-    var zoomHoldStartedNanos by remember { mutableLongStateOf(0L) }
+    val zoomHoldTimingNanos = remember { LongArray(2) }
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
         val now = SystemClock.elapsedRealtimeNanos()
-        val previous = zoomHoldLastFrameNanos
+        val previous = zoomHoldTimingNanos[0]
         // Camera commands are coalesced at 30 Hz below; avoid doing duplicate
         // zoom planning and haptic work at twice that input cadence.
         if (!shouldEmitCameraZoomHoldFrame(previous, now)) return
         val elapsedSeconds = cameraZoomHoldElapsedSeconds(previous, now)
-        if (zoomHoldStartedNanos == 0L) zoomHoldStartedNanos = now
-        zoomHoldLastFrameNanos = now
-        zoomHoldDirection = direction
-        val heldSeconds = ((now - zoomHoldStartedNanos).coerceAtLeast(0L) / 1_000_000_000f)
+        if (zoomHoldTimingNanos[1] == 0L) zoomHoldTimingNanos[1] = now
+        zoomHoldTimingNanos[0] = now
+        zoomHoldDirection[0] = direction
+        val heldSeconds = ((now - zoomHoldTimingNanos[1]).coerceAtLeast(0L) / 1_000_000_000f)
         val speed = XPro3ModePolicy.zoomSpeed((heldSeconds * 1_000f).toLong())
         val current = zoomBarDrawRatio.floatValue
         val next = (current * exp(direction * speed * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
@@ -7290,16 +7289,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
             zoomBarDrawRatio.floatValue = next
-            zoomInteractionGeneration++
+            zoomInteractionGeneration[0]++
             zoomBarRequests.trySend(next to false)
         }
     }
 
     fun finishZoomHold() {
-        zoomHoldDirection = 0
-        zoomHoldLastFrameNanos = 0L
-        zoomHoldStartedNanos = 0L
-        zoomInteractionGeneration++
+        zoomHoldDirection[0] = 0
+        zoomHoldTimingNanos[0] = 0L
+        zoomHoldTimingNanos[1] = 0L
+        zoomInteractionGeneration[0]++
         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
     }
 
@@ -7355,7 +7354,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 zoomSel = plan.effectiveZoomRatio
                 actualZoomRatio = plan.effectiveZoomRatio
                 digitalZoomCropScale = plan.digitalCropRatio
-                zoomInteractionGeneration++
+                zoomInteractionGeneration[0]++
             }
             appPrefs.edit().putFloat("camera_zoom_ratio", safeTarget).apply()
         }
@@ -7413,7 +7412,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             zoomBarDrawRatio.floatValue = plan.effectiveZoomRatio
             if (latestRequest.second) {
                 zoomSel = plan.effectiveZoomRatio
-                zoomInteractionGeneration++
+                zoomInteractionGeneration[0]++
                 appPrefs.edit().putFloat("camera_zoom_ratio", plan.effectiveZoomRatio).apply()
                 android.util.Log.i(
                     "FUJI_ZOOM_BAR",
@@ -8986,7 +8985,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             zoomSel = plan.effectiveZoomRatio
                                             actualZoomRatio = plan.effectiveZoomRatio
                                             digitalZoomCropScale = plan.digitalCropRatio
-                                            zoomInteractionGeneration++
+                                            zoomInteractionGeneration[0]++
                                             camera?.let { active ->
                                                 runCatching {
                                                     active.cameraControl.setZoomRatio(plan.cameraControlZoomRatio)
@@ -9789,21 +9788,21 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
-                zoomInteractionGeneration++
+                zoomInteractionGeneration[0]++
                         val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
                 // Drag and pinch share one conflated command stream; commit crop/prefs once
                 // after the gesture settles instead of restarting a long animation per sample.
                 zoomBarDrawRatio.floatValue = target
                 zoomBarRequests.trySend(target to false)
-                zoomSliderCommitJob?.cancel()
-                zoomSliderCommitJob = scope.launch {
+                zoomSliderCommitJob[0]?.cancel()
+                zoomSliderCommitJob[0] = scope.launch {
                     delay(130L)
                     zoomBarRequests.trySend(target to true)
                 }
             }
-            var continuousZoomActive by remember { mutableStateOf(false) }
-            var continuousZoomTargetLog by remember { mutableFloatStateOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
-            var continuousZoomFilteredLog by remember { mutableFloatStateOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
+            val continuousZoomActive = remember { booleanArrayOf(false) }
+            val continuousZoomTargetLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
+            val continuousZoomFilteredLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
 
             fun applyContinuousZoomDelta(delta: Float) {
                 if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
@@ -9813,20 +9812,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 val maximum = uiMaxZoom.coerceAtLeast(minimum)
                 val minimumLog = ln(minimum)
                 val maximumLog = ln(maximum)
-                zoomHoldDirection = if (delta > 0f) 1 else -1
-                if (!continuousZoomActive) {
+                zoomHoldDirection[0] = if (delta > 0f) 1 else -1
+                if (!continuousZoomActive[0]) {
                                 val current = zoomBarDrawRatio.floatValue.coerceIn(minimum, maximum)
-                    continuousZoomTargetLog = ln(current)
-                    continuousZoomFilteredLog = ln(current)
-                    continuousZoomActive = true
+                    continuousZoomTargetLog[0] = ln(current)
+                    continuousZoomFilteredLog[0] = ln(current)
+                    continuousZoomActive[0] = true
                 }
                 // UI delta = elapsed display time / 70 ms; one unit equals one legacy detent.
-                continuousZoomTargetLog = (continuousZoomTargetLog + delta * (0.65f / 60f))
+                continuousZoomTargetLog[0] = (continuousZoomTargetLog[0] + delta * (0.65f / 60f))
                     .coerceIn(minimumLog, maximumLog)
                 val frameSeconds = (kotlin.math.abs(delta) * 0.07f).coerceIn(0.001f, 0.08f)
                 val alpha = (1f - exp(-frameSeconds / 0.035f)).coerceIn(0f, 1f)
-                continuousZoomFilteredLog += (continuousZoomTargetLog - continuousZoomFilteredLog) * alpha
-                val requestedRatio = exp(continuousZoomFilteredLog).coerceIn(minimum, maximum)
+                continuousZoomFilteredLog[0] += (continuousZoomTargetLog[0] - continuousZoomFilteredLog[0]) * alpha
+                val requestedRatio = exp(continuousZoomFilteredLog[0]).coerceIn(minimum, maximum)
                 val plan = resolveZoomExecutionPlan(
                     requestedZoomRatio = requestedRatio,
                     minimumCameraRatio = cameraZoomState.minZoomRatio,
@@ -9872,11 +9871,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 "GIỜ: $cameraClockText",
                 "CÒN: " + (remainingShotsEstimate.takeIf { it >= 0 }?.let { "~$it ẢNH" } ?: "-- ẢNH")
             )
-            var lastUiDragTickMs by remember { mutableLongStateOf(0L) }
+            val lastUiDragTickMs = remember { longArrayOf(0L) }
             fun playUiDragTick() {
                 val now = SystemClock.elapsedRealtime()
-                if (now - lastUiDragTickMs >= 75L) {
-                    lastUiDragTickMs = now
+                if (now - lastUiDragTickMs[0] >= 75L) {
+                    lastUiDragTickMs[0] = now
                     FujiFeedback.dialClick(context)
                 }
             }
@@ -10059,15 +10058,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 },
                 onSensorFinished = { commitManualSensorCommand() },
                 onZoomFinished = {
-                    zoomHoldDirection = 0
-                    zoomHoldLastFrameNanos = 0L
-                    zoomHoldStartedNanos = 0L
-                    zoomSliderCommitJob?.cancel()
+                    zoomHoldDirection[0] = 0
+                    zoomHoldTimingNanos[0] = 0L
+                    zoomHoldTimingNanos[1] = 0L
+                    zoomSliderCommitJob[0]?.cancel()
                     if (continuousZoomActive) {
-                        val committedRatio = exp(continuousZoomFilteredLog).coerceIn(uiMinZoom, uiMaxZoom)
-                        continuousZoomActive = false
-                        continuousZoomTargetLog = ln(committedRatio)
-                        continuousZoomFilteredLog = ln(committedRatio)
+                        val committedRatio = exp(continuousZoomFilteredLog[0]).coerceIn(uiMinZoom, uiMaxZoom)
+                        continuousZoomActive[0] = false
+                        continuousZoomTargetLog[0] = ln(committedRatio)
+                        continuousZoomFilteredLog[0] = ln(committedRatio)
                         zoomBarRequests.trySend(committedRatio to true)
                     } else {
                         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)

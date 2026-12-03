@@ -4,13 +4,13 @@ package com.example.camui
 enum class JpegTileResampler(internal val nativeMode: Int) {
     BILINEAR(0),
     HQ_BICUBIC(1),
-    LUNA_UP_LANCZOS2(2)
+    LUNA_UP_LANCZOS3(2)
 }
 
 /** Only the selected LunaDream version controls which output resampler is used. */
 internal fun lunaDreamTileResampler(modeId: String): JpegTileResampler = when (modeId) {
     "luna10" -> JpegTileResampler.HQ_BICUBIC
-    "luna20" -> JpegTileResampler.LUNA_UP_LANCZOS2
+    "luna20" -> JpegTileResampler.LUNA_UP_LANCZOS3
     else -> JpegTileResampler.BILINEAR
 }
 
@@ -18,5 +18,5 @@ internal fun lunaDreamTileResampler(modeId: String): JpegTileResampler = when (m
 internal fun lunaDreamUpscaleEngineName(modeId: String): String = when (lunaDreamTileResampler(modeId)) {
     JpegTileResampler.BILINEAR -> "Legacy"
     JpegTileResampler.HQ_BICUBIC -> "HQ"
-    JpegTileResampler.LUNA_UP_LANCZOS2 -> "Luna UP"
+    JpegTileResampler.LUNA_UP_LANCZOS3 -> "Luna UP"
 }

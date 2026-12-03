@@ -42,4 +42,47 @@ class CameraIdsScreenTest {
         assertTrue(report.contains("Camera ID: 2"))
         assertTrue(report.contains("Read error: CameraAccessException"))
     }
+
+    @Test
+    fun reportSeparatesPublicPhysicalAndDeepProbedIds() {
+        val result = CameraIdScanResult(
+            records = listOf(
+                CameraIdRecord(
+                    cameraId = "0",
+                    source = "Camera ID công khai",
+                    standaloneAccess = "Có trong cameraIdList"
+                ),
+                CameraIdRecord(
+                    cameraId = "ultra-wide",
+                    source = "Physical ID ẩn lấy từ Logical Camera",
+                    parentId = "0",
+                    standaloneAccess = "Chỉ qua logical parent"
+                ),
+                CameraIdRecord(
+                    cameraId = "4",
+                    source = "ID phát hiện bằng quét sâu OEM",
+                    standaloneAccess = "Chưa xác minh mở độc lập"
+                )
+            ),
+            publicIdCount = 1,
+            physicalIdCount = 1,
+            numericProbeRange = "0..511",
+            numericProbeAttempts = 510,
+            numericProbeFoundIds = listOf("4"),
+            unreadableIds = listOf("2"),
+            limitations = listOf("ID chuỗi OEM chưa thể dò hết")
+        )
+
+        val report = cameraIdScanReport(result)
+        assertTrue(report.contains("Camera ID công khai: 1"))
+        assertTrue(report.contains("Physical ID đã đọc: 1"))
+        assertTrue(report.contains("Quét số: 0..511 · đã thử 510 · tìm thấy 1"))
+        assertTrue(report.contains("ID dò sâu: 4"))
+        assertTrue(report.contains("Source: Physical ID ẩn lấy từ Logical Camera"))
+        assertTrue(report.contains("Logical parent: 0"))
+        assertTrue(report.contains("Standalone access: Chỉ qua logical parent"))
+        assertTrue(report.contains("ID đã biết nhưng không đọc được: 2"))
+        assertTrue(report.contains("LIMIT: ID chuỗi OEM chưa thể dò hết"))
+    }
+
 }

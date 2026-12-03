@@ -52,9 +52,15 @@ internal fun maxTotalSelectableZoom(
 ): Float = selectableCameraZoomMax(cameraReportedMaximum, assessment)
 
 /**
- * Clamps the requested zoom to the disclosed optical maximum and the active
- * CameraX/Camera2 maximum. The legacy crop ratio remains exactly 1 so no digital
- * zoom extension is applied by preview or capture processing.
+ * Prefer the CameraX/Camera2 zoom control (which lets a logical multi-camera switch
+ * to its physical tele lens). When the active camera's advertised control range is
+ * narrower than the discovered optical range, retain a bounded GPU/encoded crop
+ * fallback instead of clamping the user's zoom slider to 1x.
+ *
+ * Non-tele cameras keep a 2x total cap. Tele devices may go up to 2x beyond their
+ * longest disclosed optical ratio, while the still-image path applies the same
+ * crop to the saved JPEG. No pixels are invented; the effective source detail is
+ * reduced by the crop factor.
  */
 internal fun resolveZoomExecutionPlan(
     requestedZoomRatio: Float,
@@ -63,17 +69,21 @@ internal fun resolveZoomExecutionPlan(
     assessment: OpticalZoomAssessment
 ): ZoomExecutionPlan {
     val minimum = minimumCameraRatio.takeIf { it.isFinite() && it > 0f } ?: 1f
+    val cameraMaximum = cameraReportedMaximum
+        .takeIf { it.isFinite() && it >= minimum }
+        ?: minimum
     val totalMaximum = maxTotalSelectableZoom(cameraReportedMaximum, assessment)
         .coerceAtLeast(minimum)
     val requested = requestedZoomRatio
         .takeIf { it.isFinite() && it > 0f }
         ?.coerceIn(minimum, totalMaximum)
         ?: minimum
-    // Never request a camera ratio outside its public HAL range and never add a
-    // digital crop segment beyond the disclosed optical zoom maximum.
-    val cameraRatio = requested.coerceAtMost(totalMaximum).coerceAtLeast(minimum)
-    val cameraMaximum = totalMaximum
-    val digitalCrop = 1f
+    // Never send a zoom ratio beyond CameraX/Camera2's advertised range. If that range
+    // cannot reach the disclosed tele boundary, complete the remaining crop on GPU and
+    // in the final JPEG rather than leaving the zoom interaction stuck at 1x.
+    val cameraRatio = requested.coerceIn(minimum, cameraMaximum)
+    val digitalCrop = (requested / cameraRatio.coerceAtLeast(0.001f))
+        .coerceAtLeast(1f)
     return ZoomExecutionPlan(
         effectiveZoomRatio = requested,
         cameraControlZoomRatio = cameraRatio,
@@ -121,9 +131,17 @@ internal fun selectableCameraZoomMax(
             ?: 1f
         floor(ratio * 10f) / 10f
     } else {
-        2f
+        1f
     }
-    return minOf(reported, opticalMaximum).coerceAtLeast(1f)
+    // Keep a usable 2x crop path even when a HAL reports a 1x active single-lens
+    // camera. For a disclosed tele system, permit a bounded 2x crop after its optical
+    // boundary; the actual CameraX range remains separately enforced above.
+    val requestedMaximum = if (assessment.hasOpticalTelephoto) {
+        maxOf(reported, opticalMaximum).coerceAtMost(opticalMaximum * 2f)
+    } else {
+        maxOf(reported, 2f).coerceAtMost(2f)
+    }
+    return requestedMaximum.coerceAtLeast(1f)
 }
 
 internal fun logarithmicZoomPosition(

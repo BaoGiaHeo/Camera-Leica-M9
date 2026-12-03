@@ -10,7 +10,8 @@ internal data class ZoomCameraLensOption(
     val cameraId: String,
     val equivalent35Mm: Float,
     val minimumZoomRatio: Float,
-    val maximumZoomRatio: Float
+    val maximumZoomRatio: Float,
+    val stillCaptureCapable: Boolean = true
 )
 
 /** Route for using an independently exposed tele camera instead of cropping the main lens. */
@@ -57,7 +58,7 @@ internal fun resolveIndependentZoomCameraRoute(
     val defaultId = defaultCameraId ?: return null
     val targetEquivalent = main * requested
     val tele = availableLenses.asSequence()
-        .filter { it.cameraId.isNotBlank() && it.cameraId != defaultId }
+        .filter { it.stillCaptureCapable && it.cameraId.isNotBlank() && it.cameraId != defaultId }
         .filter { it.equivalent35Mm.isFinite() && it.equivalent35Mm >= main * 1.15f }
         .filter { it.minimumZoomRatio.isFinite() && it.minimumZoomRatio > 0f }
         .filter { it.maximumZoomRatio.isFinite() && it.maximumZoomRatio >= it.minimumZoomRatio }

@@ -338,7 +338,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CircularProgressIndicator(color = Color(0xFF70DCD5), modifier = Modifier.size(34.dp), strokeWidth = 3.dp)
-                    Text("ĐANG ĐỌC CAMERA2...", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text("ĐANG ĐỌC CAMERA2 + DÒ OEM 0–511...", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                 }
             }
         } else {
@@ -361,7 +361,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
             if (records.isEmpty()) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     Text(
-                        scanResult?.error ?: "Android không công bố Camera ID nào.",
+                        scanResult?.error ?: "Không đọc được Camera ID qua Camera2 và dải dò sâu OEM.",
                         color = Color(0xFFB8C2C4),
                         fontSize = 11.sp
                     )
@@ -379,7 +379,7 @@ fun CameraIdsScreen(onBack: () -> Unit) {
         }
 
         Text(
-            "Thông tin do Camera2 HAL/Android công bố · CameraIDs by Vibhor Srivastava · MIT License",
+            "Camera2 HAL/Android + OEM deep probe · CameraIDs by Vibhor Srivastava · MIT License",
             color = Color(0xFF7F8B8F),
             fontSize = 8.sp,
             maxLines = 1,

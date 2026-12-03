@@ -17,6 +17,16 @@ class WatermarkFinalizationPolicyTest {
                 requirePhotoContentRect = false
             )
         )
+        assertTrue(
+            canReuseExistingFinalizedPhoto(
+                watermarkEnabled = true,
+                existingMarker = "FM-WM=1",
+                watermarkPixelsVerified = true,
+                photoContentPixels = null,
+                requirePhotoContentRect = false,
+                filterRequested = false
+            )
+        )
     }
 
     @Test
@@ -31,14 +41,24 @@ class WatermarkFinalizationPolicyTest {
                 requirePhotoContentRect = true
             )
         )
-        assertTrue(
-            isWatermarkFinalizationVerified(
+        assertFalse(
+            canReuseExistingFinalizedPhoto(
                 watermarkEnabled = true,
-                expectedMarker = "FM-WM=1",
-                actualMarker = "FM-WM=1",
-                pixelVerified = true,
+                existingMarker = "FM-WM=1",
+                watermarkPixelsVerified = true,
+                photoContentPixels = null,
+                requirePhotoContentRect = true,
+                filterRequested = false
+            )
+        )
+        assertTrue(
+            canReuseExistingFinalizedPhoto(
+                watermarkEnabled = true,
+                existingMarker = "FM-WM=1",
+                watermarkPixelsVerified = true,
                 photoContentPixels = 108_000_000L,
-                requirePhotoContentRect = true
+                requirePhotoContentRect = true,
+                filterRequested = false
             )
         )
     }
@@ -56,13 +76,37 @@ class WatermarkFinalizationPolicyTest {
             )
         )
         assertFalse(
-            isWatermarkFinalizationVerified(
+            canReuseExistingFinalizedPhoto(
                 watermarkEnabled = true,
-                expectedMarker = "FM-WM=1",
-                actualMarker = "FM-WM=1",
-                pixelVerified = false,
+                existingMarker = "FM-WM=1",
+                watermarkPixelsVerified = false,
                 photoContentPixels = 10_000_000L,
-                requirePhotoContentRect = false
+                requirePhotoContentRect = false,
+                filterRequested = false
+            )
+        )
+    }
+
+    @Test
+    fun selectingANewFilmLookNeverReusesTheOldWatermarkedOrUnwatermarkedJpeg() {
+        assertFalse(
+            canReuseExistingFinalizedPhoto(
+                watermarkEnabled = true,
+                existingMarker = "FM-WM=1",
+                watermarkPixelsVerified = true,
+                photoContentPixels = null,
+                requirePhotoContentRect = false,
+                filterRequested = true
+            )
+        )
+        assertFalse(
+            canReuseExistingFinalizedPhoto(
+                watermarkEnabled = false,
+                existingMarker = "FM-WM=0",
+                watermarkPixelsVerified = false,
+                photoContentPixels = null,
+                requirePhotoContentRect = false,
+                filterRequested = true
             )
         )
     }
@@ -77,6 +121,16 @@ class WatermarkFinalizationPolicyTest {
                 pixelVerified = true,
                 photoContentPixels = null,
                 requirePhotoContentRect = true
+            )
+        )
+        assertTrue(
+            canReuseExistingFinalizedPhoto(
+                watermarkEnabled = false,
+                existingMarker = "FM-WM=0",
+                watermarkPixelsVerified = false,
+                photoContentPixels = null,
+                requirePhotoContentRect = true,
+                filterRequested = false
             )
         )
     }

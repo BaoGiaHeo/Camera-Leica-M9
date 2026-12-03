@@ -1443,6 +1443,9 @@ object NightShotProcessor {
             val scaleX = currentFrame.width.toFloat() / width
             val scaleY = currentFrame.height.toFloat() / height
             val raw = ByteArray(count)
+            // Reuse the already sampled 3x3 luma patch for both photometric error and Laplacian.
+            // These coordinates exactly match the former second set of five sampleCurrent calls.
+            val currentLumaPatch = IntArray(9)
 
             fun sampleCurrent(x: Int, y: Int): Int {
                 val fullX = x * scaleX
@@ -1457,8 +1460,11 @@ object NightShotProcessor {
                     var colourError = 0f
                     var lumaError = 0f
                     for (dy in -1..1) for (dx in -1..1) {
+                        val patchIndex = (dy + 1) * 3 + dx + 1
                         val reference = referencePixels[(y + dy) * width + x + dx]
                         val current = sampleCurrent(x + dx, y + dy)
+                        val currentLuma = pixelLuma(current)
+                        currentLumaPatch[patchIndex] = currentLuma
                         val rr = (((reference ushr 16) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
                         val rg = (((reference ushr 8) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
                         val rb = ((reference and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
@@ -1468,7 +1474,7 @@ object NightShotProcessor {
                         colourError += max(kotlin.math.abs(rr - cr),
                             max(kotlin.math.abs(rg - cg), kotlin.math.abs(rb - cb))).toFloat()
                         val adjustedLuma = (referenceLuma[(y + dy) * width + x + dx] * exposureGain).roundToInt()
-                        lumaError += kotlin.math.abs(adjustedLuma - pixelLuma(current)).toFloat()
+                        lumaError += kotlin.math.abs(adjustedLuma - currentLuma).toFloat()
                     }
                     colourError /= 9f
                     lumaError /= 9f
@@ -1477,9 +1483,9 @@ object NightShotProcessor {
                         (referenceLuma[y * width + x + 1] * exposureGain).roundToInt() -
                         (referenceLuma[(y - 1) * width + x] * exposureGain).roundToInt() -
                         (referenceLuma[(y + 1) * width + x] * exposureGain).roundToInt()
-                    val currentLap = 4 * pixelLuma(sampleCurrent(x, y)) -
-                        pixelLuma(sampleCurrent(x - 1, y)) - pixelLuma(sampleCurrent(x + 1, y)) -
-                        pixelLuma(sampleCurrent(x, y - 1)) - pixelLuma(sampleCurrent(x, y + 1))
+                    val currentLap = 4 * currentLumaPatch[4] -
+                        currentLumaPatch[3] - currentLumaPatch[5] -
+                        currentLumaPatch[1] - currentLumaPatch[7]
                     val edgeError = kotlin.math.abs(referenceLap - currentLap).toFloat()
                     // Lower patch thresholds catch slower/low-contrast subject motion
                     // without treating isolated noise as movement (3x3 averaging and

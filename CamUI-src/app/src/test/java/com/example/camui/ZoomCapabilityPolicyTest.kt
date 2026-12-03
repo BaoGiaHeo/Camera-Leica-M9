@@ -91,12 +91,12 @@ class ZoomCapabilityPolicyTest {
     }
 
     @Test
-    fun tenTimesPeriscopeCapsAtTenAndApiCanOnlyReduceThatMaximum() {
+    fun tenTimesPeriscopeAllowsBoundedCropAfterItsOpticalBoundary() {
         val assessment = assessOpticalZoom(listOf(26f, 260f), mainEquivalent35Mm = 26f)
         assertTrue(assessment.hasOpticalTelephoto)
         assertEquals(10f, assessment.opticalRatio!!, 0.0001f)
-        assertEquals(10f, selectableCameraZoomMax(80f, assessment), 0.0001f)
-        assertEquals(10f, selectableCameraZoomMax(24f, assessment), 0.0001f)
+        assertEquals(20f, selectableCameraZoomMax(80f, assessment), 0.0001f)
+        assertEquals(20f, selectableCameraZoomMax(24f, assessment), 0.0001f)
         assertEquals(5f, selectableCameraZoomMax(5f, assessment), 0.0001f)
     }
 

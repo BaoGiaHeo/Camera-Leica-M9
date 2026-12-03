@@ -181,15 +181,15 @@ private fun cameraLookSlug(value: String): String =
 
 private val builtInCameraLookCategoryNames = mapOf(
     "fujifilm" to "Fujifilm",
-    "color_film" to "Phim màu",
-    "classic" to "Cổ điển",
-    "bw" to "Đen trắng",
+    "color_film" to "Color Film",
+    "classic" to "Classic",
+    "bw" to "Black & White",
     "leica" to "Leica",
     "hasselblad" to "Hasselblad",
     "zeiss" to "Zeiss",
     "sony" to "Sony",
-    "cinema_log" to "Điện ảnh / Log",
-    "basic" to "Cơ bản",
+    "cinema_log" to "Cinema / Log",
+    "basic" to "Basic",
     "camera_looks" to "Camera Looks",
     "cloud_filters" to "Cloud Filters"
 )
@@ -262,6 +262,15 @@ internal fun builtInCameraLookId(preset: String): String? =
 
 internal fun builtInCameraLookDefinition(id: String): BuiltInCameraLookPresetDefinition? =
     builtInCameraLookPresetDefinitions.firstOrNull { it.id == id }
+
+/** English labels for the three Fujifilm entries in the supplied source catalog. */
+internal fun englishSourceFujifilmFilterName(id: String, fallback: String = ""): String =
+    when (id.filter { it.isDigit() }) {
+        "1300003" -> "Fujifilm FJ"
+        "1300016" -> "Fujifilm X-Pro3 Classic Negative"
+        "1300017" -> "Fujifilm X-Pro3 Film Look"
+        else -> fallback.trim()
+    }
 
 internal fun builtInCameraLookCatalogIsValid(): Boolean =
     builtInCameraLookPresetDefinitions.size == 95 &&

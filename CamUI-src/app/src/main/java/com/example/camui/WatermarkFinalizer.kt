@@ -128,7 +128,7 @@ internal object WatermarkFinalizer {
                     applyFilter = false,
                     captureTimestampMillis = captureTimestampMillis,
                     onStageDuration = onStageDuration,
-                    onFilterCommitted = onFilterCommitted,
+                    onFilterCommitted = filterCommitCallback,
                     forceSkipWatermark = false
                 )
             }.onFailure {

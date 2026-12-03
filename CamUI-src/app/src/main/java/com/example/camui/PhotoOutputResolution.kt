@@ -220,22 +220,22 @@ object PhotoOutputResolution {
             when (tileResampler) {
                 JpegTileResampler.HQ_BICUBIC -> {
                     require(targetPixels == Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS) {
-                        "HQ is reserved for LunaDream 1.0 at 50MP."
+                        "LunaDream 1.0 resampler is reserved for the 50MP output."
                     }
                 }
                 JpegTileResampler.LUNA_UP_LANCZOS3 -> {
                     require(targetPixels == Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS) {
-                        "Luna UP is reserved for LunaDream 2.0 at 108MP."
+                        "LunaDream 2.0 resampler is reserved for the 108MP output."
                     }
                 }
                 JpegTileResampler.BILINEAR -> error(
-                    "The native tile encoder requires the selected HQ or Luna UP resampler."
+                    "The native tile encoder requires the selected LunaDream model resampler."
                 )
             }
             val minimumPixels = targetPixels * 990L / 1000L
             val modeLabel = tileModeLabel ?: when (tileResampler) {
-                JpegTileResampler.HQ_BICUBIC -> "LunaDream 1.0 · HQ"
-                JpegTileResampler.LUNA_UP_LANCZOS3 -> "LunaDream 2.0 · Luna UP"
+                JpegTileResampler.HQ_BICUBIC -> "LunaDream 1.0"
+                JpegTileResampler.LUNA_UP_LANCZOS3 -> "LunaDream 2.0"
                 JpegTileResampler.BILINEAR -> error("Unsupported tile resampler")
             }
             return interpolateToMpByTiles(

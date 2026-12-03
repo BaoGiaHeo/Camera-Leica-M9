@@ -250,7 +250,7 @@ object NightShotProcessor {
                     destination.parentFile?.mkdirs()
                     clearTemporaryFiles()
                     if (capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG) {
-                        // RawDream keeps the first full DNG as its master. Additional frames
+                        // LunaDream 2.0 RAW+JPEG keeps the first full DNG as its master. Additional frames
                         // retain only their JPEG companion for fusion; temporary DNGs are deleted.
                         // JPEG_INTERMEDIATE_ALLOWLIST: RAW+JPEG capture JPEG is an internal stack source; final photo is rewritten through WatermarkFinalizer/ImageSink.
                         val rawOptions = ImageCapture.OutputFileOptions.Builder(rawCompanion).build()
@@ -423,8 +423,8 @@ object NightShotProcessor {
         processLunaDreamSingleFrameInternal(context, uri, lunaDream20 = false)
 
     /**
-     * One-shot LunaDream 2.0 detail restoration for RawDream 2.0.
-     * RawDream's capture session is RAW+JPEG, so this mode processes its JPEG partner
+     * One-shot LunaDream 2.0 detail restoration for its RAW+JPEG capture path.
+     * The capture session is RAW+JPEG, so this mode processes its JPEG partner
      * directly instead of issuing extra JPEG-only captures through the RAW+JPEG use case.
      */
     fun processLunaDream20SingleFrame(context: Context, uri: Uri): Boolean =
@@ -1137,17 +1137,16 @@ object NightShotProcessor {
                             val my = (y.toLong() * mask.height / height).toInt().coerceIn(0, mask.height - 1)
                             (mask.values[my * mask.width + mx].toInt() and 0xFF) / 255f
                         } ?: 0f
-                        // XPAN HQ uses a soft Cauchy confidence instead of a hard temporal
-                        // threshold: d=24 still contributes 50%, while large disagreements
-                        // are smoothly suppressed. Apply it to the running fused estimate and
-                        // combine it with the existing feathered motion mask.
+                        // Smooth Cauchy confidence avoids a hard temporal cutoff:
+                        // d=24 contributes 50%, while large disagreements are suppressed.
+                        // Combine it with the existing feathered motion mask.
                         val photometricDelta = (
                             luma(ar, ag, ab) - luma(br, bg, bb)
                         ).toFloat()
                         val deltaSquared = photometricDelta * photometricDelta
-                        val hqPhotometricWeight = 1f / (1f + deltaSquared / 576f)
+                        val photometricWeight = 1f / (1f + deltaSquared / 576f)
                         val maskGate = (1f - maskWeight).coerceIn(0f, 1f)
-                        val temporalWeight = hqPhotometricWeight * maskGate / (frameIndex + 1f)
+                        val temporalWeight = photometricWeight * maskGate / (frameIndex + 1f)
                         if (temporalWeight > 0.001f) {
                             oldPixels[index] = packRgb(
                                 (ar + (br - ar) * temporalWeight).roundToInt().coerceIn(0, 255),

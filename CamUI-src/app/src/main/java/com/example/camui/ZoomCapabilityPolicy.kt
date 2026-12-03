@@ -230,9 +230,12 @@ internal fun selectableCameraZoomMax(
     // camera. For a disclosed tele system, permit a bounded 2x crop after its optical
     // boundary; the actual CameraX range remains separately enforced above.
     val requestedMaximum = if (assessment.hasOpticalTelephoto) {
-        maxOf(reported, opticalMaximum).coerceAtMost(opticalMaximum * 2f)
+        // Never advertise a selectable range above the active HAL limit. When HAL
+        // already exposes the optical boundary or more, allow at most 2x crop beyond
+        // the disclosed optical ratio; when HAL is narrower, preserve its own ceiling.
+        minOf(reported, opticalMaximum * 2f)
     } else {
-        maxOf(reported, 2f).coerceAtMost(2f)
+        minOf(maxOf(reported, 1f), 2f)
     }
     return requestedMaximum.coerceAtLeast(1f)
 }

@@ -2378,6 +2378,230 @@ private fun ensureBuiltInCameraLutsExtracted(context: Context): Boolean {
 
 private data class LutImportBudget(var entries: Int = 0, var expandedBytes: Long = 0L)
 
+internal data class LicensedCameraAssetPackImportResult(
+    val installedFiles: Int,
+    val expandedBytes: Long,
+    val importedPngLuts: Int,
+    val cameraRecipeCount: Int,
+    val watermarkTemplateCount: Int,
+    val processorLibraryCount: Int,
+    val modelAssetCount: Int,
+    val nativeAbi: String
+)
+
+private const val LICENSED_CAMERA_PACK_MAX_ENTRIES = 4000
+private const val LICENSED_CAMERA_PACK_MAX_EXPANDED_BYTES = 680L * 1024L * 1024L
+private const val LICENSED_CAMERA_PACK_MAX_FILE_BYTES = 48L * 1024L * 1024L
+private const val LICENSED_CAMERA_PACK_MAX_COMPRESSED_BYTES = 400L * 1024L * 1024L
+
+/**
+ * Installs the four licensed resource groups into app-private storage without copying
+ * vendor binaries into jniLibs or loading unverified JNI entry points. Valid 3D PNG
+ * atlases are also registered with the existing CubeLut live-preview/export pipeline.
+ * Non-PNG LUT assets, recipe metadata, model files, native libraries, watermark configs,
+ * fonts, notices and provenance are retained byte-for-byte under licensed_camera_assets.
+ */
+internal fun installLicensedCameraAssetPack(
+    context: Context,
+    uri: Uri
+): LicensedCameraAssetPackImportResult {
+    val allowedRoots = setOf("1_LUT", "2_BO_LOC", "3_XU_LY_BO_LOC", "4_WATERMARK")
+    val staging = File(context.filesDir, "licensed_camera_assets.staging-${UUID.randomUUID()}")
+    val active = File(context.filesDir, "licensed_camera_assets")
+    val backup = File(context.filesDir, "licensed_camera_assets.previous")
+    val rootCounts = mutableMapOf<String, Int>()
+    val pngCandidates = ArrayList<String>()
+    var fileCount = 0
+    var expandedBytes = 0L
+    var compressedBytes = 0L
+    var recipeCount = 0
+    var watermarkCount = 0
+    var processorLibraryCount = 0
+    var modelAssetCount = 0
+    var seenRoots = HashSet<String>()
+    check(staging.mkdirs()) { "Cannot create licensed asset staging directory." }
+
+    try {
+        val rawInput = context.contentResolver.openInputStream(uri)
+            ?: error("Cannot open licensed resource ZIP.")
+        rawInput.use { source ->
+            ZipInputStream(source.buffered()).use { zip ->
+                while (true) {
+                    val entry = zip.nextEntry ?: break
+                    fileCount += 1
+                    require(fileCount <= LICENSED_CAMERA_PACK_MAX_ENTRIES) {
+                        "Licensed resource pack has too many entries ($fileCount)."
+                    }
+                    val normalized = entry.name.replace('\\', '/')
+                    require(!normalized.startsWith('/') && !normalized.contains(':')) {
+                        "Unsafe absolute ZIP path: ${entry.name}"
+                    }
+                    val segments = normalized.split('/').filter { it.isNotEmpty() }
+                    require(segments.isNotEmpty() && segments.none { it == "." || it == ".." }) {
+                        "Unsafe ZIP path: ${entry.name}"
+                    }
+                    val root = segments.first()
+                    if (root !in allowedRoots) {
+                        zip.closeEntry()
+                        continue
+                    }
+                    seenRoots.add(root)
+                    if (entry.isDirectory) {
+                        zip.closeEntry()
+                        continue
+                    }
+
+                    val destination = File(staging, normalized)
+                    val canonicalRoot = staging.canonicalFile
+                    val canonicalDestination = destination.canonicalFile
+                    require(canonicalDestination.path.startsWith(canonicalRoot.path + File.separator)) {
+                        "ZIP entry escapes the staging directory."
+                    }
+                    destination.parentFile?.let { parent ->
+                        require(parent.isDirectory || parent.mkdirs()) {
+                            "Cannot create asset directory: ${parent.name}"
+                        }
+                    }
+
+                    var entryBytes = 0L
+                    destination.outputStream().buffered().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            val count = zip.read(buffer)
+                            if (count < 0) break
+                            if (count == 0) continue
+                            entryBytes += count
+                            expandedBytes += count
+                            compressedBytes += count
+                            require(entryBytes <= LICENSED_CAMERA_PACK_MAX_FILE_BYTES) {
+                                "Resource file is too large: ${entry.name}"
+                            }
+                            require(expandedBytes <= LICENSED_CAMERA_PACK_MAX_EXPANDED_BYTES) {
+                                "Expanded licensed resource pack exceeds the 680 MiB safety limit."
+                            }
+                            require(compressedBytes <= LICENSED_CAMERA_PACK_MAX_COMPRESSED_BYTES) {
+                                "Licensed resource input exceeds the 400 MiB input limit."
+                            }
+                            output.write(buffer, 0, count)
+                        }
+                    }
+                    rootCounts[root] = (rootCounts[root] ?: 0) + 1
+                    val relative = normalized.removePrefix("$root/")
+                    when {
+                        root == "2_BO_LOC" && normalized.endsWith("/recipes/") -> Unit
+                        root == "2_BO_LOC" && normalized.contains("/recipes/") && normalized.endsWith(".json") ->
+                            recipeCount += 1
+                        root == "4_WATERMARK" && normalized.startsWith("4_WATERMARK/assets/watermarks/") &&
+                            normalized.endsWith("/meta.json") -> watermarkCount += 1
+                        root == "3_XU_LY_BO_LOC" && normalized.endsWith(".so") -> processorLibraryCount += 1
+                        root == "4_WATERMARK" && normalized.startsWith("4_WATERMARK/lib/") &&
+                            normalized.endsWith(".so") -> processorLibraryCount += 1
+                        root == "3_XU_LY_BO_LOC" && normalized.substringAfterLast('.').lowercase(Locale.ROOT)
+                            in setOf("minn", "onnx", "m9w", "bin") -> modelAssetCount += 1
+                    }
+                    if (root == "1_LUT" &&
+                        normalized.startsWith("1_LUT/res/raw/lut_") &&
+                        normalized.endsWith(".png", ignoreCase = true)
+                    ) {
+                        pngCandidates.add(normalized)
+                    }
+                    zip.closeEntry()
+                }
+            }
+        }
+
+        require(seenRoots.containsAll(allowedRoots)) {
+            "This ZIP is not the complete licensed pack. Expected all four groups: 1_LUT, 2_BO_LOC, 3_XU_LY_BO_LOC and 4_WATERMARK."
+        }
+        val catalog = File(staging, "2_BO_LOC/assets/baibian/imported/catalog.json")
+        require(catalog.isFile && recipeCount >= 250) {
+            "The 296-entry camera filter recipe catalog is missing or incomplete."
+        }
+        require(File(staging, "1_LUT/assets/cameralook/tone-0.lut").isFile) {
+            "The 23-table CLU1 film-look pack is missing."
+        }
+        require(watermarkCount >= 80) {
+            "The watermark template catalog is incomplete ($watermarkCount metadata files)."
+        }
+
+        // Publish atomically so a failed or interrupted installation never replaces a
+        // previously valid licensed resource pack.
+        runCatching { backup.deleteRecursively() }
+        if (active.exists()) {
+            check(active.renameTo(backup)) { "Cannot stage the previous resource pack for replacement." }
+        }
+        if (!staging.renameTo(active)) {
+            if (backup.exists()) backup.renameTo(active)
+            error("Cannot publish the licensed resource pack.")
+        }
+        runCatching { backup.deleteRecursively() }
+
+        val lutDirectory = File(context.filesDir, "camera_luts").apply {
+            check(isDirectory || mkdirs()) { "Cannot create custom LUT storage." }
+        }
+        val contentPrefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
+        val allIds = contentPrefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
+        val activeIds = contentPrefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
+        val editor = contentPrefs.edit()
+        var importedPngLuts = 0
+
+        pngCandidates.forEach { relative ->
+            val sourceFile = File(active, relative)
+            val bytes = runCatching {
+                if (sourceFile.length() !in 1..MAX_LUT_ENTRY_BYTES.toLong()) return@forEach
+                sourceFile.readBytes()
+            }.getOrNull() ?: return@forEach
+            if (parsePngLutAtlas(bytes) == null) return@forEach
+
+            val name = englishLutDisplayName(sourceFile.nameWithoutExtension)
+                .ifBlank { "Imported LUT" }.take(100)
+            val category = catalogLutCategory(relative)
+            val id = UUID.randomUUID().toString()
+            val target = File(lutDirectory, "$id.cube")
+            val temporary = File(lutDirectory, "$id.tmp")
+            temporary.writeBytes(bytes)
+            if (!temporary.renameTo(target)) {
+                temporary.copyTo(target, overwrite = true)
+                temporary.delete()
+            }
+            allIds.add(id)
+            // RAW/Log and mask/scene-specific tables remain in Content Management but
+            // are not activated as a general-purpose still-photo look by default.
+            val restricted = category.startsWith("RAW/Log", ignoreCase = true) ||
+                category.startsWith("AI Scene", ignoreCase = true) ||
+                category.startsWith("AI Mode", ignoreCase = true) ||
+                category.startsWith("CV Style", ignoreCase = true) ||
+                category.startsWith("Adjustment", ignoreCase = true)
+            if (!restricted) activeIds.add(id)
+            editor.putString("camera_lut_name_" + id, name)
+            editor.putString("camera_lut_category_" + id, category)
+            importedPngLuts += 1
+        }
+        editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, allIds)
+            .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+            .apply()
+
+        synchronized(customCameraLutCache) { customCameraLutCache.clear() }
+        android.util.Log.i(
+            "FUJI_FILTER",
+            "LICENSED_RESOURCE_PACK_READY files=$fileCount pngLuts=$importedPngLuts recipes=$recipeCount watermarks=$watermarkCount nativeLibs=$processorLibraryCount models=$modelAssetCount bytes=$expandedBytes"
+        )
+        LicensedCameraAssetPackImportResult(
+            installedFiles = rootCounts.values.sum(),
+            expandedBytes = expandedBytes,
+            importedPngLuts = importedPngLuts,
+            cameraRecipeCount = recipeCount,
+            watermarkTemplateCount = watermarkCount,
+            processorLibraryCount = processorLibraryCount,
+            modelAssetCount = modelAssetCount,
+            nativeAbi = "arm64-v8a"
+        )
+    } catch (failure: Throwable) {
+        runCatching { staging.deleteRecursively() }
+        throw failure
+    }
+}
+
 private fun readBoundedLutBytes(input: InputStream, maxBytes: Int): ByteArray {
     val output = ByteArrayOutputStream()
     val buffer = ByteArray(8192)

@@ -40,8 +40,8 @@ static bool readOneSourceRow(
 }
 
 struct FujiHorizontalSample {
-    int indices[4];
-    float weights[4];
+    int indices[6];
+    float weights[6];
 };
 
 static inline int clampIndex(int value, int minimum, int maximum) {
@@ -54,10 +54,12 @@ static inline double sincValue(double value) {
     return sin(angle) / angle;
 }
 
-// HQ uses a Catmull-Rom cubic kernel. Luna UP uses a four-tap Lanczos-2
-// window. Both are separable resamplers; neither invents scene detail.
-static void resamplingWeights(int algorithm, double fraction, float weights[4]) {
+// HQ uses a Catmull-Rom cubic kernel. Luna UP follows XPAN's six-tap Lanczos-3
+// resampler. Both are separable and stream rows; neither fabricates scene detail.
+static void resamplingWeights(int algorithm, double fraction, float weights[6]) {
     const double t = fraction;
+    for (int tap = 0; tap < 6; ++tap) weights[tap] = 0.0f;
+
     if (algorithm == 1) {
         const double t2 = t * t;
         const double t3 = t2 * t;
@@ -68,25 +70,25 @@ static void resamplingWeights(int algorithm, double fraction, float weights[4]) 
         return;
     }
 
+    constexpr int tapCount = 6;
+    constexpr int firstOffset = 2;
     double sum = 0.0;
-    for (int tap = 0; tap < 4; ++tap) {
-        const double distance = t - static_cast<double>(tap - 1);
+    for (int tap = 0; tap < tapCount; ++tap) {
+        const double distance = t - static_cast<double>(tap - firstOffset);
         double weight = 0.0;
-        if (fabs(distance) < 2.0) {
-            weight = sincValue(distance) * sincValue(distance / 2.0);
+        if (fabs(distance) < 3.0) {
+            weight = sincValue(distance) * sincValue(distance / 3.0);
         }
         weights[tap] = static_cast<float>(weight);
         sum += weight;
     }
     if (fabs(sum) < 1.0e-8) {
-        weights[0] = 0.0f;
-        weights[1] = static_cast<float>(1.0 - t);
-        weights[2] = static_cast<float>(t);
-        weights[3] = 0.0f;
+        weights[2] = static_cast<float>(1.0 - t);
+        weights[3] = static_cast<float>(t);
         return;
     }
     const float inverse = static_cast<float>(1.0 / sum);
-    for (int tap = 0; tap < 4; ++tap) weights[tap] *= inverse;
+    for (int tap = 0; tap < tapCount; ++tap) weights[tap] *= inverse;
 }
 
 extern "C"
@@ -150,8 +152,8 @@ Java_com_example_camui_JpegTileEncoder_encode(
     bool encoderCreated = false;
     unsigned char* sourceRowA = nullptr;
     unsigned char* sourceRowB = nullptr;
-    unsigned char* qualityRows[4] = {nullptr, nullptr, nullptr, nullptr};
-    int qualityRowIndices[4] = {-1, -1, -1, -1};
+    unsigned char* qualityRows[6] = {nullptr, nullptr, nullptr, nullptr, nullptr, nullptr};
+    int qualityRowIndices[6] = {-1, -1, -1, -1, -1, -1};
     FujiHorizontalSample* horizontalSamples = nullptr;
     unsigned char* tileBuffer = nullptr;
     JSAMPROW* tileRows = nullptr;
@@ -167,7 +169,7 @@ Java_com_example_camui_JpegTileEncoder_encode(
         }
         free(sourceRowA);
         free(sourceRowB);
-        for (int row = 0; row < 4; ++row) {
+        for (int row = 0; row < 6; ++row) {
             free(qualityRows[row]);
             qualityRows[row] = nullptr;
         }
@@ -229,6 +231,8 @@ Java_com_example_camui_JpegTileEncoder_encode(
     const int cropHeight = static_cast<int>(cropHeightValue);
     const int quality = static_cast<int>(qualityValue);
     const int resamplerAlgorithm = static_cast<int>(resamplerAlgorithmValue);
+    const int qualityTapCount = resamplerAlgorithm == 2 ? 6 : 4;
+    const int qualityFirstOffset = qualityTapCount / 2 - 1;
 
     if (decoder.output_components != 3 ||
         sourceWidth < 2 || sourceHeight < 2 ||
@@ -293,7 +297,7 @@ Java_com_example_camui_JpegTileEncoder_encode(
         sourceRowA = static_cast<unsigned char*>(malloc(sourceRowBytes));
         sourceRowB = static_cast<unsigned char*>(malloc(sourceRowBytes));
     } else {
-        for (int row = 0; row < 4; ++row) {
+        for (int row = 0; row < qualityTapCount; ++row) {
             qualityRows[row] = static_cast<unsigned char*>(malloc(sourceRowBytes));
         }
         horizontalSamples = static_cast<FujiHorizontalSample*>(
@@ -302,11 +306,13 @@ Java_com_example_camui_JpegTileEncoder_encode(
     }
     tileBuffer = static_cast<unsigned char*>(malloc(tileBytes));
     tileRows = static_cast<JSAMPROW*>(malloc(sizeof(JSAMPROW) * FUJI_TILE_ROWS));
+    bool qualityBuffersReady = horizontalSamples != nullptr;
+    for (int row = 0; row < qualityTapCount; ++row) {
+        qualityBuffersReady = qualityBuffersReady && qualityRows[row] != nullptr;
+    }
     const bool sourceBuffersReady = resamplerAlgorithm == 0
         ? (sourceRowA != nullptr && sourceRowB != nullptr)
-        : (qualityRows[0] != nullptr && qualityRows[1] != nullptr &&
-           qualityRows[2] != nullptr && qualityRows[3] != nullptr &&
-           horizontalSamples != nullptr);
+        : qualityBuffersReady;
     if (!sourceBuffersReady || !tileBuffer || !tileRows) {
         snprintf(error.message, sizeof(error.message), "%s", "Không đủ bộ nhớ cho bộ đệm JPEG tile.");
         cleanup();
@@ -342,8 +348,10 @@ Java_com_example_camui_JpegTileEncoder_encode(
                            fmin(static_cast<double>(cropRight), sourceX));
             const int baseX = static_cast<int>(floor(sourceX));
             FujiHorizontalSample& sample = horizontalSamples[x];
-            for (int tap = 0; tap < 4; ++tap) {
-                sample.indices[tap] = clampIndex(baseX + tap - 1, cropLeft, cropRight);
+            for (int tap = 0; tap < qualityTapCount; ++tap) {
+                sample.indices[tap] = clampIndex(
+                    baseX + tap - qualityFirstOffset, cropLeft, cropRight
+                );
             }
             resamplingWeights(resamplerAlgorithm, sourceX - baseX, sample.weights);
         }
@@ -436,17 +444,19 @@ Java_com_example_camui_JpegTileEncoder_encode(
                 sourceY = fmax(static_cast<double>(cropTop),
                                fmin(static_cast<double>(cropBottom), sourceY));
                 const int baseY = static_cast<int>(floor(sourceY));
-                int sourceYIndices[4];
-                float verticalWeights[4];
-                for (int tap = 0; tap < 4; ++tap) {
-                    sourceYIndices[tap] = clampIndex(baseY + tap - 1, cropTop, cropTop + cropHeight - 1);
+                int sourceYIndices[6];
+                float verticalWeights[6];
+                for (int tap = 0; tap < qualityTapCount; ++tap) {
+                    sourceYIndices[tap] = clampIndex(
+                        baseY + tap - qualityFirstOffset, cropTop, cropTop + cropHeight - 1
+                    );
                 }
                 resamplingWeights(resamplerAlgorithm, sourceY - baseY, verticalWeights);
 
-                const int maximumRequiredY = sourceYIndices[3];
+                const int maximumRequiredY = sourceYIndices[qualityTapCount - 1];
                 while (decoder.output_scanline <= static_cast<JDIMENSION>(maximumRequiredY)) {
                     const int rowIndex = static_cast<int>(decoder.output_scanline);
-                    const int slot = rowIndex & 3;
+                    const int slot = rowIndex % qualityTapCount;
                     if (!readOneSourceRow(&decoder, qualityRows[slot])) {
                         snprintf(error.message, sizeof(error.message), "%s", "JPEG nguồn bị thiếu dữ liệu khi dựng tile HQ.");
                         cleanup();
@@ -464,9 +474,9 @@ Java_com_example_camui_JpegTileEncoder_encode(
                     const size_t out = static_cast<size_t>(x) * 3U;
                     for (int channel = 0; channel < 3; ++channel) {
                         float vertical = 0.0f;
-                        for (int yTap = 0; yTap < 4; ++yTap) {
+                        for (int yTap = 0; yTap < qualityTapCount; ++yTap) {
                             const int sourceRowIndex = sourceYIndices[yTap];
-                            const int slot = sourceRowIndex & 3;
+                            const int slot = sourceRowIndex % qualityTapCount;
                             if (qualityRowIndices[slot] != sourceRowIndex) {
                                 snprintf(error.message, sizeof(error.message), "%s", "Bộ đệm hàng nguồn của bộ nâng ảnh bị lệch.");
                                 cleanup();
@@ -478,7 +488,7 @@ Java_com_example_camui_JpegTileEncoder_encode(
                             }
                             const unsigned char* sourceRow = qualityRows[slot];
                             float horizontal = 0.0f;
-                            for (int xTap = 0; xTap < 4; ++xTap) {
+                            for (int xTap = 0; xTap < qualityTapCount; ++xTap) {
                                 const size_t sourceOffset =
                                     static_cast<size_t>(sample.indices[xTap]) * 3U +
                                     static_cast<size_t>(channel);

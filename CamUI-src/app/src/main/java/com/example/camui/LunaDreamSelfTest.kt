@@ -150,7 +150,7 @@ internal object LunaDreamSelfTest {
                 adaptiveMinimumPixels = TEST_MINIMUM_OUTPUT_PIXELS,
                 useNativeTileEncoder = true,
                 tileModeLabel = "Luna UP self-test",
-                tileResampler = JpegTileResampler.LUNA_UP_LANCZOS2
+                tileResampler = JpegTileResampler.LUNA_UP_LANCZOS3
             ) ?: error("Không đạt yêu cầu 108MP hoặc ngưỡng an toàn tối thiểu 108MP.")
             stages["Upscale + mã hóa JPEG"] = SystemClock.elapsedRealtime() - upscaleStart
             peakHeap = maxOf(peakHeap, sampledPeakBytes.get())

@@ -2428,8 +2428,10 @@ internal fun englishLutDisplayName(name: String): String {
             if (toneIndex != null) {
                 "Tone LUT " + (toneIndex + 1).toString().padStart(2, '0')
             } else {
-                val words = trimmed.removePrefix("lut_").replace('_', ' ')
-                    .split(Regex("\\s+")).filter { it.isNotBlank() }
+                val normalized = trimmed.removePrefix("lut_")
+                    .replace(Regex("^aiscene[_-]?", RegexOption.IGNORE_CASE), "AI Scene ")
+                    .replace('_', ' ')
+                val words = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
                 val abbreviations = setOf("ai", "cc", "nc", "hdr", "sdr", "ccd", "vlog", "log", "brs", "chr", "cls", "cnt", "etn", "tel")
                 words.joinToString(" ") { word ->
                     if (word.lowercase(Locale.ROOT) in abbreviations) word.uppercase(Locale.ROOT)
@@ -2472,7 +2474,7 @@ internal fun catalogLutCategory(path: String): String {
         hasFolder("Nikon") -> "Nikon"
         hasFolder("Arri", "ARRI") -> "Cinema / Log"
         hasFolder("RED") -> "Cinema / Log"
-        hasFolder("Other", "Khác") -> "Khác"
+        hasFolder("Other", "Khác") -> "Other"
         parts.any { it == "风格" } || normalized.contains("奶茶色静物") -> "Creative"
         lower.contains("lut_fuji_") || lower.contains("lut_fuji") ||
             lower.contains("lut_cc") || lower.contains("lut_nc") -> "Fujifilm"

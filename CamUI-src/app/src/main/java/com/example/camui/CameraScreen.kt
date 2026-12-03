@@ -3137,11 +3137,15 @@ fun CameraScreen(
                         .setCaptureRequestOption(CaptureRequest.CONTROL_ENABLE_ZSL, true)
                     android.util.Log.i("FUJI_CAPTURE", "Camera2 ZSL request enabled; computationalStack=$lunaDreamRequestedInPrefs")
                 }
-                val lunaDreamZslCaptureEnabled = zslSupported &&
-                    lunaDreamRequestedInPrefs &&
-                    outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG &&
-                    !rawCaptureActive && !livePhotoEnabled &&
-                    !hdrExtensionActive && !nightExtensionActive && !nativeProcessingExtensionActive
+                val lunaDreamZslCaptureEnabled = LunaDreamCapturePolicy.shouldUseZeroShutterLag(
+                    zslSupported = zslSupported,
+                    lunaDreamJpegCapture = lunaDreamRequestedInPrefs &&
+                        outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG,
+                    rawCaptureActive = rawCaptureActive,
+                    livePhotoEnabled = livePhotoEnabled,
+                    oemExtensionActive = hdrExtensionActive || nightExtensionActive ||
+                        nativeProcessingExtensionActive
+                )
                 if (lunaDreamZslCaptureEnabled) {
                     // CameraX's ZSL mode selects a buffered frame closest to each shutter request.
                     // Keep the normal latency path as the automatic fallback when ZSL is unavailable.
@@ -4836,7 +4840,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             return
         }
         if (xPro3ModeEnabled && rawCaptureMode == "raw_dream") {
-            localizedToast(context, "RawDream không khả dụng trong giao diện X-Pro 3. Hãy chọn JPEG hoặc RAW thường.", Toast.LENGTH_LONG).show()
+            localizedToast(context, "RAW kết hợp LunaDream 2.0 không khả dụng trong giao diện X-Pro 3. Hãy chọn JPEG hoặc RAW thường.", Toast.LENGTH_LONG).show()
             return
         }
         val rawModeConflictsWithComputationalCapture = !nativeImageProcessingEnabled && (

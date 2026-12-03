@@ -2606,6 +2606,7 @@ internal fun installLicensedCameraAssetPack(
         }
         editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, allIds)
             .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+            .putBoolean(LICENSED_PNG_LUT_ACTIVATION_MIGRATION, true)
             .apply()
 
         synchronized(customCameraLutCache) { customCameraLutCache.clear() }
@@ -2840,12 +2841,45 @@ private fun scanLutZip(
     }
     return found
 }
+private const val LICENSED_PNG_LUT_ACTIVATION_MIGRATION = "licensed_png_lut_activation_v2"
+
 private fun customCameraLutFile(context: Context, id: String): File? {
     if (!id.matches(Regex("[a-f0-9-]{36}"))) return null
     return File(File(context.filesDir, "camera_luts"), id + ".cube")
 }
 
+/**
+ * One-time upgrade migration for packages installed by the earlier 6.6.8 importer.
+ * All verified PNG atlases except Log-domain tables become selectable. The migration
+ * writes a version flag so a user's later manual off/on choices remain respected.
+ */
+private fun migrateLicensedPngLutActivation(context: Context) {
+    val prefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
+    if (prefs.getBoolean(LICENSED_PNG_LUT_ACTIVATION_MIGRATION, false)) return
+
+    val allIds = prefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty()
+    val activeIds = prefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
+    var activated = 0
+    allIds.forEach { id ->
+        val source = prefs.getString("camera_lut_source_file_" + id, null).orEmpty()
+        val category = prefs.getString("camera_lut_category_" + id, "").orEmpty()
+        if (source.startsWith("1_LUT/res/raw/lut_", ignoreCase = true) &&
+            !category.startsWith("RAW/Log", ignoreCase = true) &&
+            customCameraLutFile(context, id)?.isFile == true &&
+            activeIds.add(id)
+        ) {
+            activated += 1
+        }
+    }
+    prefs.edit()
+        .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+        .putBoolean(LICENSED_PNG_LUT_ACTIVATION_MIGRATION, true)
+        .apply()
+    android.util.Log.i("FUJI_FILTER", "LICENSED_PNG_LUT_MIGRATION activated=$activated")
+}
+
 fun loadCustomCameraLuts(context: Context, activeOnly: Boolean = false): List<CustomCameraLut> {
+    migrateLicensedPngLutActivation(context)
     val prefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
     val allIds = prefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty()
     val activeIds = prefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty()

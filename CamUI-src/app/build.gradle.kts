@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.6.6 DEV; watermark photo-content verification fix.
-        versionCode = 65
-        versionName = "6.6.6 DEV"
+        // 6.6.7 DEV; camera-graph recovery, watermark proof scope, preview and DPI alignment.
+        versionCode = 66
+        versionName = "6.6.7 DEV"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

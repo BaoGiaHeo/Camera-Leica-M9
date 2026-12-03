@@ -169,13 +169,18 @@ internal object CameraIdScanner {
                         ?.let(::listOf).orEmpty(),
                     sensorSize = entry.sensorSizeMm,
                     pixelArray = entry.sensorPixels,
-                    angleOfView = "Không công bố",
+                    pixelSizeMicrometers = entry.pixelSizeMicrometers?.let {
+                        String.format(Locale.US, "%.2f µm", it)
+                    } ?: "Không công bố",
+                    angleOfView = entry.diagonalAngleOfViewDegrees?.let {
+                        String.format(Locale.US, "%.1f°", it)
+                    } ?: "Không công bố",
                     equivalent35mm = entry.equivalent35mm?.let {
                         String.format(Locale.US, "%.1f mm", it)
                     } ?: "Không công bố",
                     flash = if (entry.hasFlash) "Có" else "Không / không công bố",
                     aeModes = entry.autoExposureModes,
-                    rawSizes = listOf(entry.rawMax),
+                    rawSizes = entry.rawSizes.ifEmpty { listOf(entry.rawMax) },
                     physicalCameraIds = entry.physicalIds,
                     capabilities = entry.capabilities,
                     error = null

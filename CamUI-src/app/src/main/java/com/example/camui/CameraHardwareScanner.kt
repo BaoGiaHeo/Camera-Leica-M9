@@ -61,6 +61,7 @@ data class CameraHardwareReport(
     val logicalIds: List<String>,
     val physicalIdCount: Int,
     val entries: List<CameraHardwareEntry>,
+    val publicListError: String?,
     val unreadableIds: List<String>,
     val concurrentCameraSetCount: Int,
     val vendorMetadataKeys: List<String>,
@@ -91,8 +92,11 @@ object CameraHardwareScanner {
         val manager = context.applicationContext
             .getSystemService(Context.CAMERA_SERVICE) as CameraManager
 
-        val publicIds = runCatching { manager.cameraIdList.toList().distinct() }
-            .getOrElse { emptyList() }
+        val publicListResult = runCatching { manager.cameraIdList.toList().distinct() }
+        val publicIds = publicListResult.getOrElse { emptyList() }
+        val publicListError = publicListResult.exceptionOrNull()?.let {
+            it.javaClass.simpleName + ": " + it.message.orEmpty()
+        }
         val publicIdSet = publicIds.toSet()
         val unreadableIds = linkedSetOf<String>()
         val rawEntries = mutableListOf<RawEntry>()
@@ -431,6 +435,7 @@ object CameraHardwareScanner {
             add(
                 "Không mở camera trong quá trình quét. Khả năng mở độc lập của ID không công khai chưa được thử."
             )
+            publicListError?.let { add("Không đọc được CameraManager.cameraIdList: $it") }
             if (unreadableIds.isNotEmpty()) {
                 add("Không đọc được characteristics của: ${unreadableIds.joinToString()}.")
             }
@@ -443,6 +448,7 @@ object CameraHardwareScanner {
             logicalIds = publicIds,
             physicalIdCount = discoveredPhysicalIds.size,
             entries = entries,
+            publicListError = publicListError,
             unreadableIds = unreadableIds.toList(),
             concurrentCameraSetCount = concurrentSets.size,
             vendorMetadataKeys = allVendorKeys.toList().sorted(),

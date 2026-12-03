@@ -75,7 +75,8 @@ class CameraIdsScreenTest {
 
         val report = cameraIdScanReport(result)
         assertTrue(report.contains("Camera ID công khai: 1"))
-        assertTrue(report.contains("Physical ID đã đọc: 1"))
+        assertTrue(report.contains("ID duy nhất: 3"))
+        assertTrue(report.contains("Physical ID phát hiện (unique): 1"))
         assertTrue(report.contains("Quét số: 0..511 · đã thử 510 · tìm thấy 1"))
         assertTrue(report.contains("ID dò sâu: 4"))
         assertTrue(report.contains("Source: Physical ID ẩn lấy từ Logical Camera"))

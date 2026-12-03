@@ -40,7 +40,7 @@ class LunaDreamOutputPolicyTest {
     }
 
     @Test
-    fun onlyLunaDream10And20SelectHQAndLunaUp() {
+    fun onlyLunaDream10And20SelectTheirModelResamplers() {
         assertEquals(JpegTileResampler.HQ_BICUBIC, lunaDreamTileResampler("luna10"))
         assertEquals(JpegTileResampler.LUNA_UP_LANCZOS3, lunaDreamTileResampler("luna20"))
         assertEquals(JpegTileResampler.BILINEAR, lunaDreamTileResampler("off"))

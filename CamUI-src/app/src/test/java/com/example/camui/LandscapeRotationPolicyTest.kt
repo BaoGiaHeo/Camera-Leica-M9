@@ -75,7 +75,7 @@ class DeviceRotationPolicyTest {
             CaptureOrientationPolicy.chooseSource(false, Float.POSITIVE_INFINITY, true, 0.01f, 0.25f))
     }
     @Test
-    fun uprightOutputRequiresNormalExifAndMatchingPixelAspect() {
+    fun uprightOutputRequiresNormalExifAndMatchingOrientationNotExactSensorAspect() {
         assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
             width = 750,
             height = 1000,
@@ -87,6 +87,26 @@ class DeviceRotationPolicyTest {
             height = 750,
             orientationIsNormal = true,
             expectedWidthOverHeight = 4f / 3f
+        ))
+        // Telephoto sensors may export 16:9 / 3:2 pixels. They are still correctly
+        // oriented landscape frames and must not be rejected for differing from 4:3.
+        assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 1920,
+            height = 1080,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 4f / 3f
+        ))
+        assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 4032,
+            height = 2268,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 4f / 3f
+        ))
+        assertTrue(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 1080,
+            height = 1920,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 3f / 4f
         ))
         assertFalse(CaptureOrientationPolicy.isVerifiedUprightOutput(
             width = 1000,
@@ -105,6 +125,12 @@ class DeviceRotationPolicyTest {
             height = 1000,
             orientationIsNormal = true,
             expectedWidthOverHeight = 3f / 4f
+        ))
+        assertFalse(CaptureOrientationPolicy.isVerifiedUprightOutput(
+            width = 1000,
+            height = 1000,
+            orientationIsNormal = true,
+            expectedWidthOverHeight = 4f / 3f
         ))
     }
 

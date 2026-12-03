@@ -1,10 +1,10 @@
-# FujiFilm Mode — 6.6.7 DEV
+# FujiFilm Mode — 6.6.8 HOTFIX
 
 FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compose, CameraX and Camera2.
 
 ## Current development baseline
 
-- Version: **6.6.7 DEV** (versionCode **66**)
+- Version: **6.6.8 HOTFIX** (versionCode **67**)
 - Android application ID: `com.fujiflim.mode`
 - Minimum Android version: API 29
 - Compile / target SDK: API 37
@@ -26,6 +26,12 @@ FujiFilm Mode is an Android camera application built with Kotlin, Jetpack Compos
 - Night Shot uses its own multi-frame capture and processing path.
 - CameraGraph rebind is deferred while a still request, Burst Session, Night Shot, Star Trails, bracketing, Live Photo or post-capture export is active.
 - A shutter request is rejected rather than sent through an outdated CameraX graph if the active capture generation has changed.
+
+- When CameraX exposes an independent public tele camera, zoom routing can switch to that CameraX-openable ID at its 35mm-equivalent focal threshold; nested physical IDs remain controlled through their logical parent.
+- Camera2 `CONTROL_ZOOM_RATIO_RANGE` is used when valid, even if the CameraX adapter reports a narrower range. A bounded crop is used only for the residual ratio that the active camera does not deliver.
+- Capture orientation verification checks upright EXIF and portrait/landscape axis, not a fixed 4:3 aspect ratio; telephoto-native aspect ratios are preserved.
+- A black or unavailable PreviewView bitmap is never used to freeze the viewfinder; live preview remains visible during LunaDream processing.
+- CameraGraph teardown waits for the entire capture/export pipeline, including RAW/JPEG callback completion.
 
 ## Image finalization and watermark proof
 
@@ -52,10 +58,10 @@ gradle :app:testDebugUnitTest :app:assembleDebug
 
 The current project configuration disables Release variants; do not use `:app:assembleRelease` for this branch.
 
-The branch-specific GitHub Actions workflow is `.github/workflows/build-fuji-6.6.7-dev.yml` and is manually dispatched only (it does not build on every source push). It verifies versionCode 66 / versionName 6.6.7 DEV, runs unit tests, assembles the Debug APK, checks APK package metadata and uploads the build artifact.
+The branch-specific GitHub Actions workflow is `.github/workflows/build-fuji-6.6.8-hotfix.yml` and is manually dispatched only (it does not build on every source push). It verifies versionCode 67 / versionName 6.6.8 HOTFIX, runs unit tests, assembles the Debug APK, checks APK package metadata and uploads the build artifact.
 
 ## Validation status
 
-The 6.6.7 DEV source has not yet been built or installed on a physical device in this review pass. Unit tests added or modified on the branch have not yet been executed. CameraGraph recovery, watermark/filter output, preview continuity, DPI layouts and thermal behavior therefore still require `assembleDebug` and real-device validation on the target phones.
+The 6.6.8 HOTFIX source has not yet been built or installed on a physical device in this review pass. Unit tests added or modified on the branch have not yet been executed. CameraGraph recovery, watermark/filter output, preview continuity, DPI layouts and thermal behavior therefore still require `assembleDebug` and real-device validation on the target phones.
 
 Do not claim the camera is free of capture failures, preview gaps, overheating or image-quality defects until those device tests pass.

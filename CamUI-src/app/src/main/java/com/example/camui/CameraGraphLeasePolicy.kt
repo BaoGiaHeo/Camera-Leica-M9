@@ -13,7 +13,8 @@ internal fun isCameraGraphBusy(
     nightShotCaptureInProgress: Boolean,
     livePhotoCaptureInProgress: Boolean,
     starTrailCaptureInProgress: Boolean,
-    bracketCaptureActive: Boolean
+    bracketCaptureActive: Boolean,
+    zoomInteractionInFlight: Boolean = false
 ): Boolean =
     captureSubmissionInFlight ||
         capturePipelineInFlight ||
@@ -23,4 +24,5 @@ internal fun isCameraGraphBusy(
         nightShotCaptureInProgress ||
         livePhotoCaptureInProgress ||
         starTrailCaptureInProgress ||
-        bracketCaptureActive
+        bracketCaptureActive ||
+        zoomInteractionInFlight

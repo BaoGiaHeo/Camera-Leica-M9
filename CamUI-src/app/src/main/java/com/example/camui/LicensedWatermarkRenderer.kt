@@ -1061,10 +1061,11 @@ internal object LicensedWatermarkRenderer {
             val weight = watermarkFontWeightFromVariation(entry.optString("variation"))
             val cacheKey = "system:" + family + ":" + (weight?.toString() ?: "normal")
             cachedTypeface(cacheKey) {
+                val baseTypeface = Typeface.create(family, Typeface.NORMAL)
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && weight != null) {
-                    Typeface.create(family, weight, false)
+                    Typeface.create(baseTypeface, weight, false)
                 } else {
-                    Typeface.create(family, Typeface.NORMAL)
+                    baseTypeface
                 }
             }
         }

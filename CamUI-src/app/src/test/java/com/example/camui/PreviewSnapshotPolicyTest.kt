@@ -44,6 +44,19 @@ class PreviewSnapshotPolicyTest {
     }
 
     @Test
+    fun stillCaptureKeepsTheLastFrameEvenIfStreamStateStaysStreaming() {
+        assertTrue(
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = true,
+                previewStreamIsStreaming = true,
+                isProcessing = false,
+                previewFreezeEffect = "off",
+                stillCaptureInFlight = true
+            )
+        )
+    }
+
+    @Test
     fun computationalCaptureKeepsItsFrozenFrameEvenWhileStreamStillReportsStreaming() {
         assertTrue(
             shouldDisplayFrozenPreview(

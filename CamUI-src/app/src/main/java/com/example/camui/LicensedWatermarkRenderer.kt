@@ -881,22 +881,18 @@ internal object LicensedWatermarkRenderer {
         height: Int
     ): Rect? {
         val raw = bounds.toSafeRect(width, height) ?: return null
-        val outsidePhoto = listOf(
-            Rect(raw.left, raw.top, raw.right, min(raw.bottom, photo.top)),
-            Rect(raw.left, max(raw.top, photo.bottom), raw.right, raw.bottom),
-            Rect(raw.left, raw.top, min(raw.right, photo.left), raw.bottom),
-            Rect(max(raw.left, photo.right), raw.top, raw.right, raw.bottom)
-        ).filter { it.width() >= 2 && it.height() >= 2 }
-            .maxByOrNull { it.width().toLong() * it.height().toLong() }
-        if (outsidePhoto != null) return outsidePhoto
-        // Overlay templates place text/images over the photo. ImageSink compares these
-        // exact pixels with the original bitmap before accepting the final JPEG.
-        Rect(
+        val insidePhoto = Rect(
             max(raw.left, photo.left),
             max(raw.top, photo.top),
             min(raw.right, photo.right),
             min(raw.bottom, photo.bottom)
-        ).takeIf { it.width() >= 2 && it.height() >= 2 }
+        )
+        val outsidePhotoArea = raw.width() * raw.height() - max(0, insidePhoto.width()) * max(0, insidePhoto.height())
+        // Keep the measured watermark-node union intact. ImageSink now distinguishes
+        // overlay pixels (compared with the pre-watermark source bitmap) from footer
+        // pixels (compared with the template background), so both can be verified in
+        // one sample grid without admitting untouched photo texture as proof.
+        return raw.takeIf { insidePhoto.width() >= 2 && insidePhoto.height() >= 2 || outsidePhotoArea > 0 }
     }
 
     private fun resolveAssetFile(templateDirectory: File, path: String): File {

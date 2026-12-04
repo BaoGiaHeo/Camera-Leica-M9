@@ -44,6 +44,25 @@ class CameraLookCatalogTest {
     }
 
     @Test
+    fun licensedImportedLutReplacesBuiltInEntryWithTheSameNormalizedName() {
+        val merged = mergeCameraLookPresetsPreferImported(
+            builtIn = listOf(
+                "builtin:fuji_cc" to "Fujifilm CC",
+                "builtin:portra" to "Portra 400"
+            ),
+            imported = listOf(
+                "camera_lut:new_cc" to "  FUJIFILM-C.C. ",
+                "camera_lut:new_acros" to "Fujifilm Acros"
+            )
+        )
+
+        assertEquals(
+            listOf("camera_lut:new_cc", "camera_lut:new_acros", "builtin:portra"),
+            merged.map { it.first }
+        )
+    }
+
+    @Test
     fun keepsAllNinetyFiveBuiltInLookNamesAndTheirCategories() {
         val catalog = builtInCameraLookCatalog()
         assertEquals(95, catalog.size)

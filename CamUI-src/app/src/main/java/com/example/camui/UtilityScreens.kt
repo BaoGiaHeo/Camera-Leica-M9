@@ -2189,6 +2189,7 @@ data class CustomCameraLut(
 private const val CUSTOM_CAMERA_LUT_PREFIX = "camera_lut:"
 private const val CUSTOM_CAMERA_LUT_IDS = "camera_lut_ids"
 private const val ACTIVE_CAMERA_LUT_IDS = "active_camera_lut_ids"
+private const val CUSTOM_CAMERA_LUT_CATALOG_REVISION = "camera_lut_catalog_revision"
 private const val MAX_LUT_INPUT_BYTES = 256L * 1024L * 1024L
 private const val MAX_LUT_ENTRY_BYTES = 8 * 1024 * 1024
 private const val MAX_LUT_ARCHIVE_ENTRIES = 1500
@@ -2619,6 +2620,7 @@ internal fun installLicensedCameraAssetPack(
         }
         editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, allIds)
             .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+            .putInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, contentPrefs.getInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, 0) + 1)
             .putBoolean(LICENSED_PNG_LUT_ACTIVATION_MIGRATION, true)
             .apply()
 
@@ -2936,8 +2938,13 @@ fun setCustomCameraLutActive(context: Context, id: String, active: Boolean) {
     if (customCameraLutFile(context, id) == null) return
     val prefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
     val ids = prefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
-    if (active) ids.add(id) else ids.remove(id)
-    prefs.edit().putStringSet(ACTIVE_CAMERA_LUT_IDS, ids).apply()
+    val changed = if (active) ids.add(id) else ids.remove(id)
+    if (changed) {
+        prefs.edit()
+            .putStringSet(ACTIVE_CAMERA_LUT_IDS, ids)
+            .putInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, prefs.getInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, 0) + 1)
+            .apply()
+    }
 }
 
 fun deleteCustomCameraLut(context: Context, id: String) {
@@ -2950,6 +2957,7 @@ fun deleteCustomCameraLut(context: Context, id: String) {
     prefs.edit()
         .putStringSet(CUSTOM_CAMERA_LUT_IDS, ids)
         .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+        .putInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, prefs.getInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, 0) + 1)
         .remove("camera_lut_name_" + id)
         .remove("camera_lut_category_" + id)
         .remove("camera_lut_source_file_" + id)
@@ -3041,6 +3049,7 @@ fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
 
         editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, ids)
             .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+            .putInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, prefs.getInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, 0) + 1)
             .apply()
         return imported
     } finally {

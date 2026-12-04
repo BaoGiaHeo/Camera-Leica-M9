@@ -67,6 +67,20 @@ jobs:
           grep -F 'lunaDreamTopHaloStartRowForNextBand' app/src/main/java/com/example/camui/LunaDream26BitmapProcessor.kt
           grep -F 'nextBandRestoresTheLastHaloRowsBeforeTheBoundary' app/src/test/java/com/example/camui/LunaDream26BitmapProcessorTest.kt
 
+      - name: Verify Kotlin source layout for tile processor
+        working-directory: CamUI-src
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("app/src/main/java/com/example/camui/LunaDream26BitmapProcessor.kt").read_text()
+          helper = source.index("internal fun lunaDreamTopHaloStartRowForNextBand")
+          imports = source.rfind("import ")
+          assert imports < helper, "Kotlin imports must precede declarations"
+          assert "startIndex = topHaloStartRow * width" in source
+          assert "endIndex = rowCount * width" in source
+          assert "ThreadLocal.withInitial { TileWorkspace() }" in source
+          PY
+
       - name: Run unit tests and assemble APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace

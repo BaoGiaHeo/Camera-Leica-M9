@@ -1,0 +1,59 @@
+package com.example.camui
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LicensedWatermarkTextPolicyTest {
+    @Test
+    fun combinedDateTimeFormatHonorsIndependentVisibilityToggles() {
+        val format = "yyyy.MM.dd HH:mm"
+        assertEquals(format, watermarkVisibleTimeFormat(format, showDate = true, showTime = true))
+        assertEquals("yyyy.MM.dd", watermarkVisibleTimeFormat(format, showDate = true, showTime = false))
+        assertEquals("HH:mm", watermarkVisibleTimeFormat(format, showDate = false, showTime = true))
+        assertEquals("", watermarkVisibleTimeFormat(format, showDate = false, showTime = false))
+    }
+
+    @Test
+    fun dateAndTimeOnlyPatternsRespectTheirOwnVisibilityToggle() {
+        assertEquals("", watermarkVisibleTimeFormat("yyyy.MM.dd", showDate = false, showTime = true))
+        assertEquals("", watermarkVisibleTimeFormat("HH:mm", showDate = true, showTime = false))
+        assertEquals("yyyy.MM.dd", watermarkVisibleTimeFormat("yyyy.MM.dd", showDate = true, showTime = false))
+        assertEquals("HH:mm", watermarkVisibleTimeFormat("HH:mm", showDate = false, showTime = true))
+    }
+
+    @Test
+    fun malformedCaptureTimeNeverFallsBackToUnixEpoch() {
+        assertNull(parseWatermarkTimestamp("2026.02.30", "14:32"))
+        assertNull(parseWatermarkTimestamp("not-a-date", "14:32"))
+    }
+
+    @Test
+    fun validCaptureTimestampUsesTheFrozenCaptureDateAndTime() {
+        assertNotNull(parseWatermarkTimestamp("2026.12.04", "13:43"))
+        assertNotNull(parseWatermarkTimestamp("2026.12.04", ""))
+    }
+
+    @Test
+    fun fontLetterSpacingIsInterpretedAsEm() {
+        assertEquals(2f, watermarkLetterSpacingPixels(0.04f, 50f), 0.0001f)
+        assertEquals(-0.4f, watermarkLetterSpacingPixels(-0.02f, 20f), 0.0001f)
+    }
+
+    @Test
+    fun layoutGravityControlsTextAlignmentWhenTextGravityIsNotHorizontal() {
+        assertEquals(
+            WatermarkTextHorizontalAlignment.END,
+            watermarkTextHorizontalAlignment("bottom", "right|center_vertical")
+        )
+        assertEquals(
+            WatermarkTextHorizontalAlignment.CENTER,
+            watermarkTextHorizontalAlignment("", "center_horizontal")
+        )
+        assertEquals(
+            WatermarkTextHorizontalAlignment.START,
+            watermarkTextHorizontalAlignment("bottom", "left|center_vertical")
+        )
+    }
+}

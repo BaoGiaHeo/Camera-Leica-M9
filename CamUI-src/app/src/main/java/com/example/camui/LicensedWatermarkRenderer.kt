@@ -227,7 +227,7 @@ internal object LicensedWatermarkRenderer {
                 sourceHeight = source.height
             )
             val canvas = Canvas(output)
-            canvas.drawColor(Color.BLACK)
+            canvas.drawColor(plan.verificationBackgroundColor)
             drawNode(
                 context = context,
                 document = document,
@@ -821,7 +821,10 @@ internal object LicensedWatermarkRenderer {
                 val file = resolveAssetFile(document.template.configFile.parentFile, it)
                 file.isFile && file.length() in 1..MAX_IMAGE_BYTES
             } ?: false
-            return colorValid || imageValid
+            // Image-backed backgrounds remain unsupported unless explicitly optional.
+            // Optional image/algorithm decoration is omitted by design.
+            if (image != null && !node.optBoolean("background_optional", false)) return false
+            colorValid || (imageValid && node.optBoolean("background_optional", false))
         }
         return resolveColor(document, raw) != null
     }
@@ -848,19 +851,9 @@ internal object LicensedWatermarkRenderer {
             if (color != null && Color.alpha(color) != 0) {
                 canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
             }
-            val imagePath = parts.firstOrNull { it.startsWith("@img=") }?.removePrefix("@img=")
-            if (imagePath != null) {
-                val asset = resolveAssetFile(document.template.configFile.parentFile, imagePath)
-                if (asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
-                    val bitmap = BitmapFactory.decodeFile(asset.absolutePath)
-                        ?: error("Could not decode licensed watermark background: " + imagePath)
-                    try {
-                        canvas.drawBitmap(bitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-                    } finally {
-                        if (!bitmap.isRecycled) bitmap.recycle()
-                    }
-                }
-            }
+            // Optional image/algorithm decorations are omitted deliberately. This keeps
+            // the verification baseline a flat, deterministic color rather than treating
+            // texture/noise pixels as proof that watermark text was actually rendered.
             return
         }
         resolveColor(document, raw)?.let { color ->
@@ -889,7 +882,11 @@ internal object LicensedWatermarkRenderer {
                     val option = options.optJSONObject(index) ?: continue
                     if (option.optString("name").equals(backgroundName, true)) {
                         val value = option.optString("value")
-                        if (value.startsWith("@color=")) return runCatching { Color.parseColor(value.removePrefix("@color=")) }.getOrNull()
+                        val colorToken = value.split(';').firstOrNull { it.trim().startsWith("@color=") }
+                            ?.trim()?.removePrefix("@color=")
+                        if (!colorToken.isNullOrBlank()) {
+                            return runCatching { Color.parseColor(colorToken) }.getOrNull()
+                        }
                         return if (backgroundName.contains("transparent")) Color.TRANSPARENT else null
                     }
                 }

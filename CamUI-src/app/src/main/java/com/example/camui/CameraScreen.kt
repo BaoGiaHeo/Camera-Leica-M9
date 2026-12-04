@@ -5376,6 +5376,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             localizedToast(context, "Đang dừng Star Trails sau khung hình hiện tại…", Toast.LENGTH_SHORT).show()
             return
         }
+        if (zoomBarInteractionActive || zoomAnimationActive) {
+            localizedToast(
+                context,
+                "Đang thay đổi tiêu cự; hãy chụp sau khi zoom ổn định.",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
         if (!captureSetupReady || camera == null || imageCapture == null ||
             captureSubmissionInFlight || capturePipelineInFlight || isProcessing ||
             livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress
@@ -7661,6 +7669,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         )
         val preferredId = route?.cameraId?.takeIf { it != zoomDefaultCameraId }
         if (preferredId != zoomPreferredCameraId) {
+            // A standalone lens change requires a CameraGraph rebind. Disable shutter
+            // immediately so a tap cannot capture from the old lens after the UI has
+            // already moved to the new zoom route.
+            captureSetupReady = false
             zoomPreferredCameraId = preferredId
             appPrefs.edit().putFloat("camera_zoom_ratio", requestedTotalZoom).apply()
             android.util.Log.i(

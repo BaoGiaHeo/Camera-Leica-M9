@@ -2425,7 +2425,10 @@ fun CameraScreen(
                 previewGapStartedAtMs = nowMs
                 android.util.Log.w(
                     "FUJI_PREVIEW_GAP",
-                    "START from=$previousState to=$nextState bindGeneration=${previewBindGenerationState.value} cameraId=${activeCameraDetails?.id ?: "unknown"}"
+                    "START from=$previousState to=$nextState bindGeneration=${previewBindGenerationState.value} " +
+                        "cameraId=${activeCameraDetails?.id ?: "unknown"} captureSubmit=$captureSubmissionInFlight " +
+                        "capturePipeline=$capturePipelineInFlight processing=$isProcessing zoom=$zoomSel " +
+                        "preferredLens=${zoomPreferredCameraId ?: "default"}"
                 )
             } else if (previousState != PreviewView.StreamState.STREAMING &&
                 nextState == PreviewView.StreamState.STREAMING
@@ -2506,19 +2509,27 @@ fun CameraScreen(
         ) {
             val snapshot = runCatching { previewView.bitmap }.getOrNull()
             val usableSnapshot = snapshot?.let { bitmap ->
-                val x1 = (bitmap.width / 4).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
-                val x2 = (bitmap.width / 2).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
-                val x3 = ((bitmap.width * 3) / 4).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
-                val y1 = (bitmap.height / 4).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
-                val y2 = (bitmap.height / 2).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
-                val y3 = ((bitmap.height * 3) / 4).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
-                isUsablePreviewSnapshot(
-                    intArrayOf(
-                        bitmap.getPixel(x1, y1), bitmap.getPixel(x2, y1), bitmap.getPixel(x3, y1),
-                        bitmap.getPixel(x1, y2), bitmap.getPixel(x2, y2), bitmap.getPixel(x3, y2),
-                        bitmap.getPixel(x1, y3), bitmap.getPixel(x2, y3), bitmap.getPixel(x3, y3)
-                    )
-                )
+                runCatching {
+                    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+                        false
+                    } else {
+                        val x1 = (bitmap.width / 4).coerceIn(0, bitmap.width - 1)
+                        val x2 = (bitmap.width / 2).coerceIn(0, bitmap.width - 1)
+                        val x3 = ((bitmap.width * 3) / 4).coerceIn(0, bitmap.width - 1)
+                        val y1 = (bitmap.height / 4).coerceIn(0, bitmap.height - 1)
+                        val y2 = (bitmap.height / 2).coerceIn(0, bitmap.height - 1)
+                        val y3 = ((bitmap.height * 3) / 4).coerceIn(0, bitmap.height - 1)
+                        isUsablePreviewSnapshot(
+                            intArrayOf(
+                                bitmap.getPixel(x1, y1), bitmap.getPixel(x2, y1), bitmap.getPixel(x3, y1),
+                                bitmap.getPixel(x1, y2), bitmap.getPixel(x2, y2), bitmap.getPixel(x3, y2),
+                                bitmap.getPixel(x1, y3), bitmap.getPixel(x2, y3), bitmap.getPixel(x3, y3)
+                            )
+                        )
+                    }
+                }.onFailure {
+                    android.util.Log.w("FUJI_PREVIEW_GAP", "Could not validate frozen preview snapshot.", it)
+                }.getOrDefault(false)
             } ?: false
             if (usableSnapshot && snapshot != null) {
                 // Keep the last known real camera frame over the brief gap while a

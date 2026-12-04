@@ -1,0 +1,982 @@
+package com.example.camui
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.Rect
+import android.graphics.RectF
+import android.graphics.Typeface
+import androidx.core.content.ContextCompat
+import android.util.Log
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlin.math.abs
+import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+internal data class LicensedWatermarkRenderPlan(
+    val canvasWidth: Int,
+    val canvasHeight: Int,
+    val photoContentRect: Rect,
+    val verificationRect: Rect,
+    val verificationBackgroundColor: Int,
+    internal val root: JSONObject,
+    internal val wmRes: JSONObject,
+    internal val i18n: JSONObject,
+    internal val templateDirectory: File,
+    internal val scale: Float,
+    internal val metadata: WatermarkPhotoMetadata,
+    internal val settings: WatermarkLayoutSettings,
+    internal val sourceWidth: Int,
+    internal val sourceHeight: Int
+)
+
+internal data class LicensedWatermarkRenderResult(
+    val bitmap: Bitmap,
+    val plan: LicensedWatermarkRenderPlan
+)
+
+/**
+ * Renderer for the supplied Layout/ImageView/TextView JSON templates.
+ *
+ * The vendor schemas are rendered as data only. No vendor .so or executable code is
+ * loaded. Unknown node types, unsafe paths and missing required source images fail
+ * closed, so a selected template is never silently replaced by another watermark.
+ */
+internal object LicensedWatermarkRenderer {
+    private const val TAG = "FUJI_LICENSED_WATERMARK"
+    private const val MAX_CONFIG_BYTES = 1_500_000L
+    private const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L
+    private const val MAX_CANVAS_SIDE = 16_384
+    private const val MAX_CANVAS_PIXELS = 180_000_000L
+
+    private data class NodeSize(val width: Float, val height: Float)
+    private data class FontStyle(
+        val sizeDp: Float,
+        val color: Int,
+        val typeface: Typeface,
+        val letterSpacing: Float
+    )
+    private data class PathSpec(val kind: String, val path: String, val foregroundIndex: Int?)
+    private data class DrawBounds(var left: Float, var top: Float, var right: Float, var bottom: Float) {
+        fun include(rect: RectF) {
+            if (rect.width() <= 0f || rect.height() <= 0f) return
+            left = min(left, rect.left)
+            top = min(top, rect.top)
+            right = max(right, rect.right)
+            bottom = max(bottom, rect.bottom)
+        }
+        fun toSafeRect(width: Int, height: Int): Rect? {
+            if (!left.isFinite() || !top.isFinite() || !right.isFinite() || !bottom.isFinite()) return null
+            val rect = Rect(
+                left.floorSafe().coerceIn(0, width - 1),
+                top.floorSafe().coerceIn(0, height - 1),
+                right.ceilSafe().coerceIn(1, width),
+                bottom.ceilSafe().coerceIn(1, height)
+            )
+            return rect.takeIf { it.width() >= 2 && it.height() >= 2 }
+        }
+    }
+
+    fun templateKey(group: String, id: String): String =
+        group.trim().trim('/') + "/" + id.trim().trim('/')
+
+    fun isSafeTemplateKey(value: String): Boolean =
+        Regex("[A-Za-z0-9_-]+/[A-Za-z0-9_-]+").matches(value)
+
+    internal fun chooseVariantKey(keys: List<String>, locationEnabled: Boolean): String? {
+        if (keys.isEmpty()) return null
+        if (!locationEnabled && "layout_loc_off" in keys) return "layout_loc_off"
+        if ("layout" in keys) return "layout"
+        return keys.first()
+    }
+
+    fun prepare(
+        context: Context,
+        template: LicensedWatermarkTemplate,
+        sourceWidth: Int,
+        sourceHeight: Int,
+        metadata: WatermarkPhotoMetadata,
+        settings: WatermarkLayoutSettings
+    ): LicensedWatermarkRenderPlan? = runCatching {
+        require(sourceWidth > 0 && sourceHeight > 0)
+        require(isSafeTemplateKey(template.key)) { "Unsafe licensed watermark template key." }
+        require(template.configFile.isFile && template.configFile.length() in 2..MAX_CONFIG_BYTES) {
+            "Licensed watermark config is missing or too large."
+        }
+        val config = JSONObject(template.configFile.readText(Charsets.UTF_8))
+        val groups = config.optJSONArray("layout_group")
+            ?: error("Licensed watermark has no layout_group.")
+        var root: JSONObject? = null
+        for (groupIndex in 0 until groups.length()) {
+            val group = groups.optJSONObject(groupIndex) ?: continue
+            val keys = group.keys().asSequence().toList()
+            val variant = chooseVariantKey(keys, settings.locationEnabled && settings.fields.location)
+                ?: continue
+            val nodes = group.optJSONArray(variant) ?: continue
+            root = (0 until nodes.length()).asSequence()
+                .mapNotNull { nodes.optJSONObject(it) }
+                .firstOrNull { it.optString("type") == "Layout" }
+            if (root != null) break
+        }
+        val rootNode = requireNotNull(root) { "Licensed watermark has no supported Layout root." }
+        require(rootNode.optString("id") == "all_content") {
+            "Licensed watermark root is not an all_content layout."
+        }
+        val wmRes = config.optJSONObject("wmRes") ?: JSONObject()
+        val i18nFile = File(template.configFile.parentFile, "i18n.json")
+        val i18n = if (i18nFile.isFile && i18nFile.length() <= 512_000L) {
+            JSONObject(i18nFile.readText(Charsets.UTF_8))
+        } else JSONObject()
+        val shortSide = min(sourceWidth, sourceHeight).toFloat()
+        val scale = (shortSide / 400f).coerceAtLeast(0.75f)
+        val document = Document(
+            template = template,
+            wmRes = wmRes,
+            i18n = i18n,
+            metadata = metadata,
+            settings = settings,
+            scale = scale,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight
+        )
+        val rootSize = measureNode(document, rootNode, sourceWidth.toFloat(), sourceHeight.toFloat())
+        val width = rootSize.width.roundToInt().coerceAtLeast(sourceWidth)
+        val height = rootSize.height.roundToInt().coerceAtLeast(sourceHeight)
+        require(width in 2..MAX_CANVAS_SIDE && height in 2..MAX_CANVAS_SIDE) {
+            "Licensed watermark canvas is outside the safe dimension limit: " + width + "x" + height
+        }
+        require(width.toLong() * height.toLong() <= MAX_CANVAS_PIXELS) {
+            "Licensed watermark canvas exceeds the safe pixel budget."
+        }
+
+        val photo = findPhotoImageNode(document, rootNode, 0f, 0f, width.toFloat(), height.toFloat())
+            ?: error("Licensed watermark does not contain the source photo image node.")
+        val photoRect = Rect(
+            photo.left.roundToInt().coerceIn(0, width - 1),
+            photo.top.roundToInt().coerceIn(0, height - 1),
+            photo.right.roundToInt().coerceIn(1, width),
+            photo.bottom.roundToInt().coerceIn(1, height)
+        )
+        require(photoRect.width() >= sourceWidth - 2 && photoRect.height() >= sourceHeight - 2) {
+            "Licensed watermark source-photo node changes the original photo dimensions."
+        }
+
+        val verificationBounds = findWatermarkBounds(document, rootNode, 0f, 0f, width.toFloat(), height.toFloat())
+            ?: error("Licensed watermark has no renderable text or image elements.")
+        val verificationRect = verificationBounds.toSafeRect(width, height)
+            ?: error("Licensed watermark verification region is empty.")
+        require(validateNodeResources(document, rootNode)) {
+            "Licensed watermark contains unsupported nodes or missing required assets."
+        }
+        val verificationRegion = watermarkOnlyVerificationRegion(
+            verificationBounds, photoRect, width, height
+        ) ?: error("Licensed watermark has no independently verifiable region outside the photo.")
+        val backgroundColor = resolveTemplateBackground(document, rootNode)
+        LicensedWatermarkRenderPlan(
+            canvasWidth = width,
+            canvasHeight = height,
+            photoContentRect = photoRect,
+            verificationRect = verificationRegion,
+            verificationBackgroundColor = backgroundColor,
+            root = rootNode,
+            wmRes = wmRes,
+            i18n = i18n,
+            templateDirectory = template.configFile.parentFile,
+            scale = scale,
+            metadata = metadata,
+            settings = settings,
+            sourceWidth = sourceWidth,
+            sourceHeight = sourceHeight
+        )
+    }.onFailure {
+        Log.e(TAG, "Could not prepare licensed watermark " + template.key, it)
+    }.getOrNull()
+
+    fun render(
+        context: Context,
+        source: Bitmap,
+        template: LicensedWatermarkTemplate,
+        metadata: WatermarkPhotoMetadata,
+        settings: WatermarkLayoutSettings
+    ): LicensedWatermarkRenderResult {
+        val plan = prepare(context, template, source.width, source.height, metadata, settings)
+            ?: error("Licensed watermark layout preparation failed: " + template.key)
+        val config = if (source.config == Bitmap.Config.RGB_565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val output = Bitmap.createBitmap(plan.canvasWidth, plan.canvasHeight, config)
+        try {
+            val document = Document(
+                template = template,
+                wmRes = plan.wmRes,
+                i18n = plan.i18n,
+                metadata = metadata,
+                settings = settings,
+                scale = plan.scale,
+                sourceWidth = source.width,
+                sourceHeight = source.height
+            )
+            val canvas = Canvas(output)
+            canvas.drawColor(Color.BLACK)
+            drawNode(
+                context = context,
+                document = document,
+                node = plan.root,
+                canvas = canvas,
+                source = source,
+                x = 0f,
+                y = 0f,
+                parentWidth = plan.sourceWidth.toFloat(),
+                parentHeight = plan.sourceHeight.toFloat(),
+                isRoot = true
+            )
+            val photoRect = findPhotoImageNode(
+                document, plan.root, 0f, 0f, plan.sourceWidth.toFloat(), plan.sourceHeight.toFloat()
+            ) ?: error("Licensed watermark photo node disappeared during rendering.")
+            val safePhoto = Rect(
+                photoRect.left.roundToInt().coerceIn(0, output.width - 1),
+                photoRect.top.roundToInt().coerceIn(0, output.height - 1),
+                photoRect.right.roundToInt().coerceIn(1, output.width),
+                photoRect.bottom.roundToInt().coerceIn(1, output.height)
+            )
+            require(safePhoto.width() >= source.width - 2 && safePhoto.height() >= source.height - 2) {
+                "Licensed watermark renderer resized or cropped the source photo."
+            }
+            require(!safePhoto.isEmpty && plan.verificationRect.width() >= 2) {
+                "Licensed watermark render proof region is invalid."
+            }
+            Log.i(
+                TAG,
+                "RENDER_OK key=" + template.key +
+                    " source=" + source.width + "x" + source.height +
+                    " output=" + output.width + "x" + output.height +
+                    " photo=" + safePhoto +
+                    " verify=" + plan.verificationRect
+            )
+            return LicensedWatermarkRenderResult(output, plan.copy(photoContentRect = safePhoto))
+        } catch (failure: Throwable) {
+            if (!output.isRecycled) output.recycle()
+            throw failure
+        }
+    }
+
+    fun renderPreview(
+        context: Context,
+        source: Bitmap,
+        template: LicensedWatermarkTemplate,
+        metadata: WatermarkPhotoMetadata,
+        settings: WatermarkLayoutSettings,
+        maximumLongSide: Int = 1600
+    ): Bitmap {
+        val factor = min(1f, maximumLongSide.toFloat() / max(source.width, source.height))
+        val preview = if (factor < 0.999f) {
+            Bitmap.createScaledBitmap(
+                source,
+                (source.width * factor).roundToInt().coerceAtLeast(1),
+                (source.height * factor).roundToInt().coerceAtLeast(1),
+                true
+            )
+        } else source
+        return try {
+            render(context, preview, template, metadata, settings).bitmap
+        } finally {
+            if (preview !== source && !preview.isRecycled) preview.recycle()
+        }
+    }
+
+    private data class Document(
+        val template: LicensedWatermarkTemplate,
+        val wmRes: JSONObject,
+        val i18n: JSONObject,
+        val metadata: WatermarkPhotoMetadata,
+        val settings: WatermarkLayoutSettings,
+        val scale: Float,
+        val sourceWidth: Int,
+        val sourceHeight: Int
+    )
+
+    private fun measureNode(
+        document: Document,
+        node: JSONObject,
+        maxWidth: Float,
+        maxHeight: Float
+    ): NodeSize {
+        return when (node.optString("type")) {
+            "ImageView" -> measureImage(document, node)
+            "TextView" -> measureText(document, node)
+            "Layout" -> {
+                val children = node.optJSONArray("childViews")
+                val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
+                var contentWidth = 0f
+                var contentHeight = 0f
+                if (children != null) {
+                    for (index in 0 until children.length()) {
+                        val child = children.optJSONObject(index) ?: continue
+                        val size = measureNode(document, child, maxWidth, maxHeight)
+                        val marginLeft = dimension(document, child.optString("margin_left", "0dp"), maxWidth, maxHeight)
+                        val marginTop = dimension(document, child.optString("margin_top", "0dp"), maxWidth, maxHeight)
+                        when (orientation) {
+                            "vertical" -> {
+                                contentWidth = max(contentWidth, size.width + abs(marginLeft))
+                                contentHeight += size.height + max(0f, marginTop)
+                            }
+                            "horizontal" -> {
+                                contentWidth += size.width + max(0f, marginLeft)
+                                contentHeight = max(contentHeight, size.height + abs(marginTop))
+                            }
+                            else -> {
+                                contentWidth = max(contentWidth, size.width + abs(marginLeft))
+                                contentHeight = max(contentHeight, size.height + abs(marginTop))
+                            }
+                        }
+                    }
+                }
+                val explicitWidth = dimensionSpec(document, node.optString("layout_width", "wrap_content"), maxWidth, maxHeight)
+                val explicitHeight = dimensionSpec(document, node.optString("layout_height", "wrap_content"), maxWidth, maxHeight)
+                NodeSize(
+                    width = when (explicitWidth.first) {
+                        "fixed" -> explicitWidth.second
+                        "match" -> maxWidth
+                        else -> contentWidth
+                    }.coerceAtLeast(0f),
+                    height = when (explicitHeight.first) {
+                        "fixed" -> explicitHeight.second
+                        "match" -> maxHeight
+                        else -> contentHeight
+                    }.coerceAtLeast(0f)
+                )
+            }
+            else -> NodeSize(0f, 0f)
+        }
+    }
+
+    private fun measureImage(document: Document, node: JSONObject): NodeSize {
+        if (node.optString("id") == "src_image_view") {
+            return NodeSize(document.sourceWidth.toFloat(), document.sourceHeight.toFloat())
+        }
+        val path = parsePath(node.optString("path"))
+        val file = path?.let { resolveAssetFile(document.template.configFile.parentFile, it.path) }
+        val bounds = file?.let {
+            if (it.isFile && it.length() in 1..MAX_IMAGE_BYTES) {
+                BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { opts ->
+                    BitmapFactory.decodeFile(it.absolutePath, opts)
+                }
+            } else null
+        }
+        val aspect = if (bounds != null && bounds.outWidth > 0 && bounds.outHeight > 0) {
+            bounds.outWidth.toFloat() / bounds.outHeight
+        } else 1f
+        val maxWidth = document.sourceWidth.toFloat()
+        val maxHeight = document.sourceHeight.toFloat()
+        val rawWidth = dimension(document, node.optString("display_width", "0dp"), maxWidth, maxHeight)
+        val rawHeight = dimension(document, node.optString("display_height", "0dp"), maxWidth, maxHeight)
+        val width = when {
+            rawWidth > 0f && rawHeight > 0f -> rawWidth
+            rawWidth > 0f -> rawWidth
+            rawHeight > 0f -> rawHeight * aspect
+            else -> document.scale * 24f
+        }
+        val height = when {
+            rawWidth > 0f && rawHeight > 0f -> rawHeight
+            rawHeight > 0f -> rawHeight
+            rawWidth > 0f -> rawWidth / aspect.coerceAtLeast(0.01f)
+            else -> width / aspect.coerceAtLeast(0.01f)
+        }
+        return NodeSize(width.coerceAtLeast(0f), height.coerceAtLeast(0f))
+    }
+
+    private fun measureText(document: Document, node: JSONObject): NodeSize {
+        val text = resolveText(document, node.optString("text", ""))
+        if (text.isBlank()) return NodeSize(0f, 0f)
+        val style = fontStyle(document, node.optString("font_ref"))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = style.typeface
+            textSize = style.sizeDp * document.scale
+        }
+        val lines = text.split('\n')
+        val width = lines.maxOfOrNull { paint.measureText(it) } ?: 0f
+        val height = max(style.sizeDp * document.scale * 1.36f, 1f) * lines.size
+        return NodeSize(width, height)
+    }
+
+    private fun dimensionSpec(
+        document: Document,
+        raw: String,
+        maxWidth: Float,
+        maxHeight: Float
+    ): Pair<String, Float> {
+        val value = raw.trim().lowercase(Locale.ROOT)
+        return when {
+            value == "wrap_content" || value.isBlank() -> "wrap" to 0f
+            value == "match_parent" -> "match" to 0f
+            else -> "fixed" to dimension(document, value, maxWidth, maxHeight)
+        }
+    }
+
+    private fun dimension(
+        document: Document,
+        raw: String,
+        maxWidth: Float,
+        maxHeight: Float
+    ): Float {
+        val value = raw.trim().lowercase(Locale.ROOT)
+        if (value.isBlank() || value == "wrap_content" || value == "match_parent") return 0f
+        return runCatching {
+            when {
+                value.endsWith("%w") -> value.removeSuffix("%w").toFloat() * maxWidth / 100f
+                value.endsWith("%h") -> value.removeSuffix("%h").toFloat() * maxHeight / 100f
+                value.endsWith("dp") -> value.removeSuffix("dp").toFloat() * document.scale
+                value.endsWith("px") -> value.removeSuffix("px").toFloat() * document.scale
+                else -> value.toFloat() * document.scale
+            }.coerceIn(-maxWidth.coerceAtLeast(1f), max(maxWidth, maxHeight) * 1.5f)
+        }.getOrDefault(0f)
+    }
+
+    private fun drawNode(
+        context: Context,
+        document: Document,
+        node: JSONObject,
+        canvas: Canvas,
+        source: Bitmap,
+        x: Float,
+        y: Float,
+        parentWidth: Float,
+        parentHeight: Float,
+        isRoot: Boolean = false
+    ) {
+        val type = node.optString("type")
+        val size = measureNode(document, node, parentWidth, parentHeight)
+        val rect = RectF(x, y, x + size.width, y + size.height)
+        when (type) {
+            "Layout" -> {
+                val bg = resolveColor(document, node.optString("background", ""))
+                if (bg != null && bg ushr 24 != 0) {
+                    canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
+                }
+                val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
+                val children = node.optJSONArray("childViews") ?: return
+                var cursorX = x
+                var cursorY = y
+                for (index in 0 until children.length()) {
+                    val child = children.optJSONObject(index) ?: continue
+                    val childSize = measureNode(document, child, size.width, size.height)
+                    val marginLeft = dimension(document, child.optString("margin_left", "0dp"), size.width, size.height)
+                    val marginTop = dimension(document, child.optString("margin_top", "0dp"), size.width, size.height)
+                    val gravity = child.optString("layout_gravity").ifBlank {
+                        node.optString("gravity", "")
+                    }
+                    val childX: Float
+                    val childY: Float
+                    when (orientation) {
+                        "vertical" -> {
+                            cursorY += max(0f, marginTop)
+                            childX = alignedX(x, size.width, childSize.width, gravity) + marginLeft
+                            childY = cursorY
+                            cursorY += childSize.height
+                        }
+                        "horizontal" -> {
+                            cursorX += max(0f, marginLeft)
+                            childX = cursorX
+                            childY = alignedY(y, size.height, childSize.height, gravity) + marginTop
+                            cursorX += childSize.width
+                        }
+                        else -> {
+                            childX = alignedX(x, size.width, childSize.width, gravity) + marginLeft
+                            childY = alignedY(y, size.height, childSize.height, gravity) + marginTop
+                        }
+                    }
+                    drawNode(
+                        context, document, child, canvas, source,
+                        childX, childY, size.width, size.height
+                    )
+                }
+                if (isRoot) {
+                    // Root background is intentionally drawn first; the photo node then
+                    // covers its own rectangle while any outer canvas remains as designed.
+                }
+            }
+            "ImageView" -> {
+                if (node.optString("id") == "src_image_view") {
+                    canvas.drawBitmap(
+                        source,
+                        null,
+                        rect,
+                        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                    )
+                } else {
+                    val path = parsePath(node.optString("path"))
+                        ?: error("Licensed watermark image node has no supported path.")
+                    when (path.path) {
+                        "__fuji_logo__" -> {
+                            val drawable = ContextCompat.getDrawable(context, R.drawable.fujifilm_logo_white)
+                                ?: error("Fujifilm logo drawable is missing.")
+                            path.foregroundIndex?.let { foregroundColor(document, it) }?.let { tint ->
+                                drawable.setColorFilter(tint, PorterDuff.Mode.SRC_IN)
+                            }
+                            drawable.setBounds(rect.left.roundToInt(), rect.top.roundToInt(),
+                                rect.right.roundToInt(), rect.bottom.roundToInt())
+                            drawable.draw(canvas)
+                        }
+                        "__separator__" -> {
+                            val color = path.foregroundIndex?.let { foregroundColor(document, it) }
+                                ?: if (document.settings.invert) Color.WHITE else Color.BLACK
+                            val thickness = max(1f, min(rect.width(), rect.height()) * 0.12f)
+                            canvas.drawRect(
+                                RectF(rect.left, rect.centerY() - thickness / 2f,
+                                    rect.right, rect.centerY() + thickness / 2f),
+                                Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+                            )
+                        }
+                        else -> {
+                            val asset = resolveAssetFile(document.template.configFile.parentFile, path.path)
+                            require(asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
+                                "Licensed watermark image asset is missing: " + path.path
+                            }
+                            val bitmap = BitmapFactory.decodeFile(asset.absolutePath)
+                                ?: error("Could not decode licensed watermark image: " + path.path)
+                            try {
+                                val color = path.foregroundIndex?.let { foregroundColor(document, it) }
+                                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                                if (path.kind == "fill" && color != null) {
+                                    paint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
+                                }
+                                canvas.drawBitmap(bitmap, null, rect, paint)
+                            } finally {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            }
+                        }
+                    }
+                }
+            }
+            "TextView" -> drawText(document, node, canvas, rect)
+            else -> error("Unsupported licensed watermark node type: " + type)
+        }
+    }
+
+    private fun drawText(document: Document, node: JSONObject, canvas: Canvas, rect: RectF) {
+        val text = resolveText(document, node.optString("text", ""))
+        if (text.isBlank()) return
+        val style = fontStyle(document, node.optString("font_ref"))
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
+            color = style.color
+            typeface = style.typeface
+            textSize = (style.sizeDp * document.scale).coerceAtLeast(1f)
+            textAlign = when {
+                node.optString("gravity").contains("right") -> Paint.Align.RIGHT
+                node.optString("gravity").contains("center") -> Paint.Align.CENTER
+                else -> Paint.Align.LEFT
+            }
+        }
+        val lines = text.split('\n')
+        val lineHeight = paint.textSize * 1.28f
+        val blockHeight = lineHeight * lines.size
+        val top = when {
+            node.optString("layout_gravity").contains("center_vertical") -> rect.centerY() - blockHeight / 2f
+            node.optString("layout_gravity").contains("bottom") -> rect.bottom - blockHeight
+            else -> rect.top
+        }
+        val baselineOffset = -paint.ascent()
+        val x = when (paint.textAlign) {
+            Paint.Align.CENTER -> rect.centerX()
+            Paint.Align.RIGHT -> rect.right
+            else -> rect.left
+        }
+        val rectParams = node.optJSONObject("rect_params")
+        if (rectParams != null) {
+            val width = rectParams.optDouble("rect_width", rect.width().toDouble()).toFloat()
+                .takeIf { it > 0f } ?: rect.width()
+            val height = rectParams.optDouble("rect_height", blockHeight.toDouble()).toFloat()
+                .takeIf { it > 0f } ?: blockHeight
+            val padX = rectParams.optDouble("rect_text_width_gap", 0.0).toFloat() * document.scale
+            val padY = rectParams.optDouble("rect_text_height_gap", 0.0).toFloat() * document.scale
+            val plate = RectF(rect.left - padX, top - padY, rect.left - padX + width, top - padY + height)
+            val fill = resolveColor(document, rectParams.optString("rect_background_color", ""))
+                ?: Color.TRANSPARENT
+            if (fill ushr 24 != 0) canvas.drawRoundRect(plate, 4f * document.scale, 4f * document.scale,
+                Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fill })
+            val stroke = resolveColor(document, rectParams.optString("rect_line_color", ""))
+            if (stroke != null) {
+                val lineWidth = rectParams.optDouble("rect_line_width", 1.0).toFloat() * document.scale
+                canvas.drawRoundRect(
+                    plate, 4f * document.scale, 4f * document.scale,
+                    Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = stroke
+                        style = Paint.Style.STROKE
+                        this.strokeWidth = lineWidth.coerceAtLeast(1f)
+                    }
+                )
+            }
+        }
+        lines.forEachIndexed { index, line ->
+            if (line.isNotBlank()) canvas.drawText(line, x, top + baselineOffset + index * lineHeight, paint)
+        }
+    }
+
+    private fun findPhotoImageNode(
+        document: Document,
+        node: JSONObject,
+        x: Float,
+        y: Float,
+        parentWidth: Float,
+        parentHeight: Float
+    ): RectF? {
+        if (node.optString("type") == "ImageView" && node.optString("id") == "src_image_view") {
+            val size = measureNode(document, node, parentWidth, parentHeight)
+            return RectF(x, y, x + size.width, y + size.height)
+        }
+        if (node.optString("type") != "Layout") return null
+        val size = measureNode(document, node, parentWidth, parentHeight)
+        val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
+        val children = node.optJSONArray("childViews") ?: return null
+        var cx = x
+        var cy = y
+        for (index in 0 until children.length()) {
+            val child = children.optJSONObject(index) ?: continue
+            val childSize = measureNode(document, child, size.width, size.height)
+            val ml = dimension(document, child.optString("margin_left", "0dp"), size.width, size.height)
+            val mt = dimension(document, child.optString("margin_top", "0dp"), size.width, size.height)
+            val gravity = child.optString("layout_gravity").ifBlank { node.optString("gravity", "") }
+            val px: Float
+            val py: Float
+            when (orientation) {
+                "vertical" -> {
+                    cy += max(0f, mt)
+                    px = alignedX(x, size.width, childSize.width, gravity) + ml
+                    py = cy
+                    cy += childSize.height
+                }
+                "horizontal" -> {
+                    cx += max(0f, ml)
+                    px = cx
+                    py = alignedY(y, size.height, childSize.height, gravity) + mt
+                    cx += childSize.width
+                }
+                else -> {
+                    px = alignedX(x, size.width, childSize.width, gravity) + ml
+                    py = alignedY(y, size.height, childSize.height, gravity) + mt
+                }
+            }
+            val found = findPhotoImageNode(document, child, px, py, size.width, size.height)
+            if (found != null) return found
+        }
+        return null
+    }
+
+    private fun findWatermarkBounds(
+        document: Document,
+        node: JSONObject,
+        x: Float,
+        y: Float,
+        parentWidth: Float,
+        parentHeight: Float
+    ): DrawBounds? {
+        val type = node.optString("type")
+        if (type == "ImageView" && node.optString("id") == "src_image_view") return null
+        val size = measureNode(document, node, parentWidth, parentHeight)
+        if (type == "TextView") {
+            val text = resolveText(document, node.optString("text", ""))
+            return if (text.isNotBlank()) DrawBounds(x, y, x + size.width, y + size.height) else null
+        }
+        if (type == "ImageView") {
+            val path = parsePath(node.optString("path")) ?: return null
+            val asset = resolveAssetFile(document.template.configFile.parentFile, path.path)
+            return if (asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
+                DrawBounds(x, y, x + size.width, y + size.height)
+            } else null
+        }
+        if (type != "Layout") return null
+        val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
+        val children = node.optJSONArray("childViews") ?: return null
+        val union = DrawBounds(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY, Float.NEGATIVE_INFINITY)
+        var cx = x
+        var cy = y
+        for (index in 0 until children.length()) {
+            val child = children.optJSONObject(index) ?: continue
+            val childSize = measureNode(document, child, size.width, size.height)
+            val ml = dimension(document, child.optString("margin_left", "0dp"), size.width, size.height)
+            val mt = dimension(document, child.optString("margin_top", "0dp"), size.width, size.height)
+            val gravity = child.optString("layout_gravity").ifBlank { node.optString("gravity", "") }
+            val px: Float
+            val py: Float
+            when (orientation) {
+                "vertical" -> {
+                    cy += max(0f, mt)
+                    px = alignedX(x, size.width, childSize.width, gravity) + ml
+                    py = cy
+                    cy += childSize.height
+                }
+                "horizontal" -> {
+                    cx += max(0f, ml)
+                    px = cx
+                    py = alignedY(y, size.height, childSize.height, gravity) + mt
+                    cx += childSize.width
+                }
+                else -> {
+                    px = alignedX(x, size.width, childSize.width, gravity) + ml
+                    py = alignedY(y, size.height, childSize.height, gravity) + mt
+                }
+            }
+            findWatermarkBounds(document, child, px, py, size.width, size.height)?.let {
+                union.include(RectF(it.left, it.top, it.right, it.bottom))
+            }
+        }
+        return union.takeIf { it.right > it.left && it.bottom > it.top }
+    }
+
+    private fun alignedX(parentX: Float, parentWidth: Float, childWidth: Float, gravity: String): Float = when {
+        gravity.contains("right") -> parentX + parentWidth - childWidth
+        gravity.contains("center") -> parentX + (parentWidth - childWidth) / 2f
+        else -> parentX
+    }
+
+    private fun alignedY(parentY: Float, parentHeight: Float, childHeight: Float, gravity: String): Float = when {
+        gravity.contains("bottom") -> parentY + parentHeight - childHeight
+        gravity.contains("center_vertical") || gravity == "center" -> parentY + (parentHeight - childHeight) / 2f
+        else -> parentY
+    }
+
+    private fun fontStyle(document: Document, ref: String): FontStyle {
+        val fonts = document.wmRes.optJSONObject("fonts")
+        val entry = fonts?.optJSONObject(ref)
+        val size = entry?.optDouble("size", 20.0)?.toFloat()?.coerceIn(6f, 160f) ?: 20f
+        val typefaceName = entry?.optString("typeface", "default") ?: "default"
+        val fontFile = if (typefaceName.startsWith("@file=")) {
+            val fontPath = typefaceName.removePrefix("@file=")
+            File(document.template.configFile.parentFile, fontPath).takeIf { it.isFile }
+                ?: error("Licensed watermark font is missing: " + fontPath)
+        } else if (typefaceName != "default") {
+            null
+        } else {
+            document.template.configFile.parentFile.walkTopDown().maxDepth(2)
+                .firstOrNull { it.isFile && (it.extension.equals("otf", true) || it.extension.equals("ttf", true)) }
+        }
+        val typeface = fontFile?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
+            ?: Typeface.create(typefaceName.takeIf { it != "default" } ?: "sans-serif", Typeface.NORMAL)
+        val color = entry?.optString("color")?.let { resolveColor(document, it) }
+            ?: if (document.settings.invert) Color.WHITE else Color.BLACK
+        val spacing = entry?.optDouble("letterSpacing", 0.0)?.toFloat() ?: 0f
+        return FontStyle(size, color, typeface, spacing)
+    }
+
+    private fun resolveTemplateBackground(document: Document, root: JSONObject): Int {
+        val raw = root.optString("background", "")
+        val parsed = resolveColor(document, raw)
+            ?: if (document.settings.invert) Color.BLACK else Color.WHITE
+        return if (Color.alpha(parsed) == 0) Color.BLACK else parsed
+    }
+
+    private fun resolveColor(document: Document, expression: String): Int? {
+        val raw = expression.trim()
+        if (raw.isBlank() || raw == "transparent" || raw == "@background=transparent") return Color.TRANSPARENT
+        if (raw.startsWith("#")) return runCatching { Color.parseColor(raw) }.getOrNull()
+        val backgroundName = raw.removePrefix("@background=").trim()
+        if (raw.startsWith("@background=")) {
+            val options = document.wmRes.optJSONArray("background")
+            if (options != null) {
+                for (index in 0 until options.length()) {
+                    val option = options.optJSONObject(index) ?: continue
+                    if (option.optString("name").equals(backgroundName, true)) {
+                        val value = option.optString("value")
+                        if (value.startsWith("@color=")) return runCatching { Color.parseColor(value.removePrefix("@color=")) }.getOrNull()
+                        return if (backgroundName.contains("transparent")) Color.TRANSPARENT else null
+                    }
+                }
+            }
+            return when (backgroundName.lowercase(Locale.ROOT)) {
+                "white" -> Color.WHITE
+                "black" -> Color.BLACK
+                "transparent_white", "transparent_black", "transparent" -> Color.TRANSPARENT
+                else -> null
+            }
+        }
+        if (raw.startsWith("@foreground=")) {
+            val index = raw.removePrefix("@foreground=").toIntOrNull() ?: return null
+            return foregroundColor(document, index)
+        }
+        return runCatching { Color.parseColor(raw) }.getOrNull()
+    }
+
+    private fun foregroundColor(document: Document, index: Int): Int? {
+        val selectedBackground = if (document.settings.invert) "black" else "white"
+        val backgrounds = document.wmRes.optJSONArray("background") ?: return null
+        var fallback: JSONObject? = null
+        for (i in 0 until backgrounds.length()) {
+            val option = backgrounds.optJSONObject(i) ?: continue
+            if (fallback == null) fallback = option
+            if (option.optString("name").equals(selectedBackground, true)) {
+                fallback = option
+                break
+            }
+        }
+        val foreground = fallback?.optJSONArray("foreground") ?: return null
+        val value = foreground.optString(index, "")
+        return runCatching { Color.parseColor(value) }.getOrNull()
+    }
+
+    private fun parsePath(raw: String): PathSpec? {
+        if (raw.isBlank()) return null
+        val values = raw.split(';').mapNotNull { item ->
+            val split = item.split('=', limit = 2)
+            if (split.size == 2) split[0].trim() to split[1].trim() else null
+        }.toMap()
+        val path = values["path"] ?: return null
+        val kind = values["pathType"] ?: "direct"
+        val foreground = values["foreground"]?.toIntOrNull()
+        val resolved = when {
+            path.contains("$" + "{logo}") || path == "custom_icon" || path == "icon_signature" ->
+                "__fuji_logo__"
+            path == "separator" -> "__separator__"
+            path.startsWith("@type_") || path.contains("@{") -> "__unsupported__"
+            else -> path
+        }
+        return PathSpec(kind, resolved, foreground)
+    }
+
+    private fun validateNodeResources(document: Document, node: JSONObject): Boolean {
+        return when (node.optString("type")) {
+            "Layout" -> {
+                val children = node.optJSONArray("childViews") ?: JSONArray()
+                (0 until children.length()).all { index ->
+                    val child = children.optJSONObject(index) ?: return@all false
+                    validateNodeResources(document, child)
+                }
+            }
+            "TextView" -> {
+                val ref = node.optString("font_ref")
+                ref.isNotBlank() && document.wmRes.optJSONObject("fonts")?.has(ref) == true
+            }
+            "ImageView" -> {
+                if (node.optString("id") == "src_image_view") true else {
+                    val path = parsePath(node.optString("path")) ?: return false
+                    when (path.path) {
+                        "__fuji_logo__", "__separator__" -> true
+                        else -> {
+                            val asset = resolveAssetFile(document.template.configFile.parentFile, path.path)
+                            asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES
+                        }
+                    }
+                }
+            }
+            else -> false
+        }
+    }
+
+    private fun watermarkOnlyVerificationRegion(
+        bounds: DrawBounds,
+        photo: Rect,
+        width: Int,
+        height: Int
+    ): Rect? {
+        val raw = bounds.toSafeRect(width, height) ?: return null
+        return listOf(
+            Rect(raw.left, raw.top, raw.right, min(raw.bottom, photo.top)),
+            Rect(raw.left, max(raw.top, photo.bottom), raw.right, raw.bottom),
+            Rect(raw.left, raw.top, min(raw.right, photo.left), raw.bottom),
+            Rect(max(raw.left, photo.right), raw.top, raw.right, raw.bottom)
+        ).filter { it.width() >= 2 && it.height() >= 2 }
+            .maxByOrNull { it.width().toLong() * it.height().toLong() }
+    }
+
+    private fun resolveAssetFile(templateDirectory: File, path: String): File {
+        val safeName = path.replace('\\', '/').split('/').filter { it.isNotBlank() && it != "." && it != ".." }
+        if (safeName.isEmpty()) return File(templateDirectory, "__missing__")
+        val relative = safeName.joinToString(File.separator)
+        val candidates = listOf(
+            File(templateDirectory, relative),
+            File(templateDirectory.parentFile, relative),
+            File(templateDirectory.parentFile?.parentFile, relative),
+            File(templateDirectory.parentFile?.parentFile?.parentFile, relative)
+        )
+        return candidates.firstOrNull { it.isFile && it.length() <= MAX_IMAGE_BYTES }
+            ?: File(templateDirectory, relative)
+    }
+
+    private fun resolveText(document: Document, raw: String): String {
+        val text = raw.trim()
+        if (text.isBlank()) return ""
+        if (text.startsWith("@model=")) {
+            return text.removePrefix("@model=")
+                .replace("@{series}", document.metadata.cameraName)
+                .replace("@{versionNumber}", "")
+                .replace("@{versionName}", document.metadata.cameraName)
+                .trim()
+        }
+        if (text.startsWith("@exif=")) {
+            if (!document.settings.fields.focalLength && text.contains("@{focal}")) return ""
+            if (!document.settings.fields.aperture && text.contains("@{aperture}")) return ""
+            if (!document.settings.fields.shutter && text.contains("@{speed}")) return ""
+            if (!document.settings.fields.iso && text.contains("@{iso}")) return ""
+            return text.removePrefix("@exif=")
+                .replace("@{focal}", document.metadata.focal(document.settings).removeSuffix("mm"))
+                .replace("@{aperture}", document.metadata.aperture.removePrefix("f/").removePrefix("F/"))
+                .replace("@{speed}", document.metadata.shutter.removeSuffix("s"))
+                .replace("@{iso}", document.metadata.iso.removePrefix("ISO").trim())
+                .replace(Regex("\\s{2,}"), " ")
+                .trim()
+        }
+        if (text.startsWith("@time=")) {
+            if (text.contains("date", true) && !document.settings.fields.date) return ""
+            if (text.contains("HH_mm", true) && !document.settings.fields.time && !document.settings.fields.date) return ""
+            val key = text.substringAfter('=').removePrefix("@")
+            val format = document.i18n.optJSONObject(key)?.optString("default", "")?.takeIf { it.isNotBlank() }
+                ?: when {
+                    key.contains("yyyy_MM_dd_HH_mm") -> "yyyy.MM.dd HH:mm"
+                    key.contains("yyyy_MM_dd") -> "yyyy.MM.dd"
+                    key.endsWith("HH_mm") -> "HH:mm"
+                    key.endsWith("week") -> "EEE"
+                    key.endsWith("_MM") -> "MM"
+                    key.endsWith("_dd") -> "dd"
+                    else -> ""
+                }
+            if (format.isBlank()) return ""
+            return runCatching {
+                SimpleDateFormat(format, Locale.US).format(Date(document.metadata.timeMillisOrNow()))
+            }.getOrDefault(document.metadata.date)
+        }
+        if (text.startsWith("@location=")) {
+            if (!document.settings.locationEnabled || !document.settings.fields.location) return ""
+            val expression = text.substringAfter('=')
+            val value = if (expression.contains("latlng", true) || expression.contains("coordinate", true)) {
+                document.metadata.coordinates.ifBlank { document.metadata.visibleLocation(document.settings) }
+            } else {
+                document.metadata.visibleLocation(document.settings)
+            }
+            if (value.isBlank()) return ""
+            val limit = Regex("locationLimit=([0-9.]+)").find(expression)?.groupValues?.getOrNull(1)
+                ?.toFloatOrNull()?.coerceIn(0.1f, 1f)
+            return if (limit != null) value.take((value.length * limit).roundToInt().coerceAtLeast(1)) else value
+        }
+        if (text.startsWith("@filter=")) {
+            if (!document.settings.fields.filter) return ""
+            return document.metadata.filterName.ifBlank { document.metadata.filterBadge }.uppercase(Locale.ROOT)
+        }
+        if (text.startsWith("@custom=")) {
+            val defaultKey = Regex("@defaultText=([^;]+)").find(text)?.groupValues?.getOrNull(1)
+            val translated = defaultKey?.let { document.i18n.optJSONObject(it.removePrefix("@"))?.optString("default", "") }
+            return translated?.takeIf { it.isNotBlank() }.orEmpty()
+        }
+        return text
+    }
+
+    private fun WatermarkPhotoMetadata.timeMillisOrNow(): Long {
+        val dateTime = (date + " " + time).trim()
+        return runCatching {
+            SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.US).parse(dateTime)?.time
+        }.getOrNull() ?: runCatching {
+            SimpleDateFormat("yyyy.MM.dd", Locale.US).parse(date)?.time
+        }.getOrNull() ?: 0L
+    }
+
+    private fun Float.floorSafe(): Int = kotlin.math.floor(this).toInt()
+    private fun Float.ceilSafe(): Int = ceil(this).toInt()
+}

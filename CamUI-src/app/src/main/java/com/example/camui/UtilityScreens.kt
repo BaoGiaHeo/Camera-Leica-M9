@@ -4092,15 +4092,34 @@ fun applyCameraWatermark(
         filterBadge = filterBadge
     )
 
+    val licensedTemplateKey = preferences.getString("watermark_licensed_template_key", "")?.trim().orEmpty()
+    val selectedLicensedTemplate = if (watermarkEnabled && licensedTemplateKey.isNotBlank()) {
+        loadLicensedWatermarkCatalog(context).firstOrNull { it.key == licensedTemplateKey }
+            ?: return false
+    } else null
+    val licensedRenderPlan = selectedLicensedTemplate?.let { template ->
+        LicensedWatermarkRenderer.prepare(
+            context = context,
+            template = template,
+            sourceWidth = bounds.outWidth,
+            sourceHeight = bounds.outHeight,
+            metadata = metadata,
+            settings = settings
+        ) ?: return false
+    }
+
     return runCatching {
         val sourcePixels = bounds.outWidth.toLong() * bounds.outHeight.toLong()
         // Both decoded source and rendered output use RGB_565 on the high-resolution path.
         // On Android 8+ bitmap pixel buffers live in native memory, not the Java heap.
         // Runtime.maxMemory() is therefore not a valid rejection gate for these allocations.
-        val watermarkGeometry = WatermarkGeometry.build(bounds.outWidth, bounds.outHeight, settings, metadata)
+        val nativeGeometry = if (licensedRenderPlan == null) {
+            WatermarkGeometry.build(bounds.outWidth, bounds.outHeight, settings, metadata)
+        } else null
+        val outputWidth = licensedRenderPlan?.canvasWidth ?: nativeGeometry!!.canvasWidth
+        val outputHeight = licensedRenderPlan?.canvasHeight ?: nativeGeometry!!.canvasHeight
         val sourceBitmapBytes = sourcePixels * 2L
-        val outputBitmapBytes = watermarkGeometry.canvasWidth.toLong() *
-            watermarkGeometry.canvasHeight.toLong() * 2L
+        val outputBitmapBytes = outputWidth.toLong() * outputHeight.toLong() * 2L
         val rendererReserveBytes = 32L * 1024L * 1024L
         val requiredWatermarkBytes = sourceBitmapBytes + outputBitmapBytes + rendererReserveBytes
         val runtime = Runtime.getRuntime()
@@ -4127,7 +4146,7 @@ fun applyCameraWatermark(
         android.util.Log.i(
             "FUJI_WATERMARK",
             "MEMORY_PREFLIGHT source=${bounds.outWidth}x${bounds.outHeight} " +
-                "canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight} " +
+                "canvas=" + outputWidth + "x" + outputHeight + " template=" + licensedTemplateKey + " " +
                 "sourceBytes=$sourceBitmapBytes outputBytes=$outputBitmapBytes " +
                 "reserveBytes=$rendererReserveBytes requiredBytes=$requiredWatermarkBytes " +
                 "javaHeapUsed=$usedJavaHeapBytes javaHeapLimit=$javaHeapLimitBytes " +
@@ -4139,7 +4158,7 @@ fun applyCameraWatermark(
             "Not enough free system memory to render watermark safely: required=$requiredWatermarkBytes " +
                 "systemAvailable=$systemAvailableBytes threshold=$systemThresholdBytes " +
                 "lowMemory=${systemMemoryInfo.lowMemory} nativeHeapAllocated=$nativeHeapAllocatedBytes " +
-                "source=${bounds.outWidth}x${bounds.outHeight} canvas=${watermarkGeometry.canvasWidth}x${watermarkGeometry.canvasHeight}"
+                "source=${bounds.outWidth}x${bounds.outHeight} canvas=" + outputWidth + "x" + outputHeight
         }
 
         val originalCopy = if (watermarkEnabled && settings.saveMode.equals("both", true)) {
@@ -4171,35 +4190,52 @@ fun applyCameraWatermark(
             var watermarkDrawDurationMs = -1L
             if (watermarkEnabled) {
                 val watermarkDrawStartedAtMs = android.os.SystemClock.elapsedRealtime()
-                outputBitmap = WatermarkRenderer.render(context, sourceBitmap, settings, metadata)
+                outputBitmap = if (selectedLicensedTemplate != null) {
+                    LicensedWatermarkRenderer.render(
+                        context = context,
+                        source = sourceBitmap,
+                        template = selectedLicensedTemplate,
+                        metadata = metadata,
+                        settings = settings
+                    ).bitmap
+                } else {
+                    WatermarkRenderer.render(context, sourceBitmap, settings, metadata)
+                }
                 watermarkDrawDurationMs = android.os.SystemClock.elapsedRealtime() - watermarkDrawStartedAtMs
                 onStageDuration?.invoke("Watermark", watermarkDrawDurationMs)
             }
             val finalBitmap = outputBitmap ?: sourceBitmap
             val outWidth = finalBitmap.width
             val outHeight = finalBitmap.height
-            val geometry = WatermarkGeometry.build(sourceBitmap.width, sourceBitmap.height, settings, metadata)
-            val verificationRect = (geometry.footerRect ?: geometry.cardRect ?: geometry.metadataRect)
-                ?.let { rect ->
-                    android.graphics.Rect(
-                        rect.left.toInt().coerceAtLeast(0),
-                        rect.top.toInt().coerceAtLeast(0),
-                        rect.right.toInt().coerceAtMost(outWidth),
-                        rect.bottom.toInt().coerceAtMost(outHeight)
-                    )
-                }
-            val watermarkBackgroundColor = watermarkVerificationBackgroundColor(
-                settings.layout,
-                settings.invert
+            val geometry = nativeGeometry ?: WatermarkGeometry.build(
+                sourceBitmap.width, sourceBitmap.height, settings, metadata
             )
+            val verificationRect = licensedRenderPlan?.verificationRect
+                ?: (geometry.footerRect ?: geometry.cardRect ?: geometry.metadataRect)
+                    ?.let { rect ->
+                        android.graphics.Rect(
+                            rect.left.toInt().coerceAtLeast(0),
+                            rect.top.toInt().coerceAtLeast(0),
+                            rect.right.toInt().coerceAtMost(outWidth),
+                            rect.bottom.toInt().coerceAtMost(outHeight)
+                        )
+                    }
+            val watermarkBackgroundColor = licensedRenderPlan?.verificationBackgroundColor
+                ?: watermarkVerificationBackgroundColor(settings.layout, settings.invert)
             // The final JPEG may include a footer or outer margin. Persist the exact
             // source-photo rectangle so LunaDream can budget model megapixels for the
             // photograph itself while accounting separately for the added watermark canvas.
+            val photoSourceRect = licensedRenderPlan?.photoContentRect ?: android.graphics.Rect(
+                geometry.photoRect.left.roundToInt(),
+                geometry.photoRect.top.roundToInt(),
+                geometry.photoRect.right.roundToInt(),
+                geometry.photoRect.bottom.roundToInt()
+            )
             val photoContentRect = android.graphics.Rect(
-                geometry.photoRect.left.roundToInt().coerceIn(0, outWidth - 1),
-                geometry.photoRect.top.roundToInt().coerceIn(0, outHeight - 1),
-                geometry.photoRect.right.roundToInt().coerceIn(1, outWidth),
-                geometry.photoRect.bottom.roundToInt().coerceIn(1, outHeight)
+                photoSourceRect.left.coerceIn(0, outWidth - 1),
+                photoSourceRect.top.coerceIn(0, outHeight - 1),
+                photoSourceRect.right.coerceIn(1, outWidth),
+                photoSourceRect.bottom.coerceIn(1, outHeight)
             )
             check(photoContentRect.width() >= 2 && photoContentRect.height() >= 2) {
                 "Watermark photo-content rectangle is invalid"
@@ -4236,7 +4272,7 @@ fun applyCameraWatermark(
             android.util.Log.i(
                 "FUJI_WATERMARK",
                 "FINAL_EXPORT watermarkEnabled=$watermarkEnabled filter=$filterPreset filterApplied=$filterApplied " +
-                    "watermarkMarker=${sinkResult.marker} layout=" + settings.layout.id +
+                    "watermarkMarker=${sinkResult.marker} layout=" + (licensedTemplateKey.ifBlank { settings.layout.id }) +
                     " original=" + bounds.outWidth + "x" + bounds.outHeight +
                     " output=" + outWidth + "x" + outHeight +
                     " ratio=" + outWidth + ":" + outHeight + " verificationBackground=" + String.format(Locale.US, "#%08X", watermarkBackgroundColor) +

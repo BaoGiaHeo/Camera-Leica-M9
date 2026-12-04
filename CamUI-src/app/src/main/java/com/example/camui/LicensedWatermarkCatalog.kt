@@ -12,6 +12,8 @@ import java.util.Locale
  * the vendor's custom Layout/ImageView/TextView schema yet.
  */
 internal data class LicensedWatermarkTemplate(
+    /** Unique path key; template IDs may repeat across vendor groups. */
+    val key: String,
     val id: String,
     val displayName: String,
     val group: String,
@@ -64,6 +66,8 @@ internal fun loadLicensedWatermarkCatalog(context: Context): List<LicensedWaterm
                             }
                         }.orEmpty()
                     LicensedWatermarkTemplate(
+                        key = metaFile.parentFile?.relativeTo(root)?.path
+                            ?.replace(File.separatorChar, '/') ?: return@runCatching null,
                         id = id,
                         displayName = displayName,
                         group = englishWatermarkGroupName(group),
@@ -78,6 +82,7 @@ internal fun loadLicensedWatermarkCatalog(context: Context): List<LicensedWaterm
                     ).takeIf { it.id.isNotBlank() && configFile.isFile }
                 }.getOrNull()
             }
+            .distinctBy { it.key }
             .sortedWith(compareBy<LicensedWatermarkTemplate>({ it.group.lowercase(Locale.ROOT) }, { it.priority }, { it.id }))
             .toList()
     }.onFailure {

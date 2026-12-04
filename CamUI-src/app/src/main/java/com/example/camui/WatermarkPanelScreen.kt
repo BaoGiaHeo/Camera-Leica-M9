@@ -67,6 +67,10 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     val prefs = remember(context) { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
     var licensedTemplates by remember(context) { mutableStateOf(loadLicensedWatermarkCatalog(context)) }
     var showLicensedTemplates by remember { mutableStateOf(false) }
+    var selectedLicensedTemplateKey by remember(prefs) {
+        mutableStateOf(prefs.getString("watermark_licensed_template_key", "") ?: "")
+    }
+    var renderableTemplateKeys by remember(context) { mutableStateOf(emptySet<String>()) }
     var enabled by remember { mutableStateOf(WatermarkPreferences.isEnabled(prefs)) }
     var layout by remember {
         mutableStateOf(
@@ -142,13 +146,35 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         sourceBitmap = loadWatermarkPreviewPhoto(context)
     }
-    LaunchedEffect(sourceBitmap, settings, customModel) {
+    LaunchedEffect(sourceBitmap, licensedTemplates, previewMetadata) {
         val source = sourceBitmap ?: return@LaunchedEffect
-        val metadata = previewMetadata.copy(
-            cameraName = customModel.trim()
-        )
+        renderableTemplateKeys = withContext(Dispatchers.IO) {
+            val probeSettings = WatermarkLayoutSettings(fields = WatermarkFieldVisibility(), locationEnabled = true)
+            licensedTemplates.asSequence()
+                .filter { it.showInMenu }
+                .filter { template ->
+                    LicensedWatermarkRenderer.prepare(
+                        context, template, source.width, source.height, previewMetadata, probeSettings
+                    ) != null
+                }
+                .map { it.key }
+                .toSet()
+        }
+    }
+    LaunchedEffect(sourceBitmap, settings, customModel, selectedLicensedTemplateKey, licensedTemplates, renderableTemplateKeys) {
+        val source = sourceBitmap ?: return@LaunchedEffect
+        val metadata = previewMetadata.copy(cameraName = customModel.trim())
         val rendered = withContext(Dispatchers.IO) {
-            WatermarkRenderer.renderPreview(context, source, settings, metadata, 1600)
+            if (selectedLicensedTemplateKey.isBlank()) {
+                WatermarkRenderer.renderPreview(context, source, settings, metadata, 1600)
+            } else {
+                val template = licensedTemplates.firstOrNull { it.key == selectedLicensedTemplateKey }
+                    ?: error("Selected licensed watermark template is no longer installed.")
+                check(selectedLicensedTemplateKey in renderableTemplateKeys) {
+                    "Selected licensed watermark template is not supported by the current renderer."
+                }
+                LicensedWatermarkRenderer.renderPreview(context, source, template, metadata, settings, 1600)
+            }
         }
         val previous = previewBitmap
         previewBitmap = rendered
@@ -174,6 +200,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
             .putBoolean("watermark_use_true_focal", trueFocal)
             .putString("watermark_custom_model", customModel)
             .putString("watermark_save_mode", saveMode)
+            .putString("watermark_licensed_template_key", selectedLicensedTemplateKey)
             .remove("watermark_story_916")
             .apply()
     }
@@ -307,9 +334,9 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 ) {
                     WatermarkLayoutType.values().filterNot { it == WatermarkLayoutType.BLACK }.forEach { item ->
                         WatermarkChoice(
-                            selected = layout == item,
+                            selected = selectedLicensedTemplateKey.isBlank() && layout == item,
                             label = stringResource(item.watermarkLayoutString()),
-                            onClick = { layout = item }
+                            onClick = { selectedLicensedTemplateKey = ""; layout = item }
                         )
                     }
                 }
@@ -324,26 +351,34 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 )
                 if (showLicensedTemplates) {
                     Text(
-                        "These vendor layout definitions and image materials are installed in app-private storage. The current photo renderer still uses the native Fujifilm layouts above; vendor JSON layouts are listed here but are not selectable for final export until their view-tree renderer is connected.",
+                        "Chỉ mẫu đã qua kiểm tra cấu trúc, tài nguyên, vùng ảnh và vùng xác minh mới có thể chọn. Mẫu không tương thích sẽ bị khóa thay vì tự đổi sang watermark khác.",
                         color = FujiSkin.muted,
                         fontSize = 9.sp
                     )
+                    FujiKey(
+                        if (selectedLicensedTemplateKey.isBlank()) "NATIVE FUJIFILM LAYOUT ACTIVE" else "USE NATIVE FUJIFILM LAYOUT",
+                        onClick = { selectedLicensedTemplateKey = "" },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     licensedTemplates.forEach { template ->
+                        val supported = template.key in renderableTemplateKeys
+                        val selected = template.key == selectedLicensedTemplateKey
                         Column(
                             Modifier.fillMaxWidth()
-                                .background(FujiDepthTokens.inset, RoundedCornerShape(7.dp))
-                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                                .background(if (selected) FujiDepthTokens.keyTop else FujiDepthTokens.inset, RoundedCornerShape(7.dp))
+                                .border(1.dp, if (selected) FujiSkin.orange else FujiDepthTokens.highlight, RoundedCornerShape(7.dp))
+                                .clickable(enabled = supported) { selectedLicensedTemplateKey = template.key }
+                                .padding(horizontal = 8.dp, vertical = 7.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(template.displayName, color = ComposeColor(0xFFEAF2F1), fontSize = 10.sp,
+                                    fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
                                 Text(
-                                    template.displayName,
-                                    color = ComposeColor(0xFFEAF2F1),
-                                    fontSize = 10.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.weight(1f)
+                                    if (selected) "SELECTED" else if (supported) "READY" else "UNSUPPORTED",
+                                    color = if (selected) FujiSkin.orange else if (supported) ComposeColor(0xFF55D58A) else FujiSkin.muted,
+                                    fontSize = 8.sp
                                 )
-                                Text("#" + template.id, color = FujiSkin.muted, fontSize = 8.sp)
                             }
                             Text(
                                 template.group + " · " + template.layoutNodeCount + " layouts · " +
@@ -351,6 +386,7 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                                 color = FujiSkin.muted,
                                 fontSize = 8.sp
                             )
+                            Text(template.key, color = FujiSkin.muted, fontSize = 7.sp)
                         }
                     }
                 }

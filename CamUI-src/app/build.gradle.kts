@@ -1971,8 +1971,8 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
                 IconMenu(Modifier.size(d(47f)), C.White)
             }
         }
-        MetalButton(r(1058f, 620f, 90f, 86f), d(18f), onClick = actions.onXPro3Mode) {
-            Tx("X-PRO 3", fs(17f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
+        MetalButton(r(1058f, 620f, 90f, 78f), d(18f), onClick = actions.onXPro3Mode) {
+            Tx("X-PRO 3", fs(15f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
         }
         MetalButton(r(1058f, 702f, 90f, 78f), d(18f), onClick = actions.onHalfMode) {
             Tx("HALF", fs(16f), modifier = Modifier.graphicsLayer { rotationZ = 90f })

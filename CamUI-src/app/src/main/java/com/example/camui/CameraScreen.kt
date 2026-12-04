@@ -1330,6 +1330,35 @@ fun CameraScreen(
         HalfModePolicy.visibleFilters(xPro3FilterPresets)
     }
     LaunchedEffect(
+        halfModeEnabled, lunaDreamMode, nightShotMode, rawCaptureMode,
+        activeFilter, halfModeFilterPresets
+    ) {
+        if (!halfModeEnabled) return@LaunchedEffect
+        val changes = appPrefs.edit()
+        var dirty = false
+        if (lunaDreamMode != "off") {
+            lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
+            changes.putString("lunadream_mode", lunaDreamMode)
+            dirty = true
+        }
+        if (nightShotMode != "off") {
+            nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
+            changes.putString("nightshot_mode", nightShotMode)
+            dirty = true
+        }
+        if (rawCaptureMode != "jpeg") {
+            rawCaptureMode = "jpeg"
+            changes.putString("raw_capture_mode", rawCaptureMode)
+            dirty = true
+        }
+        if (halfModeFilterPresets.none { it.first == activeFilter }) {
+            activeFilter = "None"
+            changes.putString("selected_filter", "None")
+            dirty = true
+        }
+        if (dirty) changes.apply()
+    }
+    LaunchedEffect(
         xPro3ModeEnabled,
         activeFilter,
         camera310FilterPresets,
@@ -10359,9 +10388,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
             fun applyContinuousZoomDelta(delta: Float) {
                 if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
-                val activeCamera = camera ?: return
+                val activeCamera = camera
+                val cameraZoomState = activeCamera?.cameraInfo?.zoomState?.value
+                if (activeCamera == null || cameraZoomState == null) {
+                    // A transiently unavailable ZoomState must never strand the graph-busy lease.
+                    continuousZoomActive[0] = false
+                    zoomHoldDirection[0] = 0
+                    if (zoomBarInteractionActive) finishZoomBarInteractionSoon()
+                    return
+                }
                 beginZoomBarInteraction()
-                val cameraZoomState = activeCamera.cameraInfo.zoomState.value ?: return
                 val minimum = uiMinZoom.coerceAtLeast(cameraZoomState.minZoomRatio)
                 val maximum = uiMaxZoom.coerceAtLeast(minimum)
                 val minimumLog = ln(minimum)

@@ -24,7 +24,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout 6.6.8 source
+      - name: Checkout 6.6.9 HOTFIX source
         uses: actions/checkout@v4
         with:
           ref: fuji-6.6.9-hotfix
@@ -55,7 +55,7 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Verify FINAL version configuration
+      - name: Verify 6.6.9 HOTFIX version configuration
         working-directory: CamUI-src
         run: |
           grep -F 'versionCode = 69' app/build.gradle.kts
@@ -102,7 +102,7 @@ jobs:
           grep -F "versionCode='69' versionName='6.6.9 HOTFIX'" apk-badging.txt
           sha256sum "$APK" | tee apk-sha256.txt
 
-      - name: Upload installable 6.6.8 FINAL debug APK
+      - name: Upload installable 6.6.9 HOTFIX debug APK
         uses: actions/upload-artifact@v4
         with:
           name: Fujifilm-Mode-6.6.9-HOTFIX-DEBUG

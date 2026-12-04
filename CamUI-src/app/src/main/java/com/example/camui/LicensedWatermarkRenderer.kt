@@ -59,14 +59,15 @@ internal fun watermarkModelText(
     showCameraName: Boolean
 ): String {
     val template = expression.removePrefix("@model=").trim()
-    val isDynamicModel = template.isBlank() ||
-        template.contains("\${series}") ||
-        template.contains("\${versionNumber}") ||
-        template.contains("\${versionName}")
+    val tokenPattern = Regex("""(?:@\{|\$\{)(series|versionNumber|versionName)\}""")
+    val isDynamicModel = template.isBlank() || tokenPattern.containsMatchIn(template)
     if (isDynamicModel && !showCameraName) return ""
     val model = cameraName.trim()
     if (template.isBlank()) return model
     return template
+        .replace("@{series}", model)
+        .replace("@{versionNumber}", "")
+        .replace("@{versionName}", model)
         .replace("\${series}", model)
         .replace("\${versionNumber}", "")
         .replace("\${versionName}", model)

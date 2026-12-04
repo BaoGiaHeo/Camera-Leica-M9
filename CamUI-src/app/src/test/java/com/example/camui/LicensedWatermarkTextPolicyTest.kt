@@ -42,18 +42,44 @@ class LicensedWatermarkTextPolicyTest {
     }
 
     @Test
-    fun layoutGravityControlsTextAlignmentWhenTextGravityIsNotHorizontal() {
+    fun textGravityControlsTextAlignmentIndependentlyOfLayoutGravity() {
         assertEquals(
             WatermarkTextHorizontalAlignment.END,
-            watermarkTextHorizontalAlignment("bottom", "right|center_vertical")
+            watermarkTextHorizontalAlignment("right|center_vertical")
         )
         assertEquals(
             WatermarkTextHorizontalAlignment.CENTER,
-            watermarkTextHorizontalAlignment("", "center_horizontal")
+            watermarkTextHorizontalAlignment("center_horizontal")
         )
         assertEquals(
             WatermarkTextHorizontalAlignment.START,
-            watermarkTextHorizontalAlignment("bottom", "left|center_vertical")
+            watermarkTextHorizontalAlignment("")
         )
+    }
+
+    @Test
+    fun invertModeSwapsOnlyOpaqueWhiteAndBlackBackgrounds() {
+        assertEquals("black", watermarkEffectiveBackgroundName("white", invert = true))
+        assertEquals("white", watermarkEffectiveBackgroundName("black", invert = true))
+        assertEquals("white", watermarkEffectiveBackgroundName("white", invert = false))
+        assertEquals("transparent_white", watermarkEffectiveBackgroundName("transparent_white", invert = true))
+    }
+
+    @Test
+    fun variableSystemFontWeightIsReadFromWghtAxis() {
+        assertEquals(501, watermarkFontWeightFromVariation("'wght' 501"))
+        assertEquals(380, watermarkFontWeightFromVariation("'wght' 380"))
+        assertEquals(601, watermarkFontWeightFromVariation("'wght' 601"))
+        assertNull(watermarkFontWeightFromVariation(""))
+    }
+
+    @Test
+    fun filterTemplatePrefixIsPreservedWhenResolvingLookName() {
+        assertEquals(
+            "LEICA CLASSIC CHROME",
+            watermarkFilterText("LEICA ${uppercase_name}", "Classic Chrome", "")
+        )
+        assertEquals("VELVIA", watermarkFilterText("${uppercase_name}", "", "Velvia"))
+        assertEquals("", watermarkFilterText("LEICA ${uppercase_name}", "", ""))
     }
 }

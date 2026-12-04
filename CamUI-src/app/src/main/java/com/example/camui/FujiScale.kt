@@ -73,7 +73,8 @@ internal fun FujiScale(
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    onPositionCommit: ((Float) -> Unit)? = null
+    onPositionCommit: ((Float) -> Unit)? = null,
+    onInteractionChange: ((Boolean) -> Unit)? = null
 ) {
     val haptics = LocalHapticFeedback.current
     val safePosition = position.takeIf { it.isFinite() }?.coerceIn(0f, 1f) ?: 0.5f
@@ -81,12 +82,32 @@ internal fun FujiScale(
     val latestPosition = rememberUpdatedState(safePosition)
     val latestOnPositionChange = rememberUpdatedState(onPositionChange)
     val latestOnPositionCommit = rememberUpdatedState(onPositionCommit)
+    val latestOnInteractionChange = rememberUpdatedState(onInteractionChange)
     val dragDrawPosition = remember { mutableFloatStateOf(safePosition) }
     val pendingPosition = remember { mutableFloatStateOf(safePosition) }
     val draggingState = remember { mutableStateOf(false) }
     var lastDispatchAtMs by remember { mutableLongStateOf(0L) }
     var dispatchJob by remember { mutableStateOf<Job?>(null) }
+    var interactionReleaseJob by remember { mutableStateOf<Job?>(null) }
     val dispatchScope = rememberCoroutineScope()
+
+    fun beginInteraction() {
+        interactionReleaseJob?.cancel()
+        interactionReleaseJob = null
+        latestOnInteractionChange.value?.invoke(true)
+    }
+
+    fun finishInteraction() {
+        if (latestOnInteractionChange.value == null) return
+        interactionReleaseJob?.cancel()
+        interactionReleaseJob = dispatchScope.launch {
+            // Let the final zoom update reach the conflated camera-command queue before
+            // allowing a standalone-lens CameraGraph rebind to begin.
+            delay(180L)
+            latestOnInteractionChange.value?.invoke(false)
+            interactionReleaseJob = null
+        }
+    }
 
     LaunchedEffect(safePosition) {
         if (!draggingState.value) {
@@ -158,11 +179,19 @@ internal fun FujiScale(
             if (!compact) {
                 ScaleKey("-", onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    dispatchScalePosition(advanceFujiScalePosition(dragDrawPosition.floatValue, -safeStep), force = true)
+                    beginInteraction()
+                    val next = advanceFujiScalePosition(dragDrawPosition.floatValue, -safeStep)
+                    dispatchScalePosition(next, force = true)
+                    latestOnPositionCommit.value?.invoke(next)
+                    finishInteraction()
                 })
                 ScaleKey("+", onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    dispatchScalePosition(advanceFujiScalePosition(dragDrawPosition.floatValue, safeStep), force = true)
+                    beginInteraction()
+                    val next = advanceFujiScalePosition(dragDrawPosition.floatValue, safeStep)
+                    dispatchScalePosition(next, force = true)
+                    latestOnPositionCommit.value?.invoke(next)
+                    finishInteraction()
                 })
             }
         }
@@ -178,6 +207,7 @@ internal fun FujiScale(
                         var dragPosition = dragDrawPosition.floatValue
                         detectDragGestures(
                             onDragStart = {
+                                beginInteraction()
                                 draggingState.value = true
                                 dragPosition = dragDrawPosition.floatValue
                             },
@@ -185,11 +215,13 @@ internal fun FujiScale(
                                 dispatchScalePosition(pendingPosition.floatValue, force = true)
                                 latestOnPositionCommit.value?.invoke(pendingPosition.floatValue)
                                 draggingState.value = false
+                                finishInteraction()
                             },
                             onDragCancel = {
                                 dispatchScalePosition(pendingPosition.floatValue, force = true)
                                 latestOnPositionCommit.value?.invoke(pendingPosition.floatValue)
                                 draggingState.value = false
+                                finishInteraction()
                             },
                             onDrag = { change, dragAmount ->
                                 change.consume()
@@ -263,7 +295,9 @@ internal fun FujiScale(
                     )
                     .clickable {
                         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        beginInteraction()
                         onAuto()
+                        finishInteraction()
                     },
                 contentAlignment = Alignment.Center
             ) {

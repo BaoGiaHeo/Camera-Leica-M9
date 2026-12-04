@@ -9695,9 +9695,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     onClick = {
                                         if (range != null) {
                                             val next = (evIndex - 1).coerceIn(range.lower, range.upper)
-                                            evIndex = next
-                                            manualExposure = false
-                                            camera?.let { active -> runCatching { active.cameraControl.setExposureCompensationIndex(next) } }
+                                            applyEvCommandNow(next, persist = true)
                                         }
                                     },
                                     modifier = Modifier.width(34.dp),
@@ -9717,9 +9715,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     onClick = {
                                         if (range != null) {
                                             val next = (evIndex + 1).coerceIn(range.lower, range.upper)
-                                            evIndex = next
-                                            manualExposure = false
-                                            camera?.let { active -> runCatching { active.cameraControl.setExposureCompensationIndex(next) } }
+                                            applyEvCommandNow(next, persist = true)
                                         }
                                     },
                                     modifier = Modifier.width(34.dp),
@@ -9728,9 +9724,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 FujiKey(
                                     "0",
                                     onClick = {
-                                        evIndex = 0
-                                        manualExposure = false
-                                        camera?.let { active -> runCatching { active.cameraControl.setExposureCompensationIndex(0) } }
+                                        applyEvCommandNow(0, persist = true)
                                     },
                                     modifier = Modifier.width(34.dp)
                                 )

@@ -91,16 +91,31 @@ internal val builtInCameraLookGroupDefinitions = listOf(
  * normalized display name for duplicate detection so the newly supplied LUT
  * replaces the old app entry instead of appearing twice.
  */
+private fun cameraLookDisplayNameKey(displayName: String): String =
+    java.text.Normalizer.normalize(
+        displayName.trim(),
+        java.text.Normalizer.Form.NFKC
+    ).lowercase(java.util.Locale.ROOT).filter(Char::isLetterOrDigit)
+
+/** Resolve a previously selected built-in entry to its same-name licensed replacement. */
+internal fun findImportedCameraLookReplacement(
+    selectedDisplayName: String,
+    imported: List<Pair<String, String>>
+): String? {
+    val selectedKey = cameraLookDisplayNameKey(selectedDisplayName)
+    if (selectedKey.isEmpty()) return null
+    return imported.firstOrNull { (_, displayName) ->
+        cameraLookDisplayNameKey(displayName) == selectedKey
+    }?.first
+}
+
 internal fun mergeCameraLookPresetsPreferImported(
     builtIn: List<Pair<String, String>>,
     imported: List<Pair<String, String>>
 ): List<Pair<String, String>> {
     val seenNames = HashSet<String>()
     return (imported + builtIn).filter { (_, displayName) ->
-        val key = java.text.Normalizer.normalize(
-            displayName.trim(),
-            java.text.Normalizer.Form.NFKC
-        ).lowercase(java.util.Locale.ROOT).filter(Char::isLetterOrDigit)
+        val key = cameraLookDisplayNameKey(displayName)
         key.isNotEmpty() && seenNames.add(key)
     }
 }

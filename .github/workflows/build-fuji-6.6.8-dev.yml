@@ -61,6 +61,12 @@ jobs:
           grep -F 'versionCode = 67' app/build.gradle.kts
           grep -F 'versionName = "6.6.8 HOTFIX"' app/build.gradle.kts
 
+      - name: Verify LunaDream tile-halo regression guard
+        working-directory: CamUI-src
+        run: |
+          grep -F 'lunaDreamTopHaloStartRowForNextBand' app/src/main/java/com/example/camui/LunaDream26BitmapProcessor.kt
+          grep -F 'nextBandRestoresTheLastHaloRowsBeforeTheBoundary' app/src/test/java/com/example/camui/LunaDream26BitmapProcessorTest.kt
+
       - name: Run unit tests and assemble APK
         working-directory: CamUI-src
         run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace

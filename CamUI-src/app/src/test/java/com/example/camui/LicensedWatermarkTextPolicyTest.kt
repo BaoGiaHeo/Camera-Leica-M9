@@ -104,4 +104,35 @@ class LicensedWatermarkTextPolicyTest {
         )
     }
 
+    @Test
+    fun emptyModelTokenResolvesToCameraName() {
+        assertEquals("FUJIFILM X100VI", watermarkModelText("@model=", "FUJIFILM X100VI", true))
+        assertEquals("", watermarkModelText("@model=", "FUJIFILM X100VI", false))
+    }
+
+    @Test
+    fun modelVersionTokensResolveAndStaticLabelsRemainVisible() {
+        assertEquals(
+            "FUJIFILM X100VI",
+            watermarkModelText("@model=@{versionName}", "FUJIFILM X100VI", true)
+        )
+        assertEquals("Ultra", watermarkModelText("@model=Ultra", "", false))
+    }
+
+    @Test
+    fun latLngSwitchUsesTheSelectedLocationMode() {
+        assertEquals(
+            "Dong Thap",
+            watermarkLocationText("location_latlng_switch", "10.4,105.6", "Dong Thap")
+        )
+        assertEquals(
+            "10.4,105.6",
+            watermarkLocationText("location_latlng", "10.4,105.6", "Dong Thap")
+        )
+        assertEquals(
+            "Dong Thap",
+            watermarkLocationText("location_address", "10.4,105.6", "Dong Thap")
+        )
+    }
+
 }

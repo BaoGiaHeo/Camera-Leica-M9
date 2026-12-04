@@ -111,6 +111,7 @@ import java.io.InputStream
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.util.UUID
 import kotlin.math.roundToInt
 import java.util.zip.ZipInputStream
@@ -2573,7 +2574,6 @@ internal fun installLicensedCameraAssetPack(
         var importedPngLuts = 0
 
         pngCandidates.forEach { relative ->
-            if (relative in existingSources) return@forEach
             val sourceFile = File(active, relative)
             val bytes = runCatching {
                 if (sourceFile.length() !in 1..MAX_LUT_ENTRY_BYTES.toLong()) return@forEach
@@ -2584,24 +2584,37 @@ internal fun installLicensedCameraAssetPack(
             val name = englishLutDisplayName(sourceFile.nameWithoutExtension)
                 .ifBlank { "Imported LUT" }.take(100)
             val category = catalogLutCategory(relative)
-            val id = UUID.randomUUID().toString()
+            // Keep the stable ID for an already imported source path. Re-importing an
+            // updated licensed ZIP must replace its LUT bytes, not silently keep stale data.
+            val id = existingSources[relative] ?: UUID.randomUUID().toString()
             val target = File(lutDirectory, "$id.cube")
             val temporary = File(lutDirectory, "$id.tmp")
-            temporary.writeBytes(bytes)
-            if (!temporary.renameTo(target)) {
-                temporary.copyTo(target, overwrite = true)
-                temporary.delete()
+            val sourceHash = cameraLutSha256(bytes)
+            val existingHash = contentPrefs.getString("camera_lut_sha256_" + id, null)
+                ?: target.takeIf { it.isFile }?.let {
+                    runCatching { cameraLutSha256(it.readBytes()) }.getOrNull()
+                }
+            if (existingHash != sourceHash) {
+                temporary.writeBytes(bytes)
+                if (!temporary.renameTo(target)) {
+                    temporary.copyTo(target, overwrite = true)
+                    temporary.delete()
+                }
             }
+            val isNewSource = relative !in existingSources
             allIds.add(id)
-            // Every verified 3D atlas is a real colour transform and can run through
-            // the shared preview/JPEG CubeLut pipeline. Keep only Log-domain looks out
-            // of the ordinary sRGB camera list; scene-labelled and adjustment LUTs are
-            // still explicit user-selectable colour looks, not hidden resources.
+            // Preserve a user's explicit off/on choice on re-import. Newly added verified
+            // sRGB LUTs are activated; Log-domain LUTs are never placed in the sRGB list.
             val requiresLogInput = category.startsWith("RAW/Log", ignoreCase = true)
-            if (!requiresLogInput) activeIds.add(id)
+            if (requiresLogInput) {
+                activeIds.remove(id)
+            } else if (isNewSource) {
+                activeIds.add(id)
+            }
             editor.putString("camera_lut_name_" + id, name)
             editor.putString("camera_lut_category_" + id, category)
             editor.putString("camera_lut_source_file_" + id, relative)
+            editor.putString("camera_lut_sha256_" + id, sourceHash)
             importedPngLuts += 1
         }
         editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, allIds)
@@ -2610,6 +2623,7 @@ internal fun installLicensedCameraAssetPack(
             .apply()
 
         synchronized(customCameraLutCache) { customCameraLutCache.clear() }
+        CameraLutPreviewEffect.invalidatePreparedCache()
         runCatching { backup.deleteRecursively() }
         android.util.Log.i(
             "FUJI_FILTER",
@@ -2641,6 +2655,11 @@ internal fun installLicensedCameraAssetPack(
         throw failure
     }
 }
+
+private fun cameraLutSha256(bytes: ByteArray): String =
+    MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { byte ->
+        "%02x".format(byte.toInt() and 0xFF)
+    }
 
 private fun readBoundedLutBytes(input: InputStream, maxBytes: Int): ByteArray {
     val output = ByteArrayOutputStream()

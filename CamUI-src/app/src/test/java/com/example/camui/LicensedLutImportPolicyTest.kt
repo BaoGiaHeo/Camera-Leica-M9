@@ -19,6 +19,13 @@ class LicensedLutImportPolicyTest {
     }
 
     @Test
+    fun rejectsHdrInStandaloneNamesAndNestedZipPaths() {
+        assertTrue(LicensedLutImportPolicy.isHdrLutSourcePath("my_hdr_look.cube"))
+        assertTrue(LicensedLutImportPolicy.isHdrLutSourcePath("folder/HDR/emulated_look.png"))
+        assertTrue(LicensedLutImportPolicy.isHdrLutSourcePath("camera-Hdr2Sdr.bin"))
+    }
+
+    @Test
     fun retainsStandardFujifilmAndSdrLuts() {
         assertFalse(LicensedLutImportPolicy.isHdrLutSourcePath("1_LUT/res/raw/lut_cc.png"))
         assertFalse(LicensedLutImportPolicy.isHdrLutSourcePath("1_LUT/res/raw/lut_nc.png"))

@@ -2821,6 +2821,11 @@ private fun scanLutZip(
                 "ZIP chứa quá nhiều tệp."
             }
             if (!entry.isDirectory) {
+                if (LicensedLutImportPolicy.isHdrLutSourcePath(entry.name)) {
+                    android.util.Log.i("FUJI_FILTER", "NO_HDR_POLICY skipped manual ZIP LUT: " + entry.name)
+                    zip.closeEntry()
+                    continue
+                }
                 val extension = entry.name.substringAfterLast('.', "").lowercase()
                 // The supplied APK asset pack includes ONNX models, native libraries,
                 // shaders and non-LUT style data. Ignore them before allocating memory.
@@ -2884,10 +2889,55 @@ private fun scanLutZip(
     return found
 }
 private const val LICENSED_PNG_LUT_ACTIVATION_MIGRATION = "licensed_png_lut_activation_v2"
+private const val NO_HDR_CAMERA_LUT_MIGRATION = "no_hdr_camera_lut_migration_v1"
 
 private fun customCameraLutFile(context: Context, id: String): File? {
     if (!id.matches(Regex("[a-f0-9-]{36}"))) return null
     return File(File(context.filesDir, "camera_luts"), id + ".cube")
+}
+
+/**
+ * Remove legacy custom HDR LUTs once, including entries imported before the global
+ * NO-HDR policy was enforced. This prevents a previously-selected HDR LUT from
+ * surviving an app upgrade and remaining selectable from the manual LUT manager.
+ */
+private fun migrateNoHdrCameraLuts(context: Context) {
+    val prefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
+    if (prefs.getBoolean(NO_HDR_CAMERA_LUT_MIGRATION, false)) return
+
+    val ids = prefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
+    val activeIds = prefs.getStringSet(ACTIVE_CAMERA_LUT_IDS, emptySet()).orEmpty().toMutableSet()
+    val cameraPrefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+    val selected = cameraPrefs.getString("selected_filter", "None")
+    val editor = prefs.edit()
+    var removed = 0
+    ids.toList().forEach { id ->
+        val source = prefs.getString("camera_lut_source_file_" + id, "").orEmpty()
+        val name = prefs.getString("camera_lut_name_" + id, "").orEmpty()
+        val category = prefs.getString("camera_lut_category_" + id, "").orEmpty()
+        if (listOf(source, name, category).any(LicensedLutImportPolicy::isHdrLutSourcePath)) {
+            ids.remove(id)
+            activeIds.remove(id)
+            editor.remove("camera_lut_name_" + id)
+                .remove("camera_lut_category_" + id)
+                .remove("camera_lut_source_file_" + id)
+                .remove("camera_lut_sha256_" + id)
+            customCameraLutFile(context, id)?.delete()
+            if (selected == customCameraLutPreset(id)) {
+                cameraPrefs.edit().putString("selected_filter", "None").apply()
+            }
+            removed += 1
+        }
+    }
+    editor.putStringSet(CUSTOM_CAMERA_LUT_IDS, ids)
+        .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
+        .putBoolean(NO_HDR_CAMERA_LUT_MIGRATION, true)
+        .apply()
+    if (removed > 0) {
+        synchronized(customCameraLutCache) { customCameraLutCache.clear() }
+        CameraLutPreviewEffect.invalidatePreparedCache()
+    }
+    android.util.Log.i("FUJI_FILTER", "NO_HDR_CUSTOM_LUT_MIGRATION removed=$removed")
 }
 
 /**
@@ -2921,6 +2971,7 @@ private fun migrateLicensedPngLutActivation(context: Context) {
 }
 
 fun loadCustomCameraLuts(context: Context, activeOnly: Boolean = false): List<CustomCameraLut> {
+    migrateNoHdrCameraLuts(context)
     migrateLicensedPngLutActivation(context)
     val prefs = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
     val allIds = prefs.getStringSet(CUSTOM_CAMERA_LUT_IDS, emptySet()).orEmpty()
@@ -3005,6 +3056,9 @@ fun deleteCustomCameraLut(context: Context, id: String) {
 fun importCustomCameraLuts(context: Context, uri: Uri): List<CustomCameraLut> {
     val displayName = documentDisplayName(context, uri)
     val extension = displayName.substringAfterLast('.', "").lowercase()
+    require(!LicensedLutImportPolicy.isHdrLutSourcePath(displayName)) {
+        "HDR LUTs are disabled by the NO-HDR policy."
+    }
     val input = context.contentResolver.openInputStream(uri)
         ?: error("Không thể mở tệp LUT đã chọn.")
     val stagingDirectory = File(

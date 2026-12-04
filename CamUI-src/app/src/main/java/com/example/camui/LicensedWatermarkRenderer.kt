@@ -611,7 +611,7 @@ internal object LicensedWatermarkRenderer {
                     plate, 4f * document.scale, 4f * document.scale,
                     Paint(Paint.ANTI_ALIAS_FLAG).apply {
                         color = stroke
-                        style = Paint.Style.STROKE
+                        this.style = Paint.Style.STROKE
                         this.strokeWidth = lineWidth.coerceAtLeast(1f)
                     }
                 )

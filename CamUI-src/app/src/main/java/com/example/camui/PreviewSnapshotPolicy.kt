@@ -25,7 +25,9 @@ internal fun shouldDisplayFrozenPreview(
     snapshotAvailable: Boolean,
     previewStreamIsStreaming: Boolean,
     isProcessing: Boolean,
-    previewFreezeEffect: String
+    previewFreezeEffect: String,
+    stillCaptureInFlight: Boolean = false
 ): Boolean =
     snapshotAvailable &&
-        (!previewStreamIsStreaming || (isProcessing && previewFreezeEffect != "off"))
+        (stillCaptureInFlight || !previewStreamIsStreaming ||
+            (isProcessing && previewFreezeEffect != "off"))

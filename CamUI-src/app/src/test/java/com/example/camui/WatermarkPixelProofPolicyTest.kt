@@ -15,7 +15,7 @@ class WatermarkPixelProofPolicyTest {
 
     @Test
     fun changedPixelRequiresMinimumColorDelta() {
-        assertFalse(isWatermarkProofPixelChanged(0xFF101010.toInt(), 0xFF1F1F1F.toInt()))
+        assertFalse(isWatermarkProofPixelChanged(0xFF101010.toInt(), 0xFF1B1B1B.toInt()))
         assertTrue(isWatermarkProofPixelChanged(0xFF101010.toInt(), 0xFF1C1C1C.toInt()))
     }
 

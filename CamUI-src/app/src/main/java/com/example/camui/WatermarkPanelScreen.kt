@@ -146,15 +146,14 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         sourceBitmap = loadWatermarkPreviewPhoto(context)
     }
-    LaunchedEffect(sourceBitmap, licensedTemplates, previewMetadata) {
+    LaunchedEffect(sourceBitmap, licensedTemplates, previewMetadata, settings) {
         val source = sourceBitmap ?: return@LaunchedEffect
         renderableTemplateKeys = withContext(Dispatchers.IO) {
-            val probeSettings = WatermarkLayoutSettings(fields = WatermarkFieldVisibility(), locationEnabled = true)
             licensedTemplates.asSequence()
                 .filter { it.showInMenu }
                 .filter { template ->
                     LicensedWatermarkRenderer.prepare(
-                        context, template, source.width, source.height, previewMetadata, probeSettings
+                        context, template, source.width, source.height, previewMetadata, settings
                     ) != null
                 }
                 .map { it.key }

@@ -396,7 +396,7 @@ internal object LicensedWatermarkRenderer {
     }
 
     private fun measureText(document: Document, node: JSONObject): NodeSize {
-        val text = resolveText(document, node.optString("text", ""))
+        val text = resolveNodeText(document, node)
         if (text.isBlank()) return NodeSize(0f, 0f)
         val style = fontStyle(document, node.optString("font_ref"))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -459,10 +459,7 @@ internal object LicensedWatermarkRenderer {
         val rect = RectF(x, y, x + size.width, y + size.height)
         when (type) {
             "Layout" -> {
-                val bg = resolveColor(document, node.optString("background", ""))
-                if (bg != null && bg ushr 24 != 0) {
-                    canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bg })
-                }
+                drawLayoutBackground(context, document, node, canvas, rect)
                 val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
                 val children = node.optJSONArray("childViews") ?: return
                 var cursorX = x
@@ -564,7 +561,7 @@ internal object LicensedWatermarkRenderer {
     }
 
     private fun drawText(document: Document, node: JSONObject, canvas: Canvas, rect: RectF) {
-        val text = resolveText(document, node.optString("text", ""))
+        val text = resolveNodeText(document, node)
         if (text.isBlank()) return
         val style = fontStyle(document, node.optString("font_ref"))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
@@ -684,7 +681,7 @@ internal object LicensedWatermarkRenderer {
         if (type == "ImageView" && node.optString("id") == "src_image_view") return null
         val size = measureNode(document, node, parentWidth, parentHeight)
         if (type == "TextView") {
-            val text = resolveText(document, node.optString("text", ""))
+            val text = resolveNodeText(document, node)
             return if (text.isNotBlank()) DrawBounds(x, y, x + size.width, y + size.height) else null
         }
         if (type == "ImageView") {
@@ -748,27 +745,129 @@ internal object LicensedWatermarkRenderer {
         else -> parentY
     }
 
-    private fun fontStyle(document: Document, ref: String): FontStyle {
-        val fonts = document.wmRes.optJSONObject("fonts")
-        val entry = fonts?.optJSONObject(ref)
-        val size = entry?.optDouble("size", 20.0)?.toFloat()?.coerceIn(6f, 160f) ?: 20f
-        val typefaceName = entry?.optString("typeface", "default") ?: "default"
-        val fontFile = if (typefaceName.startsWith("@file=")) {
-            val fontPath = typefaceName.removePrefix("@file=")
-            File(document.template.configFile.parentFile, fontPath).takeIf { it.isFile }
-                ?: error("Licensed watermark font is missing: " + fontPath)
-        } else if (typefaceName != "default") {
-            null
-        } else {
-            document.template.configFile.parentFile.walkTopDown().maxDepth(2)
-                .firstOrNull { it.isFile && (it.extension.equals("otf", true) || it.extension.equals("ttf", true)) }
+    private val supportedSystemTypefaceNames = setOf(
+        "default", "sans-serif", "sans-serif-light", "sans-serif-medium",
+        "sans-serif-black", "sans-serif-condensed", "sans-serif-condensed-light",
+        "sans-serif-condensed-medium", "sans-serif-smallcaps", "serif",
+        "serif-monospace", "monospace", "casual", "cursive"
+    )
+
+    private fun isFontSupported(document: Document, ref: String): Boolean {
+        val entry = document.wmRes.optJSONObject("fonts")?.optJSONObject(ref) ?: return false
+        val typefaceName = entry.optString("typeface", "default").trim()
+        if (typefaceName.startsWith("@file=")) {
+            val relative = typefaceName.removePrefix("@file=").replace('\\', '/')
+            val parts = relative.split('/').filter { it.isNotBlank() }
+            if (parts.isEmpty() || parts.any { it == "." || it == ".." }) return false
+            val file = File(document.template.configFile.parentFile, parts.joinToString(File.separator))
+            return file.isFile && file.length() in 1..8L * 1024L * 1024L
         }
-        val typeface = fontFile?.let { runCatching { Typeface.createFromFile(it) }.getOrNull() }
-            ?: Typeface.create(typefaceName.takeIf { it != "default" } ?: "sans-serif", Typeface.NORMAL)
-        val color = entry?.optString("color")?.let { resolveColor(document, it) }
+        return typefaceName in supportedSystemTypefaceNames
+    }
+
+    private fun fontStyle(document: Document, ref: String): FontStyle {
+        val entry = document.wmRes.optJSONObject("fonts")?.optJSONObject(ref)
+            ?: error("Licensed watermark font reference is missing: " + ref)
+        val size = entry.optDouble("size", 20.0).toFloat().coerceIn(6f, 160f)
+        val typefaceName = entry.optString("typeface", "default").trim()
+        val typeface = if (typefaceName.startsWith("@file=")) {
+            val path = typefaceName.removePrefix("@file=").replace('\\', '/')
+            val file = File(document.template.configFile.parentFile, path)
+            require(file.isFile && file.length() in 1..8L * 1024L * 1024L) {
+                "Licensed watermark font is missing: " + path
+            }
+            val variation = entry.optString("variation", "").trim()
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && variation.isNotBlank()) {
+                Typeface.Builder(file).setFontVariationSettings(variation).build()
+            } else {
+                Typeface.createFromFile(file)
+            }
+        } else {
+            require(typefaceName in supportedSystemTypefaceNames) {
+                "Unsupported licensed watermark typeface: " + typefaceName
+            }
+            Typeface.create(if (typefaceName == "default") "sans-serif" else typefaceName, Typeface.NORMAL)
+        }
+        val color = entry.optString("color").takeIf { it.isNotBlank() }?.let { resolveColor(document, it) }
             ?: if (document.settings.invert) Color.WHITE else Color.BLACK
-        val spacing = entry?.optDouble("letterSpacing", 0.0)?.toFloat() ?: 0f
+        val spacing = entry.optDouble("letterSpacing", 0.0).toFloat()
         return FontStyle(size, color, typeface, spacing)
+    }
+
+    private fun resolveNodeText(document: Document, node: JSONObject): String {
+        val text = resolveText(document, node.optString("text", ""))
+        return if (node.optBoolean("text_upper", false)) text.uppercase(Locale.ROOT) else text
+    }
+
+    private fun isBackgroundSupported(document: Document, node: JSONObject, raw: String): Boolean {
+        if (raw.startsWith("@background=")) {
+            val name = raw.removePrefix("@background=").trim()
+            val option = document.wmRes.optJSONArray("background")?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    .firstOrNull { it.optString("name") == name }
+            } ?: return false
+            val value = option.optString("value", "")
+            val parts = value.split(';').map { it.trim() }
+            if (parts.any { it.startsWith("@algo=") }) {
+                // Some gradients are explicitly optional, but noise/blur processing is
+                // not implemented by this renderer and is never silently substituted.
+                return node.optBoolean("background_optional", false) &&
+                    parts.none { it.startsWith("@algo=noise_blur") || it.startsWith("@algo=light_blur") || it.startsWith("@algo=dark_blur") }
+            }
+            val color = parts.firstOrNull { it.startsWith("@color=") }?.removePrefix("@color=")
+            val image = parts.firstOrNull { it.startsWith("@img=") }?.removePrefix("@img=")
+            val colorValid = color?.let { runCatching { Color.parseColor(it) }.isSuccess } ?: false
+            val imageValid = image?.let {
+                val file = resolveAssetFile(document.template.configFile.parentFile, it)
+                file.isFile && file.length() in 1..MAX_IMAGE_BYTES
+            } ?: false
+            return colorValid || imageValid
+        }
+        return resolveColor(document, raw) != null
+    }
+
+    private fun drawLayoutBackground(
+        context: Context,
+        document: Document,
+        node: JSONObject,
+        canvas: Canvas,
+        rect: RectF
+    ) {
+        val raw = node.optString("background", "").trim()
+        if (raw.isBlank()) return
+        if (raw.startsWith("@background=")) {
+            val name = raw.removePrefix("@background=").trim()
+            val option = document.wmRes.optJSONArray("background")?.let { array ->
+                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+                    .firstOrNull { it.optString("name") == name }
+            } ?: return
+            val parts = option.optString("value", "").split(';').map { it.trim() }
+            val color = parts.firstOrNull { it.startsWith("@color=") }
+                ?.removePrefix("@color=")
+                ?.let { runCatching { Color.parseColor(it) }.getOrNull() }
+            if (color != null && Color.alpha(color) != 0) {
+                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            }
+            val imagePath = parts.firstOrNull { it.startsWith("@img=") }?.removePrefix("@img=")
+            if (imagePath != null) {
+                val asset = resolveAssetFile(document.template.configFile.parentFile, imagePath)
+                if (asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
+                    val bitmap = BitmapFactory.decodeFile(asset.absolutePath)
+                        ?: error("Could not decode licensed watermark background: " + imagePath)
+                    try {
+                        canvas.drawBitmap(bitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+                    } finally {
+                        if (!bitmap.isRecycled) bitmap.recycle()
+                    }
+                }
+            }
+            return
+        }
+        resolveColor(document, raw)?.let { color ->
+            if (Color.alpha(color) != 0) {
+                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            }
+        }
     }
 
     private fun resolveTemplateBackground(document: Document, root: JSONObject): Int {
@@ -848,15 +947,20 @@ internal object LicensedWatermarkRenderer {
     private fun validateNodeResources(document: Document, node: JSONObject): Boolean {
         return when (node.optString("type")) {
             "Layout" -> {
+                val background = node.optString("background", "").trim()
+                val optionalBackground = node.optBoolean("background_optional", false)
+                val backgroundSupported = background.isBlank() ||
+                    isBackgroundSupported(document, node, background) ||
+                    optionalBackground
                 val children = node.optJSONArray("childViews") ?: JSONArray()
-                (0 until children.length()).all { index ->
+                backgroundSupported && (0 until children.length()).all { index ->
                     val child = children.optJSONObject(index) ?: return@all false
                     validateNodeResources(document, child)
                 }
             }
             "TextView" -> {
                 val ref = node.optString("font_ref")
-                ref.isNotBlank() && document.wmRes.optJSONObject("fonts")?.has(ref) == true
+                isFontSupported(document, ref)
             }
             "ImageView" -> {
                 if (node.optString("id") == "src_image_view") true else {

@@ -2955,6 +2955,7 @@ fun deleteCustomCameraLut(context: Context, id: String) {
         .apply()
     file.delete()
     synchronized(customCameraLutCache) { customCameraLutCache.remove(id) }
+    CameraLutPreviewEffect.invalidatePreparedCache()
     val cameraPrefs = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     if (cameraPrefs.getString("selected_filter", "None") == customCameraLutPreset(id)) {
         cameraPrefs.edit().putString("selected_filter", "None").apply()

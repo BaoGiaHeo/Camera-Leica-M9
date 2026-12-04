@@ -28,6 +28,47 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal fun watermarkExifText(
+    expression: String,
+    focal: String,
+    aperture: String,
+    shutter: String,
+    iso: String,
+    showFocal: Boolean,
+    showAperture: Boolean,
+    showShutter: Boolean,
+    showIso: Boolean
+): String {
+    var value = expression.removePrefix("@exif=")
+    val focalValue = if (showFocal) focal.removeSuffix("mm") else ""
+    val apertureValue = if (showAperture) {
+        aperture.removePrefix("f/").removePrefix("F/").trim()
+    } else ""
+    val shutterValue = if (showShutter) shutter.removeSuffix("s") else ""
+    val isoValue = if (showIso) iso.removePrefix("ISO").trim() else ""
+
+    value = value
+        .replace("@{focal}mm", if (focalValue.isNotBlank()) focalValue + "mm" else "")
+        .replace("@{focal}", focalValue)
+        .replace(
+            "f/@{aperture}",
+            if (apertureValue.isNotBlank()) "f/" + apertureValue else ""
+        )
+        .replace("@{aperture}", apertureValue)
+        .replace("@{speed}s", if (shutterValue.isNotBlank()) shutterValue + "s" else "")
+        .replace("@{speed}", shutterValue)
+        .replace(
+            "ISO @{iso}",
+            if (isoValue.isNotBlank()) "ISO " + isoValue else ""
+        )
+        .replace(
+            "ISO@{iso}",
+            if (isoValue.isNotBlank()) "ISO" + isoValue else ""
+        )
+        .replace("@{iso}", isoValue)
+    return value.replace(Regex("\\s{2,}"), " ").trim()
+}
+
 internal fun watermarkEffectiveBackgroundName(name: String, invert: Boolean): String {
     if (!invert) return name
     return when (name.lowercase(Locale.ROOT)) {
@@ -1108,6 +1149,7 @@ internal object LicensedWatermarkRenderer {
     ): String {
         val raw = node.optString("text", "")
         var text = resolveText(document, raw)
+        if (node.optBoolean("text_upper", false)) text = text.uppercase(Locale.ROOT)
         if (text.isNotBlank() && raw.startsWith("@location=")) {
             val maxLines = Regex("locationMaxLines=([0-9]+)")
                 .find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 8) ?: 1
@@ -1116,7 +1158,7 @@ internal object LicensedWatermarkRenderer {
             )
             val widthConstraint = when (widthSpec.first) {
                 "fixed" -> widthSpec.second
-                "match" -> parentWidth
+                "match", "wrap" -> parentWidth
                 else -> 0f
             }
             if (maxLines > 1 && widthConstraint > 0f) {
@@ -1131,7 +1173,7 @@ internal object LicensedWatermarkRenderer {
                 }
             }
         }
-        return if (node.optBoolean("text_upper", false)) text.uppercase(Locale.ROOT) else text
+        return text
     }
 
     private fun isBackgroundSupported(document: Document, node: JSONObject, raw: String): Boolean {
@@ -1353,17 +1395,17 @@ internal object LicensedWatermarkRenderer {
             )
         }
         if (text.startsWith("@exif=")) {
-            if (!document.settings.fields.focalLength && text.contains("@{focal}")) return ""
-            if (!document.settings.fields.aperture && text.contains("@{aperture}")) return ""
-            if (!document.settings.fields.shutter && text.contains("@{speed}")) return ""
-            if (!document.settings.fields.iso && text.contains("@{iso}")) return ""
-            return text.removePrefix("@exif=")
-                .replace("@{focal}", document.metadata.focal(document.settings).removeSuffix("mm"))
-                .replace("@{aperture}", document.metadata.aperture.removePrefix("f/").removePrefix("F/"))
-                .replace("@{speed}", document.metadata.shutter.removeSuffix("s"))
-                .replace("@{iso}", document.metadata.iso.removePrefix("ISO").trim())
-                .replace(Regex("\\s{2,}"), " ")
-                .trim()
+            return watermarkExifText(
+                text,
+                focal = document.metadata.focal(document.settings),
+                aperture = document.metadata.aperture,
+                shutter = document.metadata.shutter,
+                iso = document.metadata.iso,
+                showFocal = document.settings.fields.focalLength,
+                showAperture = document.settings.fields.aperture,
+                showShutter = document.settings.fields.shutter,
+                showIso = document.settings.fields.iso
+            )
         }
         if (text.startsWith("@time=")) {
             val key = text.substringAfter('=').removePrefix("@")

@@ -7,6 +7,61 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LicensedWatermarkTextPolicyTest {
+
+    @Test
+    fun combinedExifLineKeepsVisibleFieldsWhenOneFieldIsDisabled() {
+        assertEquals(
+            "f/1.8 1/125s ISO200",
+            watermarkExifText(
+                "@exif=@{focal}mm  f/@{aperture}  @{speed}s  ISO@{iso}",
+                focal = "24mm",
+                aperture = "f/1.8",
+                shutter = "1/125s",
+                iso = "ISO 200",
+                showFocal = false,
+                showAperture = true,
+                showShutter = true,
+                showIso = true
+            )
+        )
+    }
+
+    @Test
+    fun standaloneExifFieldsRespectTheirOwnVisibility() {
+        assertEquals(
+            "1.8",
+            watermarkExifText(
+                "@exif=@{aperture}", "24mm", "f/1.8", "1/125s", "ISO 200",
+                showFocal = true, showAperture = true, showShutter = true, showIso = true
+            )
+        )
+        assertEquals(
+            "ISO200",
+            watermarkExifText(
+                "@exif=ISO@{iso}", "24mm", "f/1.8", "1/125s", "ISO 200",
+                showFocal = true, showAperture = true, showShutter = true, showIso = true
+            )
+        )
+    }
+
+    @Test
+    fun exifLineIsEmptyOnlyWhenAllItsFieldsAreHiddenOrMissing() {
+        assertEquals(
+            "",
+            watermarkExifText(
+                "@exif=@{focal}mm  f/@{aperture}  @{speed}s  ISO@{iso}",
+                focal = "24mm",
+                aperture = "f/1.8",
+                shutter = "1/125s",
+                iso = "ISO 200",
+                showFocal = false,
+                showAperture = false,
+                showShutter = false,
+                showIso = false
+            )
+        )
+    }
+
     @Test
     fun combinedDateTimeFormatHonorsIndependentVisibilityToggles() {
         val format = "yyyy.MM.dd HH:mm"

@@ -99,8 +99,7 @@ internal data class LicensedWatermarkRenderPlan(
     internal val metadata: WatermarkPhotoMetadata,
     internal val settings: WatermarkLayoutSettings,
     internal val sourceWidth: Int,
-    internal val sourceHeight: Int,
-    internal val fontStyleCache: MutableMap<String, FontStyle> = HashMap()
+    internal val sourceHeight: Int
 )
 
 internal data class LicensedWatermarkRenderResult(
@@ -363,7 +362,8 @@ internal object LicensedWatermarkRenderer {
         val settings: WatermarkLayoutSettings,
         val scale: Float,
         val sourceWidth: Int,
-        val sourceHeight: Int
+        val sourceHeight: Int,
+        val fontStyleCache: MutableMap<String, FontStyle> = HashMap()
     )
 
     private fun measureNode(

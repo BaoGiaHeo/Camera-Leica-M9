@@ -50,6 +50,53 @@ internal fun watermarkFilterText(expression: String, filterName: String, filterB
     return if (expression.contains(placeholder)) expression.replace(placeholder, upper) else upper
 }
 
+internal fun watermarkWrapTextToMaxLines(
+    text: String,
+    maxWidth: Float,
+    maxLines: Int,
+    measure: (String) -> Float
+): String {
+    val words = text.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+    if (words.isEmpty() || maxLines <= 1 || maxWidth <= 0f) return text
+    val lines = mutableListOf<String>()
+    var current = ""
+    var index = 0
+    while (index < words.size) {
+        val word = words[index]
+        val candidate = if (current.isBlank()) word else "$current $word"
+        if (current.isBlank() || measure(candidate) <= maxWidth) {
+            current = candidate
+            index++
+            continue
+        }
+        lines += current
+        if (lines.size >= maxLines - 1) {
+            var lastLine = words.drop(index).joinToString(" ")
+            val ellipsis = "…"
+            val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+            while (lastLine.isNotEmpty() && measure(lastLine + ellipsis) > maxWidth) {
+                iterator.setText(lastLine)
+                iterator.last()
+                val previous = iterator.previous()
+                if (previous == BreakIterator.DONE) {
+                    lastLine = ""
+                    break
+                }
+                lastLine = lastLine.substring(0, previous).trimEnd()
+            }
+            val clipped = if (lastLine.isBlank()) {
+                ellipsis.takeIf { measure(it) <= maxWidth }.orEmpty()
+            } else lastLine + ellipsis
+            lines += clipped
+            return lines.joinToString("\n")
+        }
+        current = word
+        index++
+    }
+    if (current.isNotBlank()) lines += current
+    return lines.take(maxLines).joinToString("\n")
+}
+
 internal enum class WatermarkTextHorizontalAlignment { START, CENTER, END }
 
 internal fun watermarkTextHorizontalAlignment(
@@ -408,7 +455,7 @@ internal object LicensedWatermarkRenderer {
     ): NodeSize {
         return when (node.optString("type")) {
             "ImageView" -> measureImage(document, node)
-            "TextView" -> measureText(document, node)
+            "TextView" -> measureText(document, node, maxWidth, maxHeight)
             "Layout" -> {
                 val children = node.optJSONArray("childViews")
                 val orientation = node.optString("orientation", "vertical").lowercase(Locale.ROOT)
@@ -490,19 +537,40 @@ internal object LicensedWatermarkRenderer {
         return NodeSize(width.coerceAtLeast(0f), height.coerceAtLeast(0f))
     }
 
-    private fun measureText(document: Document, node: JSONObject): NodeSize {
-        val text = resolveNodeText(document, node)
+    private fun measureText(
+        document: Document,
+        node: JSONObject,
+        maxWidth: Float,
+        maxHeight: Float
+    ): NodeSize {
+        val text = resolveNodeText(document, node, maxWidth, maxHeight)
         if (text.isBlank()) return NodeSize(0f, 0f)
         val style = fontStyle(document, node.optString("font_ref"))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             typeface = style.typeface
             textSize = style.sizeDp * document.scale
         }
-        val lines = text.split('\n')
         val spacingPx = watermarkLetterSpacingPixels(style.letterSpacing, paint.textSize)
-        val width = lines.maxOfOrNull { trackedTextWidth(it, paint, spacingPx) } ?: 0f
-        val height = max(style.sizeDp * document.scale * 1.36f, 1f) * lines.size
-        return NodeSize(width, height)
+        val lines = text.split('\n')
+        val measuredWidth = lines.maxOfOrNull { trackedTextWidth(it, paint, spacingPx) } ?: 0f
+        val measuredHeight = max(style.sizeDp * document.scale * 1.36f, 1f) * lines.size
+        val widthSpec = dimensionSpec(
+            document, node.optString("layout_width", "wrap_content"), maxWidth, maxHeight
+        )
+        val heightSpec = dimensionSpec(
+            document, node.optString("layout_height", "wrap_content"), maxWidth, maxHeight
+        )
+        val width = when (widthSpec.first) {
+            "fixed" -> widthSpec.second
+            "match" -> maxWidth
+            else -> measuredWidth
+        }
+        val height = when (heightSpec.first) {
+            "fixed" -> heightSpec.second
+            "match" -> maxHeight
+            else -> measuredHeight
+        }
+        return NodeSize(width.coerceAtLeast(0f), height.coerceAtLeast(0f))
     }
 
     private fun dimensionSpec(
@@ -651,14 +719,20 @@ internal object LicensedWatermarkRenderer {
                     }
                 }
             }
-            "TextView" -> drawText(document, node, canvas, rect)
+            "TextView" -> drawText(document, node, canvas, rect, parentWidth, parentHeight)
             else -> error("Unsupported licensed watermark node type: " + type)
         }
     }
 
-    private fun drawText(document: Document, node: JSONObject, canvas: Canvas, rect: RectF) {
-        val text = resolveNodeText(document, node)
-        if (text.isBlank()) return
+    private fun drawText(
+        document: Document,
+        node: JSONObject,
+        canvas: Canvas,
+        rect: RectF,
+        parentWidth: Float,
+        parentHeight: Float
+    ) {
+        val text = resolveNodeText(document, node, parentWidth, parentHeight)        if (text.isBlank()) return
         val style = fontStyle(document, node.optString("font_ref"))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = style.color
@@ -838,7 +912,7 @@ internal object LicensedWatermarkRenderer {
         if (type == "ImageView" && node.optString("id") == "src_image_view") return null
         val size = measureNode(document, node, parentWidth, parentHeight)
         if (type == "TextView") {
-            val text = resolveNodeText(document, node)
+            val text = resolveNodeText(document, node, parentWidth, parentHeight)
             return if (text.isNotBlank()) DrawBounds(x, y, x + size.width, y + size.height) else null
         }
         if (type == "ImageView") {
@@ -979,8 +1053,37 @@ internal object LicensedWatermarkRenderer {
         }
     }
 
-    private fun resolveNodeText(document: Document, node: JSONObject): String {
-        val text = resolveText(document, node.optString("text", ""))
+    private fun resolveNodeText(
+        document: Document,
+        node: JSONObject,
+        parentWidth: Float,
+        parentHeight: Float
+    ): String {
+        val raw = node.optString("text", "")
+        var text = resolveText(document, raw)
+        if (text.isNotBlank() && raw.startsWith("@location=")) {
+            val maxLines = Regex("locationMaxLines=([0-9]+)")
+                .find(raw)?.groupValues?.getOrNull(1)?.toIntOrNull()?.coerceIn(1, 8) ?: 1
+            val widthSpec = dimensionSpec(
+                document, node.optString("layout_width", "wrap_content"), parentWidth, parentHeight
+            )
+            val widthConstraint = when (widthSpec.first) {
+                "fixed" -> widthSpec.second
+                "match" -> parentWidth
+                else -> 0f
+            }
+            if (maxLines > 1 && widthConstraint > 0f) {
+                val style = fontStyle(document, node.optString("font_ref"))
+                val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    typeface = style.typeface
+                    textSize = (style.sizeDp * document.scale).coerceAtLeast(1f)
+                }
+                val spacingPx = watermarkLetterSpacingPixels(style.letterSpacing, paint.textSize)
+                text = watermarkWrapTextToMaxLines(text, widthConstraint, maxLines) {
+                    trackedTextWidth(it, paint, spacingPx)
+                }
+            }
+        }
         return if (node.optBoolean("text_upper", false)) text.uppercase(Locale.ROOT) else text
     }
 

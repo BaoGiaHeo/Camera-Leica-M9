@@ -77,9 +77,9 @@ class LicensedWatermarkTextPolicyTest {
     fun filterTemplatePrefixIsPreservedWhenResolvingLookName() {
         assertEquals(
             "LEICA CLASSIC CHROME",
-            watermarkFilterText("LEICA ${uppercase_name}", "Classic Chrome", "")
+            watermarkFilterText("LEICA \${uppercase_name}", "Classic Chrome", "")
         )
-        assertEquals("VELVIA", watermarkFilterText("${uppercase_name}", "", "Velvia"))
-        assertEquals("", watermarkFilterText("LEICA ${uppercase_name}", "", ""))
+        assertEquals("VELVIA", watermarkFilterText("\${uppercase_name}", "", "Velvia"))
+        assertEquals("", watermarkFilterText("LEICA \${uppercase_name}", "", ""))
     }
 }

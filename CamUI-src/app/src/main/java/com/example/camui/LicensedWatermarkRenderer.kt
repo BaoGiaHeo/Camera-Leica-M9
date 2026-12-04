@@ -50,6 +50,37 @@ internal fun watermarkFilterText(expression: String, filterName: String, filterB
     return if (expression.contains(placeholder)) expression.replace(placeholder, upper) else upper
 }
 
+internal fun watermarkModelText(
+    expression: String,
+    cameraName: String,
+    showCameraName: Boolean
+): String {
+    val template = expression.removePrefix("@model=").trim()
+    val isDynamicModel = template.isBlank() ||
+        template.contains("\${series}") ||
+        template.contains("\${versionNumber}") ||
+        template.contains("\${versionName}")
+    if (isDynamicModel && !showCameraName) return ""
+    val model = cameraName.trim()
+    if (template.isBlank()) return model
+    return template
+        .replace("\${series}", model)
+        .replace("\${versionNumber}", "")
+        .replace("\${versionName}", model)
+        .trim()
+}
+
+internal fun watermarkLocationText(
+    expression: String,
+    coordinates: String,
+    visibleLocation: String
+): String = when {
+    expression.contains("latlng_switch", true) -> visibleLocation.ifBlank { coordinates }
+    expression.contains("latlng", true) || expression.contains("coordinate", true) ->
+        coordinates.ifBlank { visibleLocation }
+    else -> visibleLocation
+}
+
 internal fun watermarkWrapTextToMaxLines(
     text: String,
     maxWidth: Float,
@@ -1300,12 +1331,11 @@ internal object LicensedWatermarkRenderer {
         val text = raw.trim()
         if (text.isBlank()) return ""
         if (text.startsWith("@model=")) {
-            if (!document.settings.fields.cameraName) return ""
-            return text.removePrefix("@model=")
-                .replace("@{series}", document.metadata.cameraName)
-                .replace("@{versionNumber}", "")
-                .replace("@{versionName}", document.metadata.cameraName)
-                .trim()
+            return watermarkModelText(
+                text,
+                document.metadata.cameraName,
+                document.settings.fields.cameraName
+            )
         }
         if (text.startsWith("@exif=")) {
             if (!document.settings.fields.focalLength && text.contains("@{focal}")) return ""
@@ -1347,11 +1377,11 @@ internal object LicensedWatermarkRenderer {
         if (text.startsWith("@location=")) {
             if (!document.settings.locationEnabled || !document.settings.fields.location) return ""
             val expression = text.substringAfter('=')
-            val value = if (expression.contains("latlng", true) || expression.contains("coordinate", true)) {
-                document.metadata.coordinates.ifBlank { document.metadata.visibleLocation(document.settings) }
-            } else {
+            val value = watermarkLocationText(
+                expression,
+                document.metadata.coordinates,
                 document.metadata.visibleLocation(document.settings)
-            }
+            )
             if (value.isBlank()) return ""
             val limit = Regex("locationLimit=([0-9.]+)").find(expression)?.groupValues?.getOrNull(1)
                 ?.toFloatOrNull()?.coerceIn(0.1f, 1f)

@@ -100,10 +100,17 @@ internal object LunaDream26Core {
         // whenever some luminance buckets have too few samples.
         val smooth = FloatArray(knownY.size)
         for (i in knownY.indices) {
-            val a = knownY[max(0, i - 1)]
+            val previousIsAdjacent = i > 0 && knownX[i] - knownX[i - 1] <= 1.5f / bins
+            val nextIsAdjacent = i < knownY.lastIndex && knownX[i + 1] - knownX[i] <= 1.5f / bins
+            // Do not blur across empty luminance regions: doing so leaks bright-scene
+            // noise estimates into dark bins (and vice versa) on sparse histograms.
+            val a = if (previousIsAdjacent) knownY[i - 1] else knownY[i]
             val b = knownY[i]
-            val c = knownY[min(knownY.lastIndex, i + 1)]
-            smooth[i] = (a + 2f * b + c) * 0.25f
+            val c = if (nextIsAdjacent) knownY[i + 1] else knownY[i]
+            val weight = (if (previousIsAdjacent) 1f else 0f) +
+                2f + (if (nextIsAdjacent) 1f else 0f)
+            smooth[i] = ((if (previousIsAdjacent) a else 0f) + 2f * b +
+                (if (nextIsAdjacent) c else 0f)) / weight
         }
         for (i in 0 until LUT_SIZE) {
             lut[i] = interpolate(i / 255f, knownX, smooth.toList()).coerceIn(FLOOR, CAP)

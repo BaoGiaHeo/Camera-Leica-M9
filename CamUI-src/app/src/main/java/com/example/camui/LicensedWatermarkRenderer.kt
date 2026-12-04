@@ -16,6 +16,8 @@ import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.text.BreakIterator
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -24,6 +26,64 @@ import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+internal enum class WatermarkTextHorizontalAlignment { START, CENTER, END }
+
+internal fun watermarkTextHorizontalAlignment(
+    gravity: String,
+    layoutGravity: String
+): WatermarkTextHorizontalAlignment {
+    val value = sequenceOf(gravity, layoutGravity).firstOrNull {
+        it.contains("right") || it.contains("left") ||
+            it.contains("center_horizontal") || it == "center"
+    }.orEmpty()
+    return when {
+        value.contains("right") -> WatermarkTextHorizontalAlignment.END
+        value.contains("center_horizontal") || value == "center" ->
+            WatermarkTextHorizontalAlignment.CENTER
+        else -> WatermarkTextHorizontalAlignment.START
+    }
+}
+
+internal fun watermarkLetterSpacingPixels(letterSpacingEm: Float, textSizePx: Float): Float =
+    letterSpacingEm * textSizePx
+
+internal fun watermarkVisibleTimeFormat(
+    format: String,
+    showDate: Boolean,
+    showTime: Boolean
+): String {
+    val hasDate = Regex("[yMdDE]").containsMatchIn(format)
+    val hasTime = Regex("[HhKkmsSa]").containsMatchIn(format)
+    if (!hasDate && !hasTime) return ""
+    if (hasDate && hasTime) {
+        val separator = format.lastIndexOf(' ')
+        if (separator < 0) return ""
+        return when {
+            showDate && showTime -> format
+            showDate -> format.substring(0, separator).trim()
+            showTime -> format.substring(separator + 1).trim()
+            else -> ""
+        }
+    }
+    return when {
+        hasDate && showDate -> format
+        hasTime && showTime -> format
+        else -> ""
+    }
+}
+
+internal fun parseWatermarkTimestamp(date: String, time: String): Long? {
+    fun parse(pattern: String, value: String): Long? {
+        if (value.isBlank()) return null
+        val formatter = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
+        val position = ParsePosition(0)
+        val parsed = formatter.parse(value, position) ?: return null
+        return parsed.time.takeIf { position.errorIndex < 0 && position.index == value.length }
+    }
+    return parse("yyyy.MM.dd HH:mm", (date + " " + time).trim())
+        ?: parse("yyyy.MM.dd", date.trim())
+}
 
 internal data class LicensedWatermarkRenderPlan(
     val canvasWidth: Int,
@@ -39,7 +99,8 @@ internal data class LicensedWatermarkRenderPlan(
     internal val metadata: WatermarkPhotoMetadata,
     internal val settings: WatermarkLayoutSettings,
     internal val sourceWidth: Int,
-    internal val sourceHeight: Int
+    internal val sourceHeight: Int,
+    internal val fontStyleCache: MutableMap<String, FontStyle> = HashMap()
 )
 
 internal data class LicensedWatermarkRenderResult(
@@ -62,7 +123,7 @@ internal object LicensedWatermarkRenderer {
     private const val MAX_CANVAS_PIXELS = 180_000_000L
 
     private data class NodeSize(val width: Float, val height: Float)
-    private data class FontStyle(
+    internal data class FontStyle(
         val sizeDp: Float,
         val color: Int,
         val typeface: Typeface,
@@ -404,7 +465,8 @@ internal object LicensedWatermarkRenderer {
             textSize = style.sizeDp * document.scale
         }
         val lines = text.split('\n')
-        val width = lines.maxOfOrNull { paint.measureText(it) } ?: 0f
+        val spacingPx = watermarkLetterSpacingPixels(style.letterSpacing, paint.textSize)
+        val width = lines.maxOfOrNull { trackedTextWidth(it, paint, spacingPx) } ?: 0f
         val height = max(style.sizeDp * document.scale * 1.36f, 1f) * lines.size
         return NodeSize(width, height)
     }
@@ -568,26 +630,29 @@ internal object LicensedWatermarkRenderer {
             color = style.color
             typeface = style.typeface
             textSize = (style.sizeDp * document.scale).coerceAtLeast(1f)
-            textAlign = when {
-                node.optString("gravity").contains("right") -> Paint.Align.RIGHT
-                (node.optString("gravity").contains("center_horizontal") || node.optString("gravity") == "center") -> Paint.Align.CENTER
-                else -> Paint.Align.LEFT
-            }
+            textAlign = Paint.Align.LEFT
         }
+        val spacingPx = watermarkLetterSpacingPixels(style.letterSpacing, paint.textSize)
         val lines = text.split('\n')
         val lineHeight = paint.textSize * 1.28f
         val blockHeight = lineHeight * lines.size
+        val verticalGravity = sequenceOf(
+            node.optString("gravity"),
+            node.optString("layout_gravity")
+        ).firstOrNull {
+            it.contains("center_vertical") || it.contains("bottom") || it.contains("top")
+        }.orEmpty()
         val top = when {
-            node.optString("layout_gravity").contains("center_vertical") -> rect.centerY() - blockHeight / 2f
-            node.optString("layout_gravity").contains("bottom") -> rect.bottom - blockHeight
+            verticalGravity.contains("center_vertical") || verticalGravity == "center" ->
+                rect.centerY() - blockHeight / 2f
+            verticalGravity.contains("bottom") -> rect.bottom - blockHeight
             else -> rect.top
         }
         val baselineOffset = -paint.ascent()
-        val x = when (paint.textAlign) {
-            Paint.Align.CENTER -> rect.centerX()
-            Paint.Align.RIGHT -> rect.right
-            else -> rect.left
-        }
+        val horizontalAlignment = watermarkTextHorizontalAlignment(
+            node.optString("gravity"),
+            node.optString("layout_gravity")
+        )
         val rectParams = node.optJSONObject("rect_params")
         if (rectParams != null) {
             val width = rectParams.optDouble("rect_width", rect.width().toDouble()).toFloat()
@@ -615,7 +680,65 @@ internal object LicensedWatermarkRenderer {
             }
         }
         lines.forEachIndexed { index, line ->
-            if (line.isNotBlank()) canvas.drawText(line, x, top + baselineOffset + index * lineHeight, paint)
+            if (line.isNotBlank()) {
+                val lineWidth = trackedTextWidth(line, paint, spacingPx)
+                val lineX = when (horizontalAlignment) {
+                    WatermarkTextHorizontalAlignment.END -> rect.right - lineWidth
+                    WatermarkTextHorizontalAlignment.CENTER -> rect.centerX() - lineWidth / 2f
+                    WatermarkTextHorizontalAlignment.START -> rect.left
+                }
+                drawTrackedText(
+                    canvas = canvas,
+                    text = line,
+                    x = lineX,
+                    baseline = top + baselineOffset + index * lineHeight,
+                    paint = paint,
+                    letterSpacingPx = spacingPx
+                )
+            }
+        }
+    }
+
+    private fun trackedTextWidth(text: String, paint: Paint, letterSpacingPx: Float): Float {
+        if (text.isEmpty()) return 0f
+        val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+        iterator.setText(text)
+        var start = iterator.first()
+        var end = iterator.next()
+        var width = 0f
+        var clusterCount = 0
+        while (end != BreakIterator.DONE) {
+            width += paint.measureText(text, start, end)
+            clusterCount++
+            start = end
+            end = iterator.next()
+        }
+        return (width + (clusterCount - 1).coerceAtLeast(0) * letterSpacingPx).coerceAtLeast(0f)
+    }
+
+    private fun drawTrackedText(
+        canvas: Canvas,
+        text: String,
+        x: Float,
+        baseline: Float,
+        paint: Paint,
+        letterSpacingPx: Float
+    ) {
+        if (text.isEmpty()) return
+        val iterator = BreakIterator.getCharacterInstance(Locale.ROOT)
+        iterator.setText(text)
+        var start = iterator.first()
+        var end = iterator.next()
+        var cursor = x
+        var isFirst = true
+        while (end != BreakIterator.DONE) {
+            if (!isFirst) cursor += letterSpacingPx
+            val cluster = text.substring(start, end)
+            canvas.drawText(cluster, cursor, baseline, paint)
+            cursor += paint.measureText(cluster)
+            isFirst = false
+            start = end
+            end = iterator.next()
         }
     }
 
@@ -766,6 +889,7 @@ internal object LicensedWatermarkRenderer {
     }
 
     private fun fontStyle(document: Document, ref: String): FontStyle {
+        document.fontStyleCache[ref]?.let { return it }
         val entry = document.wmRes.optJSONObject("fonts")?.optJSONObject(ref)
             ?: error("Licensed watermark font reference is missing: " + ref)
         val size = entry.optDouble("size", 20.0).toFloat().coerceIn(6f, 160f)
@@ -791,7 +915,9 @@ internal object LicensedWatermarkRenderer {
         val color = entry.optString("color").takeIf { it.isNotBlank() }?.let { resolveColor(document, it) }
             ?: if (document.settings.invert) Color.WHITE else Color.BLACK
         val spacing = entry.optDouble("letterSpacing", 0.0).toFloat()
-        return FontStyle(size, color, typeface, spacing)
+        return FontStyle(size, color, typeface, spacing).also {
+            document.fontStyleCache[ref] = it
+        }
     }
 
     private fun resolveNodeText(document: Document, node: JSONObject): String {
@@ -1014,6 +1140,7 @@ internal object LicensedWatermarkRenderer {
         val text = raw.trim()
         if (text.isBlank()) return ""
         if (text.startsWith("@model=")) {
+            if (!document.settings.fields.cameraName) return ""
             return text.removePrefix("@model=")
                 .replace("@{series}", document.metadata.cameraName)
                 .replace("@{versionNumber}", "")
@@ -1034,10 +1161,8 @@ internal object LicensedWatermarkRenderer {
                 .trim()
         }
         if (text.startsWith("@time=")) {
-            if (text.contains("date", true) && !document.settings.fields.date) return ""
-            if (text.contains("HH_mm", true) && !document.settings.fields.time && !document.settings.fields.date) return ""
             val key = text.substringAfter('=').removePrefix("@")
-            val format = document.i18n.optJSONObject(key)?.optString("default", "")?.takeIf { it.isNotBlank() }
+            val sourceFormat = document.i18n.optJSONObject(key)?.optString("default", "")?.takeIf { it.isNotBlank() }
                 ?: when {
                     key.contains("yyyy_MM_dd_HH_mm") -> "yyyy.MM.dd HH:mm"
                     key.contains("yyyy_MM_dd") -> "yyyy.MM.dd"
@@ -1047,10 +1172,16 @@ internal object LicensedWatermarkRenderer {
                     key.endsWith("_dd") -> "dd"
                     else -> ""
                 }
+            val format = watermarkVisibleTimeFormat(
+                sourceFormat,
+                showDate = document.settings.fields.date,
+                showTime = document.settings.fields.time
+            )
             if (format.isBlank()) return ""
+            val timestamp = document.metadata.timeMillisOrNull() ?: return ""
             return runCatching {
-                SimpleDateFormat(format, Locale.US).format(Date(document.metadata.timeMillisOrNow()))
-            }.getOrDefault(document.metadata.date)
+                SimpleDateFormat(format, Locale.US).apply { isLenient = false }.format(Date(timestamp))
+            }.getOrDefault("")
         }
         if (text.startsWith("@location=")) {
             if (!document.settings.locationEnabled || !document.settings.fields.location) return ""
@@ -1077,14 +1208,8 @@ internal object LicensedWatermarkRenderer {
         return text
     }
 
-    private fun WatermarkPhotoMetadata.timeMillisOrNow(): Long {
-        val dateTime = (date + " " + time).trim()
-        return runCatching {
-            SimpleDateFormat("yyyy.MM.dd HH:mm", Locale.US).parse(dateTime)?.time
-        }.getOrNull() ?: runCatching {
-            SimpleDateFormat("yyyy.MM.dd", Locale.US).parse(date)?.time
-        }.getOrNull() ?: 0L
-    }
+    private fun WatermarkPhotoMetadata.timeMillisOrNull(): Long? =
+        parseWatermarkTimestamp(date, time)
 
     private fun Float.floorSafe(): Int = kotlin.math.floor(this).toInt()
     private fun Float.ceilSafe(): Int = ceil(this).toInt()

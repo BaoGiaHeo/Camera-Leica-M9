@@ -8,7 +8,7 @@ package com.example.camui
  */
 internal object LicensedLutImportPolicy {
     fun isHdrLutSourcePath(path: String): Boolean {
-        val normalized = path.replace('\\\\', '/')
+        val normalized = path.replace('\\', '/')
         return normalized.split('/').any { segment ->
             segment.contains("hdr", ignoreCase = true)
         }

@@ -53,6 +53,16 @@ internal fun watermarkFilterText(expression: String, filterName: String, filterB
 internal fun watermarkCustomText(customText: String, defaultText: String): String =
     customText.trim().ifBlank { defaultText.trim() }
 
+internal fun watermarkCustomTextForTemplate(
+    expression: String,
+    customText: String,
+    defaultText: String
+): String {
+    val defaultKey = Regex("@defaultText=([^;]+)").find(expression)?.groupValues?.getOrNull(1)
+    if (defaultKey.isNullOrBlank()) return ""
+    return watermarkCustomText(customText, defaultText)
+}
+
 internal fun watermarkModelText(
     expression: String,
     cameraName: String,
@@ -1405,7 +1415,11 @@ internal object LicensedWatermarkRenderer {
             val translated = defaultKey?.let {
                 document.i18n.optJSONObject(it.removePrefix("@"))?.optString("default", "").orEmpty()
             }.orEmpty()
-            return watermarkCustomText(document.metadata.customText, translated)
+            return watermarkCustomTextForTemplate(
+                text,
+                document.metadata.customText,
+                translated
+            )
         }
         return text
     }

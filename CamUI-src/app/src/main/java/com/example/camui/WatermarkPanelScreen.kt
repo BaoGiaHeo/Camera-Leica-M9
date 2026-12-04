@@ -146,14 +146,21 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
     LaunchedEffect(Unit) {
         sourceBitmap = loadWatermarkPreviewPhoto(context)
     }
-    LaunchedEffect(sourceBitmap, licensedTemplates, previewMetadata, settings) {
+    // Structural compatibility does not depend on size-step or invert changes.
+    // Keep this catalog pass out of the hot preview loop; only recheck when a field
+    // visibility/location variant actually changes.
+    LaunchedEffect(
+        sourceBitmap, licensedTemplates, previewMetadata,
+        settings.fields, settings.locationEnabled, settings.locationMode
+    ) {
         val source = sourceBitmap ?: return@LaunchedEffect
+        val validationSettings = settings.copy(sizeStep = 0, invert = false)
         renderableTemplateKeys = withContext(Dispatchers.IO) {
             licensedTemplates.asSequence()
                 .filter { it.showInMenu }
                 .filter { template ->
                     LicensedWatermarkRenderer.prepare(
-                        context, template, source.width, source.height, previewMetadata, settings
+                        context, template, source.width, source.height, previewMetadata, validationSettings
                     ) != null
                 }
                 .map { it.key }

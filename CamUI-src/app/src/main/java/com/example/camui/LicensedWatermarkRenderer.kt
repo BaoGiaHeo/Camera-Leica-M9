@@ -881,13 +881,22 @@ internal object LicensedWatermarkRenderer {
         height: Int
     ): Rect? {
         val raw = bounds.toSafeRect(width, height) ?: return null
-        return listOf(
+        val outsidePhoto = listOf(
             Rect(raw.left, raw.top, raw.right, min(raw.bottom, photo.top)),
             Rect(raw.left, max(raw.top, photo.bottom), raw.right, raw.bottom),
             Rect(raw.left, raw.top, min(raw.right, photo.left), raw.bottom),
             Rect(max(raw.left, photo.right), raw.top, raw.right, raw.bottom)
         ).filter { it.width() >= 2 && it.height() >= 2 }
             .maxByOrNull { it.width().toLong() * it.height().toLong() }
+        if (outsidePhoto != null) return outsidePhoto
+        // Overlay templates place text/images over the photo. ImageSink compares these
+        // exact pixels with the original bitmap before accepting the final JPEG.
+        Rect(
+            max(raw.left, photo.left),
+            max(raw.top, photo.top),
+            min(raw.right, photo.right),
+            min(raw.bottom, photo.bottom)
+        ).takeIf { it.width() >= 2 && it.height() >= 2 }
     }
 
     private fun resolveAssetFile(templateDirectory: File, path: String): File {

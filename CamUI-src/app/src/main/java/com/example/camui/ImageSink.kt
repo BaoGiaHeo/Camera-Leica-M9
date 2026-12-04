@@ -25,6 +25,15 @@ import java.util.Locale
 private const val WATERMARK_SAMPLE_COLUMNS = 64
 private const val WATERMARK_SAMPLE_ROWS = 32
 
+/** RGB distance ignores alpha and can be tested on the local JVM. */
+internal fun watermarkProofRgbDistance(before: Int, after: Int): Int =
+    kotlin.math.abs(((before shr 16) and 0xFF) - ((after shr 16) and 0xFF)) +
+        kotlin.math.abs(((before shr 8) and 0xFF) - ((after shr 8) and 0xFF)) +
+        kotlin.math.abs((before and 0xFF) - (after and 0xFF))
+
+internal fun isWatermarkProofPixelChanged(before: Int, after: Int, threshold: Int = 36): Boolean =
+    watermarkProofRgbDistance(before, after) >= threshold.coerceAtLeast(0)
+
 internal class WatermarkedFrame private constructor(
     internal val uri: Uri,
     internal val bitmap: Bitmap?,
@@ -37,7 +46,8 @@ internal class WatermarkedFrame private constructor(
     internal val verificationRegion: Rect?,
     internal val verificationBackgroundColor: Int,
     internal val verificationBaseline: String?,
-    internal val photoContentRegion: Rect?
+    internal val photoContentRegion: Rect?,
+    internal val unwatermarkedBitmap: Bitmap?
 ) {
     companion object {
         internal fun fromWatermarkStage(
@@ -52,7 +62,8 @@ internal class WatermarkedFrame private constructor(
             verificationRegion: Rect?,
             verificationBackgroundColor: Int,
             verificationBaseline: String?,
-            photoContentRegion: Rect? = null
+            photoContentRegion: Rect? = null,
+            unwatermarkedBitmap: Bitmap? = null
         ): WatermarkedFrame = WatermarkedFrame(
             uri = uri,
             bitmap = bitmap,
@@ -65,7 +76,8 @@ internal class WatermarkedFrame private constructor(
             verificationRegion = verificationRegion,
             verificationBackgroundColor = verificationBackgroundColor,
             verificationBaseline = verificationBaseline,
-            photoContentRegion = photoContentRegion
+            photoContentRegion = photoContentRegion,
+            unwatermarkedBitmap = unwatermarkedBitmap
         )
     }
 }
@@ -111,7 +123,8 @@ internal object WatermarkStage {
             // ImageSink creates the authoritative baseline from the compressed JPEG.
             // A native tile frame instead carries the already-verified preflight baseline.
             verificationBaseline = null,
-            photoContentRegion = photoContentRegion
+            photoContentRegion = photoContentRegion,
+            unwatermarkedBitmap = unwatermarkedBitmap
         )
     }
 
@@ -251,12 +264,13 @@ internal object ImageSink {
     private fun encodeWatermarkBitmapBaseline(
         renderedBitmap: Bitmap,
         region: Rect,
-        backgroundColor: Int
+        backgroundColor: Int,
+        renderedRegionOrigin: Rect = region,
+        unwatermarkedBitmap: Bitmap? = null,
+        photoContentRegion: Rect? = null
     ): String {
-        // Every current template exposes its footer as the verification region. The footer
-        // is outside photoRect and begins on the same flat background used by the renderer.
-        // Sampling that background fixes the source-vs-rendered canvas size mismatch without
-        // allocating another full-resolution bitmap.
+        // Footer samples use the known flat background. Overlay samples compare with the
+        // exact pre-watermark photo pixels at the same absolute canvas coordinates.
         val safe = Rect(
             region.left.coerceIn(0, renderedBitmap.width - 1),
             region.top.coerceIn(0, renderedBitmap.height - 1),
@@ -266,6 +280,7 @@ internal object ImageSink {
         require(safe.width() > 1 && safe.height() > 1) { "Watermark verification region is empty" }
         val samples = ByteArrayOutputStream()
         var changedSamples = 0
+        var sourceComparedSamples = 0
         DataOutputStream(samples).use { output ->
             output.writeShort(0) // Replaced with the number of encoded changed-pixel samples below.
             for (row in 0 until WATERMARK_SAMPLE_ROWS) {
@@ -274,12 +289,27 @@ internal object ImageSink {
                 for (column in 0 until WATERMARK_SAMPLE_COLUMNS) {
                     val x = safe.left + ((column + 0.5f) * safe.width() / WATERMARK_SAMPLE_COLUMNS)
                         .toInt().coerceAtMost(safe.width() - 1)
-                    val before = backgroundColor
+                    val globalX = renderedRegionOrigin.left +
+                        ((column + 0.5f) * renderedRegionOrigin.width() / WATERMARK_SAMPLE_COLUMNS)
+                            .toInt().coerceIn(0, renderedRegionOrigin.width() - 1)
+                    val globalY = renderedRegionOrigin.top +
+                        ((row + 0.5f) * renderedRegionOrigin.height() / WATERMARK_SAMPLE_ROWS)
+                            .toInt().coerceIn(0, renderedRegionOrigin.height() - 1)
+                    val sourceRect = photoContentRegion
+                    val sourceBitmap = unwatermarkedBitmap
+                    val before = if (sourceBitmap != null && sourceRect != null &&
+                        globalX >= sourceRect.left && globalX < sourceRect.right &&
+                        globalY >= sourceRect.top && globalY < sourceRect.bottom
+                    ) {
+                        sourceComparedSamples += 1
+                        val originalX = ((globalX - sourceRect.left).toLong() * sourceBitmap.width /
+                            sourceRect.width()).toInt().coerceIn(0, sourceBitmap.width - 1)
+                        val originalY = ((globalY - sourceRect.top).toLong() * sourceBitmap.height /
+                            sourceRect.height()).toInt().coerceIn(0, sourceBitmap.height - 1)
+                        sourceBitmap.getPixel(originalX, originalY)
+                    } else backgroundColor
                     val after = renderedBitmap.getPixel(x, y)
-                    val delta = kotlin.math.abs(android.graphics.Color.red(before) - android.graphics.Color.red(after)) +
-                        kotlin.math.abs(android.graphics.Color.green(before) - android.graphics.Color.green(after)) +
-                        kotlin.math.abs(android.graphics.Color.blue(before) - android.graphics.Color.blue(after))
-                    if (delta < 36) continue
+                    if (!isWatermarkProofPixelChanged(before, after)) continue
                     val sampleIndex = row * WATERMARK_SAMPLE_COLUMNS + column
                     output.writeShort(sampleIndex)
                     output.writeByte(android.graphics.Color.red(after))
@@ -313,7 +343,9 @@ internal object ImageSink {
     private fun encodeWatermarkBaseline(
         encodedJpeg: File,
         region: Rect,
-        backgroundColor: Int
+        backgroundColor: Int,
+        unwatermarkedBitmap: Bitmap? = null,
+        photoContentRegion: Rect? = null
     ): String {
         require(encodedJpeg.isFile && encodedJpeg.length() > 0L) {
             "Cannot create watermark baseline from an empty JPEG"
@@ -344,7 +376,10 @@ internal object ImageSink {
                     encodeWatermarkBitmapBaseline(
                         renderedBitmap = decoded,
                         region = Rect(0, 0, decoded.width, decoded.height),
-                        backgroundColor = backgroundColor
+                        backgroundColor = backgroundColor,
+                        renderedRegionOrigin = safe,
+                        unwatermarkedBitmap = unwatermarkedBitmap,
+                        photoContentRegion = photoContentRegion
                     )
                 } finally {
                     if (!decoded.isRecycled) decoded.recycle()
@@ -423,7 +458,13 @@ internal object ImageSink {
                     // round-trip verifier compares equivalent decoded JPEG pixels.
                     val region = frame.verificationRegion
                         ?: error("Watermark verification region is missing before final JPEG write")
-                    encodeWatermarkBaseline(finalInput, region, frame.verificationBackgroundColor)
+                    encodeWatermarkBaseline(
+                        finalInput,
+                        region,
+                        frame.verificationBackgroundColor,
+                        frame.unwatermarkedBitmap,
+                        frame.photoContentRegion
+                    )
                 }
             } else null
             val writeStarted = android.os.SystemClock.elapsedRealtime()

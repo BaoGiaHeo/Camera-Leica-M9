@@ -1279,7 +1279,7 @@ fun CameraScreen(
     DisposableEffect(context) {
         val contentPreferences = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
         val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "camera_lut_ids" || key == "active_camera_lut_ids") {
+            if (key == "camera_lut_catalog_revision") {
                 customLutCatalogRevision += 1
             }
         }

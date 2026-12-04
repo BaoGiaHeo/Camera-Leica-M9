@@ -27,16 +27,34 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+internal fun watermarkEffectiveBackgroundName(name: String, invert: Boolean): String {
+    if (!invert) return name
+    return when (name.lowercase(Locale.ROOT)) {
+        "white" -> "black"
+        "black" -> "white"
+        else -> name
+    }
+}
+
+internal fun watermarkFontWeightFromVariation(variation: String): Int? =
+    Regex("""['"]?wght['"]?\s+([0-9]+(?:\.[0-9]+)?)""")
+        .find(variation)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+        ?.roundToInt()?.coerceIn(1, 1000)
+
+internal fun watermarkFilterText(expression: String, filterName: String, filterBadge: String): String {
+    val selected = filterName.ifBlank { filterBadge }.trim()
+    if (selected.isBlank()) return ""
+    val upper = selected.uppercase(Locale.ROOT)
+    val placeholder = "${uppercase_name}"
+    return if (expression.contains(placeholder)) expression.replace(placeholder, upper) else upper
+}
+
 internal enum class WatermarkTextHorizontalAlignment { START, CENTER, END }
 
 internal fun watermarkTextHorizontalAlignment(
-    gravity: String,
-    layoutGravity: String
+    gravity: String
 ): WatermarkTextHorizontalAlignment {
-    val value = sequenceOf(gravity, layoutGravity).firstOrNull {
-        it.contains("right") || it.contains("left") ||
-            it.contains("center_horizontal") || it == "center"
-    }.orEmpty()
+    val value = gravity
     return when {
         value.contains("right") -> WatermarkTextHorizontalAlignment.END
         value.contains("center_horizontal") || value == "center" ->
@@ -131,7 +149,11 @@ internal object LicensedWatermarkRenderer {
         val sizeDp: Float,
         val color: Int,
         val typeface: Typeface,
-        val letterSpacing: Float
+        val letterSpacing: Float,
+        val shadowRadiusPx: Float,
+        val shadowDxPx: Float,
+        val shadowDyPx: Float,
+        val shadowColor: Int?
     )
     private data class PathSpec(val kind: String, val path: String, val foregroundIndex: Int?)
     private data class DrawBounds(var left: Float, var top: Float, var right: Float, var bottom: Float) {
@@ -636,17 +658,20 @@ internal object LicensedWatermarkRenderer {
             typeface = style.typeface
             textSize = (style.sizeDp * document.scale).coerceAtLeast(1f)
             textAlign = Paint.Align.LEFT
+            if (style.shadowRadiusPx > 0f && style.shadowColor != null) {
+                setShadowLayer(
+                    style.shadowRadiusPx,
+                    style.shadowDxPx,
+                    style.shadowDyPx,
+                    style.shadowColor
+                )
+            }
         }
         val spacingPx = watermarkLetterSpacingPixels(style.letterSpacing, paint.textSize)
         val lines = text.split('\n')
         val lineHeight = paint.textSize * 1.28f
         val blockHeight = lineHeight * lines.size
-        val verticalGravity = sequenceOf(
-            node.optString("gravity"),
-            node.optString("layout_gravity")
-        ).firstOrNull {
-            it.contains("center_vertical") || it.contains("bottom") || it.contains("top")
-        }.orEmpty()
+        val verticalGravity = node.optString("gravity")
         val top = when {
             verticalGravity.contains("center_vertical") || verticalGravity == "center" ->
                 rect.centerY() - blockHeight / 2f
@@ -654,10 +679,7 @@ internal object LicensedWatermarkRenderer {
             else -> rect.top
         }
         val baselineOffset = -paint.ascent()
-        val horizontalAlignment = watermarkTextHorizontalAlignment(
-            node.optString("gravity"),
-            node.optString("layout_gravity")
-        )
+        val horizontalAlignment = watermarkTextHorizontalAlignment(node.optString("gravity"))
         val rectParams = node.optJSONObject("rect_params")
         if (rectParams != null) {
             val width = rectParams.optDouble("rect_width", rect.width().toDouble()).toFloat()
@@ -915,12 +937,30 @@ internal object LicensedWatermarkRenderer {
             require(typefaceName in supportedSystemTypefaceNames) {
                 "Unsupported licensed watermark typeface: " + typefaceName
             }
-            Typeface.create(if (typefaceName == "default") "sans-serif" else typefaceName, Typeface.NORMAL)
+            val family = if (typefaceName == "default") "sans-serif" else typefaceName
+            val weight = watermarkFontWeightFromVariation(entry.optString("variation"))
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && weight != null) {
+                Typeface.create(family, weight, false)
+            } else {
+                Typeface.create(family, Typeface.NORMAL)
+            }
         }
         val color = entry.optString("color").takeIf { it.isNotBlank() }?.let { resolveColor(document, it) }
             ?: if (document.settings.invert) Color.WHITE else Color.BLACK
         val spacing = entry.optDouble("letterSpacing", 0.0).toFloat()
-        return FontStyle(size, color, typeface, spacing).also {
+        val shadow = entry.optJSONArray("shadow")
+        fun shadowValue(index: Int): Float = shadow?.optString(index, "0f")
+            ?.trim()?.removeSuffix("f")?.toFloatOrNull()?.times(document.scale) ?: 0f
+        val shadowRadius = shadowValue(0).coerceAtLeast(0f)
+        val shadowDx = shadowValue(1)
+        val shadowDy = shadowValue(2)
+        val shadowColor = shadow?.optString(3)?.takeIf { it.isNotBlank() }?.let {
+            resolveColor(document, it)
+        }
+        return FontStyle(
+            size, color, typeface, spacing,
+            shadowRadius, shadowDx, shadowDy, shadowColor
+        ).also {
             document.fontStyleCache[ref] = it
         }
     }
@@ -970,17 +1010,10 @@ internal object LicensedWatermarkRenderer {
         val raw = node.optString("background", "").trim()
         if (raw.isBlank()) return
         if (raw.startsWith("@background=")) {
-            val name = raw.removePrefix("@background=").trim()
-            val option = document.wmRes.optJSONArray("background")?.let { array ->
-                (0 until array.length()).mapNotNull { array.optJSONObject(it) }
-                    .firstOrNull { it.optString("name") == name }
-            } ?: return
-            val parts = option.optString("value", "").split(';').map { it.trim() }
-            val color = parts.firstOrNull { it.startsWith("@color=") }
-                ?.removePrefix("@color=")
-                ?.let { runCatching { Color.parseColor(it) }.getOrNull() }
-            if (color != null && Color.alpha(color) != 0) {
-                canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+            resolveColor(document, raw)?.let { color ->
+                if (Color.alpha(color) != 0) {
+                    canvas.drawRect(rect, Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color })
+                }
             }
             // Optional image/algorithm decorations are omitted deliberately. This keeps
             // the verification baseline a flat, deterministic color rather than treating
@@ -1005,8 +1038,12 @@ internal object LicensedWatermarkRenderer {
         val raw = expression.trim()
         if (raw.isBlank() || raw == "transparent" || raw == "@background=transparent") return Color.TRANSPARENT
         if (raw.startsWith("#")) return runCatching { Color.parseColor(raw) }.getOrNull()
-        val backgroundName = raw.removePrefix("@background=").trim()
+        val requestedBackgroundName = raw.removePrefix("@background=").trim()
         if (raw.startsWith("@background=")) {
+            val backgroundName = watermarkEffectiveBackgroundName(
+                requestedBackgroundName,
+                document.settings.invert
+            )
             val options = document.wmRes.optJSONArray("background")
             if (options != null) {
                 for (index in 0 until options.length()) {
@@ -1204,7 +1241,11 @@ internal object LicensedWatermarkRenderer {
         }
         if (text.startsWith("@filter=")) {
             if (!document.settings.fields.filter) return ""
-            return document.metadata.filterName.ifBlank { document.metadata.filterBadge }.uppercase(Locale.ROOT)
+            return watermarkFilterText(
+                text.substringAfter('='),
+                document.metadata.filterName,
+                document.metadata.filterBadge
+            )
         }
         if (text.startsWith("@custom=")) {
             val defaultKey = Regex("@defaultText=([^;]+)").find(text)?.groupValues?.getOrNull(1)

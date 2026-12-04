@@ -1275,7 +1275,12 @@ fun CameraScreen(
     var activeFilter by remember { mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
-    val camera310FilterPresets = remember(context, suppliedCameraLookPackAvailable) {
+    val importedCameraFilterPresets = remember(context, activeFilter) {
+        loadCustomCameraLuts(context, activeOnly = true)
+            .filterNot { it.category.startsWith("RAW/Log", ignoreCase = true) }
+            .map { look -> customCameraLutPreset(look.id) to look.name }
+    }
+    val camera310FilterPresets = remember(context, suppliedCameraLookPackAvailable, importedCameraFilterPresets) {
         val builtIn = builtInCameraLookPresetDefinitions
             .filter { definition ->
                 suppliedCameraLookLutIndex(definition.id) == null || suppliedCameraLookPackAvailable
@@ -1284,18 +1289,13 @@ fun CameraScreen(
                 val presetId = builtInCameraLookPreset(definition.id)
                 presetId to cameraLookDisplayName(context, presetId)
             }
-        val imported = loadCustomCameraLuts(context, activeOnly = true)
-            .filterNot { it.category.startsWith("RAW/Log", ignoreCase = true) }
-            .map { look -> customCameraLutPreset(look.id) to look.name }
-        mergeCameraLookPresetsPreferImported(builtIn, imported)
+        mergeCameraLookPresetsPreferImported(builtIn, importedCameraFilterPresets)
     }
-    val xPro3CustomFilterPresets = remember(context, xPro3ModeEnabled, activeFilter) {
-        loadCustomCameraLuts(context, activeOnly = true)
-            .filter { look ->
-                XPro3ModePolicy.isFujifilmLook(look.id, look.name) ||
-                    XPro3ModePolicy.isFujifilmLook(look.id, look.category)
-            }
-            .map { look -> customCameraLutPreset(look.id) to look.name }
+    val xPro3CustomFilterPresets = remember(importedCameraFilterPresets) {
+        importedCameraFilterPresets.filter { (preset, displayName) ->
+            val id = preset.removePrefix("camera_lut:")
+            XPro3ModePolicy.isFujifilmLook(id, displayName)
+        }
     }
     val xPro3FilterPresets = remember(camera310FilterPresets, xPro3CustomFilterPresets) {
         listOf("None" to "Original") + mergeCameraLookPresetsPreferImported(
@@ -1303,7 +1303,27 @@ fun CameraScreen(
             imported = xPro3CustomFilterPresets
         )
     }
-    LaunchedEffect(xPro3ModeEnabled, activeFilter, xPro3FilterPresets) {
+    LaunchedEffect(
+        xPro3ModeEnabled,
+        activeFilter,
+        camera310FilterPresets,
+        xPro3FilterPresets,
+        importedCameraFilterPresets,
+        xPro3CustomFilterPresets
+    ) {
+        val replacementCatalog = if (xPro3ModeEnabled) {
+            xPro3CustomFilterPresets
+        } else {
+            importedCameraFilterPresets
+        }
+        val selectedName = cameraLookDisplayName(context, activeFilter)
+        val replacement = findImportedCameraLookReplacement(selectedName, replacementCatalog)
+        if (replacement != null && replacement != activeFilter) {
+            activeFilter = replacement
+            preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+                .edit().putString("selected_filter", replacement).apply()
+            return@LaunchedEffect
+        }
         if (xPro3ModeEnabled && xPro3FilterPresets.none { it.first == activeFilter }) {
             activeFilter = "None"
             preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)

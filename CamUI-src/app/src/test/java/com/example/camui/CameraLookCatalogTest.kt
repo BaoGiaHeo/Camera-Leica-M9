@@ -63,6 +63,21 @@ class CameraLookCatalogTest {
     }
 
     @Test
+    fun selectedBuiltInLookMovesToSameNameLicensedReplacement() {
+        val imported = listOf(
+            "camera_lut:new_cc" to "FUJIFILM C.C.",
+            "camera_lut:new_acros" to "Fujifilm Acros"
+        )
+
+        assertEquals(
+            "camera_lut:new_cc",
+            findImportedCameraLookReplacement("Fujifilm CC", imported)
+        )
+        assertEquals(null, findImportedCameraLookReplacement("Portra 400", imported))
+        assertEquals(null, findImportedCameraLookReplacement("   ", imported))
+    }
+
+    @Test
     fun keepsAllNinetyFiveBuiltInLookNamesAndTheirCategories() {
         val catalog = builtInCameraLookCatalog()
         assertEquals(95, catalog.size)

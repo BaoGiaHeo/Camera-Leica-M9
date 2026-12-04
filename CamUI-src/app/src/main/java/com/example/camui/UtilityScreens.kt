@@ -2397,6 +2397,7 @@ internal data class LicensedCameraAssetPackImportResult(
     val installedFiles: Int,
     val expandedBytes: Long,
     val importedPngLuts: Int,
+    val excludedHdrLutCount: Int,
     val cameraRecipeCount: Int,
     val watermarkTemplateCount: Int,
     val processorLibraryCount: Int,
@@ -2573,8 +2574,33 @@ internal fun installLicensedCameraAssetPack(
             contentPrefs.getString("camera_lut_source_file_" + id, null)?.let { it to id }
         }.toMap()
         var importedPngLuts = 0
+        var excludedHdrLutCount = 0
+        val cameraPreferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+        val selectedFilterBeforeImport = cameraPreferences.getString("selected_filter", "None")
+        var selectedHdrFilterWasRemoved = false
+
+        // Remove an HDR-named source from any previous import as well as excluding it
+        // from the incoming archive. This prevents a stale previously-active HDR LUT
+        // from surviving a re-import under the NO-HDR policy.
+        existingSources.filterKeys(LicensedLutImportPolicy::isHdrLutSourcePath).forEach { (relative, id) ->
+            allIds.remove(id)
+            activeIds.remove(id)
+            editor.remove("camera_lut_name_" + id)
+                .remove("camera_lut_category_" + id)
+                .remove("camera_lut_source_file_" + id)
+                .remove("camera_lut_sha256_" + id)
+            File(lutDirectory, "$id.cube").delete()
+            if (selectedFilterBeforeImport == CUSTOM_CAMERA_LUT_PREFIX + id) {
+                selectedHdrFilterWasRemoved = true
+            }
+        }
 
         pngCandidates.forEach { relative ->
+            if (LicensedLutImportPolicy.isHdrLutSourcePath(relative)) {
+                excludedHdrLutCount += 1
+                android.util.Log.i("FUJI_FILTER", "NO_HDR_POLICY excluded LUT source: $relative")
+                return@forEach
+            }
             val sourceFile = File(active, relative)
             val bytes = runCatching {
                 if (sourceFile.length() !in 1..MAX_LUT_ENTRY_BYTES.toLong()) return@forEach
@@ -2623,18 +2649,22 @@ internal fun installLicensedCameraAssetPack(
             .putInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, contentPrefs.getInt(CUSTOM_CAMERA_LUT_CATALOG_REVISION, 0) + 1)
             .putBoolean(LICENSED_PNG_LUT_ACTIVATION_MIGRATION, true)
             .apply()
+        if (selectedHdrFilterWasRemoved) {
+            cameraPreferences.edit().putString("selected_filter", "None").apply()
+        }
 
         synchronized(customCameraLutCache) { customCameraLutCache.clear() }
         CameraLutPreviewEffect.invalidatePreparedCache()
         runCatching { backup.deleteRecursively() }
         android.util.Log.i(
             "FUJI_FILTER",
-            "LICENSED_RESOURCE_PACK_READY files=$fileCount pngLuts=$importedPngLuts recipes=$recipeCount watermarks=$watermarkCount nativeLibs=$processorLibraryCount models=$modelAssetCount bytes=$expandedBytes"
+            "LICENSED_RESOURCE_PACK_READY files=$fileCount pngLuts=$importedPngLuts hdrExcluded=$excludedHdrLutCount recipes=$recipeCount watermarks=$watermarkCount nativeLibs=$processorLibraryCount models=$modelAssetCount bytes=$expandedBytes"
         )
         LicensedCameraAssetPackImportResult(
             installedFiles = rootCounts.values.sum(),
             expandedBytes = expandedBytes,
             importedPngLuts = importedPngLuts,
+            excludedHdrLutCount = excludedHdrLutCount,
             cameraRecipeCount = recipeCount,
             watermarkTemplateCount = watermarkCount,
             processorLibraryCount = processorLibraryCount,
@@ -2733,9 +2763,10 @@ internal fun catalogLutCategory(path: String): String {
     val lower = normalized.lowercase(Locale.ROOT)
     val fileStem = parts.lastOrNull().orEmpty().substringBeforeLast('.').lowercase(Locale.ROOT)
 
-    // The licensed camera pack stores 247 usable PNG LUT atlases under res/raw.
-    // Only these source profiles are explicitly Fujifilm CC/NC; generic AI-scene
-    // atlases in the same folder must not leak into Half Mode.
+    // The archive has 247 structurally valid PNG LUT atlases under res/raw.
+    // One HDR conversion atlas is excluded by LicensedLutImportPolicy, leaving
+    // 246 eligible sources under the app's NO-HDR policy. Only explicit Fujifilm
+    // CC/NC profiles may appear in Half Mode; generic AI-scene LUTs stay excluded.
     if (fileStem in setOf("lut_cc", "lut_nc") ||
         fileStem.startsWith("lut_fuji_") ||
         fileStem.startsWith("lut_fujifilm_") ||
@@ -4361,6 +4392,7 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                 Toast.makeText(
                     context,
                     "Installed " + result.importedPngLuts + " PNG LUTs · " +
+                        result.excludedHdrLutCount + " HDR LUTs skipped · " +
                         result.cameraRecipeCount + " recipes · " +
                         result.watermarkTemplateCount + " watermark templates · " +
                         result.processorLibraryCount + " native libraries · " +

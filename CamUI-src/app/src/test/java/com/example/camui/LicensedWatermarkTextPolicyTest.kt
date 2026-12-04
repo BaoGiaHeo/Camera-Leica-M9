@@ -138,6 +138,31 @@ class LicensedWatermarkTextPolicyTest {
     }
 
     @Test
+    fun numericCustomTokensDoNotBecomeInventedUserText() {
+        assertEquals("", watermarkCustomTextForTemplate("@custom=0.4", "MY COPYRIGHT", ""))
+    }
+
+    @Test
+    fun onlyExplicitDefaultTextTemplatesAcceptCustomReplacement() {
+        assertEquals(
+            "MY COPYRIGHT",
+            watermarkCustomTextForTemplate(
+                "@custom=0.8;@defaultText=@wm_film_16_custom_text_v2",
+                "MY COPYRIGHT",
+                "Always believe"
+            )
+        )
+        assertEquals(
+            "Always believe",
+            watermarkCustomTextForTemplate(
+                "@custom=0.8;@defaultText=@wm_film_16_custom_text_v2",
+                "",
+                "Always believe"
+            )
+        )
+    }
+
+    @Test
     fun latLngSwitchUsesTheSelectedLocationMode() {
         assertEquals(
             "Dong Thap",

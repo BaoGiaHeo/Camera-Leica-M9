@@ -3,6 +3,7 @@ package com.example.camui
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LicensedWatermarkTextPolicyTest {
@@ -82,4 +83,25 @@ class LicensedWatermarkTextPolicyTest {
         assertEquals("VELVIA", watermarkFilterText("\${uppercase_name}", "", "Velvia"))
         assertEquals("", watermarkFilterText("LEICA \${uppercase_name}", "", ""))
     }
+    @Test
+    fun constrainedAddressTextWrapsAndEllipsizesAtMaxLineCount() {
+        val wrapped = watermarkWrapTextToMaxLines(
+            "12 Main Street Central District Ho Chi Minh City",
+            maxWidth = 15f,
+            maxLines = 2
+        ) { it.length.toFloat() }
+        assertEquals(2, wrapped.lines().size)
+        assertTrue(wrapped.endsWith("…"))
+        assertTrue(wrapped.lines().first().length <= 15)
+        assertTrue(wrapped.lines().last().length <= 15)
+    }
+
+    @Test
+    fun shortAddressDoesNotGainUnneededLineBreaks() {
+        assertEquals(
+            "Dong Thap",
+            watermarkWrapTextToMaxLines("Dong Thap", 20f, 3) { it.length.toFloat() }
+        )
+    }
+
 }

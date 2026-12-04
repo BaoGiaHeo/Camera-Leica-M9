@@ -1,16 +1,16 @@
 package com.example.camui
 
-internal fun lunaDreamTopHaloStartRowForNextBand(rowCount: Int, halo: Int): Int {
-    require(rowCount > 0 && halo in 1..rowCount) { "Invalid tile halo bounds" }
-    return rowCount - halo
-}
-
 import android.graphics.Bitmap
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.ThreadPoolExecutor
 import kotlin.math.min
+
+internal fun lunaDreamTopHaloStartRowForNextBand(rowCount: Int, halo: Int): Int {
+    require(rowCount > 0 && halo in 1..rowCount) { "Invalid tile halo bounds" }
+    return rowCount - halo
+}
 
 /**
  * Bounded Android adapter for the 2.6.2 no-HDR quality core.
@@ -161,7 +161,6 @@ internal object LunaDream26BitmapProcessor {
                             processTile(
                                 bandPixels = bandPixels,
                                 imageWidth = width,
-                                imageHeight = height,
                                 top = top,
                                 rowCount = rowCount,
                                 left = left,
@@ -190,7 +189,6 @@ internal object LunaDream26BitmapProcessor {
     private fun processTile(
         bandPixels: IntArray,
         imageWidth: Int,
-        imageHeight: Int,
         top: Int,
         rowCount: Int,
         left: Int,
@@ -200,7 +198,6 @@ internal object LunaDream26BitmapProcessor {
         val tileWidth = min(LunaDream26Core.TILE, imageWidth - left)
         val blockWidth = tileWidth + halo * 2
         val blockHeight = rowCount + halo * 2
-        val count = blockWidth * blockHeight
         val workspace = workerWorkspaces.get()
         val y = workspace.y
         val cb = workspace.cb

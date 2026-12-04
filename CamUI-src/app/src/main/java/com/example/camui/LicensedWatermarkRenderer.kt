@@ -73,7 +73,11 @@ internal fun watermarkVisibleTimeFormat(
     }
 }
 
-internal fun parseWatermarkTimestamp(date: String, time: String): Long? {
+internal fun parseWatermarkTimestamp(
+    date: String,
+    time: String,
+    requireTime: Boolean = false
+): Long? {
     fun parse(pattern: String, value: String): Long? {
         if (value.isBlank()) return null
         val formatter = SimpleDateFormat(pattern, Locale.US).apply { isLenient = false }
@@ -81,8 +85,9 @@ internal fun parseWatermarkTimestamp(date: String, time: String): Long? {
         val parsed = formatter.parse(value, position) ?: return null
         return parsed.time.takeIf { position.errorIndex < 0 && position.index == value.length }
     }
+    if (requireTime && time.isBlank()) return null
     return parse("yyyy.MM.dd HH:mm", (date + " " + time).trim())
-        ?: parse("yyyy.MM.dd", date.trim())
+        ?: if (requireTime) null else parse("yyyy.MM.dd", date.trim())
 }
 
 internal data class LicensedWatermarkRenderPlan(
@@ -1178,7 +1183,8 @@ internal object LicensedWatermarkRenderer {
                 showTime = document.settings.fields.time
             )
             if (format.isBlank()) return ""
-            val timestamp = document.metadata.timeMillisOrNull() ?: return ""
+            val formatRequiresTime = Regex("[HhKkmsSa]").containsMatchIn(format)
+            val timestamp = document.metadata.timeMillisOrNull(formatRequiresTime) ?: return ""
             return runCatching {
                 SimpleDateFormat(format, Locale.US).apply { isLenient = false }.format(Date(timestamp))
             }.getOrDefault("")
@@ -1208,8 +1214,8 @@ internal object LicensedWatermarkRenderer {
         return text
     }
 
-    private fun WatermarkPhotoMetadata.timeMillisOrNull(): Long? =
-        parseWatermarkTimestamp(date, time)
+    private fun WatermarkPhotoMetadata.timeMillisOrNull(requireTime: Boolean): Long? =
+        parseWatermarkTimestamp(date, time, requireTime)
 
     private fun Float.floorSafe(): Int = kotlin.math.floor(this).toInt()
     private fun Float.ceilSafe(): Int = ceil(this).toInt()

@@ -84,6 +84,27 @@ internal val builtInCameraLookGroupDefinitions = listOf(
     ))
 )
 
+/**
+ * Merge the new licensed LUTs ahead of the app's older catalog.
+ *
+ * A preset ID is an implementation detail and changes between sources; use a
+ * normalized display name for duplicate detection so the newly supplied LUT
+ * replaces the old app entry instead of appearing twice.
+ */
+internal fun mergeCameraLookPresetsPreferImported(
+    builtIn: List<Pair<String, String>>,
+    imported: List<Pair<String, String>>
+): List<Pair<String, String>> {
+    val seenNames = HashSet<String>()
+    return (imported + builtIn).filter { (_, displayName) ->
+        val key = java.text.Normalizer.normalize(
+            displayName.trim(),
+            java.text.Normalizer.Form.NFKC
+        ).lowercase(java.util.Locale.ROOT).filter(Char::isLetterOrDigit)
+        key.isNotEmpty() && seenNames.add(key)
+    }
+}
+
 /** Stable names and category IDs for legacy regression tests. */
 internal fun builtInCameraLookCatalog(): List<Pair<String, String>> =
     builtInCameraLookGroupDefinitions.flatMap { group -> group.presets.map { group.id to it } }

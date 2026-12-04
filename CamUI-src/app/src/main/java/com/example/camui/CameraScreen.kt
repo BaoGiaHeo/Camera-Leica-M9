@@ -2413,7 +2413,8 @@ fun CameraScreen(
                 snapshotAvailable = frozenPreviewBitmap != null,
                 previewStreamIsStreaming = previewStreamState == PreviewView.StreamState.STREAMING,
                 isProcessing = isProcessing,
-                previewFreezeEffect = previewFreezeEffect
+                previewFreezeEffect = previewFreezeEffect,
+                stillCaptureInFlight = captureSubmissionInFlight
             )
         ) 1f else 0f,
         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),

@@ -1331,6 +1331,14 @@ fun CameraScreen(
         } else {
             importedCameraFilterPresets
         }
+        if (activeFilter.startsWith("camera_lut:") &&
+            replacementCatalog.none { it.first == activeFilter }
+        ) {
+            activeFilter = "None"
+            preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
+                .edit().putString("selected_filter", "None").apply()
+            return@LaunchedEffect
+        }
         val selectedName = cameraLookDisplayName(context, activeFilter)
         val replacement = findImportedCameraLookReplacement(selectedName, replacementCatalog)
         if (replacement != null && replacement != activeFilter) {

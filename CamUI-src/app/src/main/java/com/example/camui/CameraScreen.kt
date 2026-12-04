@@ -2496,6 +2496,58 @@ fun CameraScreen(
             nightShotCaptureInProgress || starTrailCaptureInProgress || bracketCaptureActive || isProcessing
     }
 
+    /**
+     * Retain the last verified real preview frame for short HAL/CameraX stream gaps.
+     * PreviewView.bitmap can briefly return an all-black TextureView during lens or still
+     * transitions, so never replace a previously valid frame with an unusable snapshot.
+     */
+    fun retainUsablePreviewSnapshot(source: String): Boolean {
+        if (previewStreamState != PreviewView.StreamState.STREAMING ||
+            previewView.width <= 0 || previewView.height <= 0
+        ) return false
+
+        val snapshot = runCatching { previewView.bitmap }.getOrNull()
+        val usableSnapshot = snapshot?.let { bitmap ->
+            runCatching {
+                if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
+                    false
+                } else {
+                    val x1 = (bitmap.width / 4).coerceIn(0, bitmap.width - 1)
+                    val x2 = (bitmap.width / 2).coerceIn(0, bitmap.width - 1)
+                    val x3 = ((bitmap.width * 3) / 4).coerceIn(0, bitmap.width - 1)
+                    val y1 = (bitmap.height / 4).coerceIn(0, bitmap.height - 1)
+                    val y2 = (bitmap.height / 2).coerceIn(0, bitmap.height - 1)
+                    val y3 = ((bitmap.height * 3) / 4).coerceIn(0, bitmap.height - 1)
+                    isUsablePreviewSnapshot(
+                        intArrayOf(
+                            bitmap.getPixel(x1, y1), bitmap.getPixel(x2, y1), bitmap.getPixel(x3, y1),
+                            bitmap.getPixel(x1, y2), bitmap.getPixel(x2, y2), bitmap.getPixel(x3, y2),
+                            bitmap.getPixel(x1, y3), bitmap.getPixel(x2, y3), bitmap.getPixel(x3, y3)
+                        )
+                    )
+                }
+            }.onFailure {
+                android.util.Log.w(
+                    "FUJI_PREVIEW_GAP",
+                    "Could not validate preview snapshot source=$source.",
+                    it
+                )
+            }.getOrDefault(false)
+        } ?: false
+
+        if (usableSnapshot && snapshot != null) {
+            frozenPreviewBitmap = snapshot.asImageBitmap()
+        }
+        android.util.Log.d(
+            "FUJI_PREVIEW_GAP",
+            "SNAPSHOT source=$source valid=${usableSnapshot && snapshot != null} " +
+                "retainedPrevious=${frozenPreviewBitmap != null} " +
+                "snapshotSize=${snapshot?.width ?: 0}x${snapshot?.height ?: 0} " +
+                "bindGeneration=$cameraBindGeneration"
+        )
+        return usableSnapshot
+    }
+
     // Preview and JPEG share one CameraX ViewPort. A generation guard prevents delayed
     // ProcessCameraProvider callbacks from applying geometry from an earlier rotation.
     LaunchedEffect(
@@ -2528,51 +2580,10 @@ fun CameraScreen(
         // have the freshly-started bind call unbind the graph while that capture was queued.
         captureSetupReady = false
         if (!isProcessing && previewFreezeEffect == "off" &&
-            previewStreamState == PreviewView.StreamState.STREAMING &&
-            previewView.width > 0 && previewView.height > 0
+            previewStreamState == PreviewView.StreamState.STREAMING
         ) {
-            val snapshot = runCatching { previewView.bitmap }.getOrNull()
-            val usableSnapshot = snapshot?.let { bitmap ->
-                runCatching {
-                    if (bitmap.isRecycled || bitmap.width <= 0 || bitmap.height <= 0) {
-                        false
-                    } else {
-                        val x1 = (bitmap.width / 4).coerceIn(0, bitmap.width - 1)
-                        val x2 = (bitmap.width / 2).coerceIn(0, bitmap.width - 1)
-                        val x3 = ((bitmap.width * 3) / 4).coerceIn(0, bitmap.width - 1)
-                        val y1 = (bitmap.height / 4).coerceIn(0, bitmap.height - 1)
-                        val y2 = (bitmap.height / 2).coerceIn(0, bitmap.height - 1)
-                        val y3 = ((bitmap.height * 3) / 4).coerceIn(0, bitmap.height - 1)
-                        isUsablePreviewSnapshot(
-                            intArrayOf(
-                                bitmap.getPixel(x1, y1), bitmap.getPixel(x2, y1), bitmap.getPixel(x3, y1),
-                                bitmap.getPixel(x1, y2), bitmap.getPixel(x2, y2), bitmap.getPixel(x3, y2),
-                                bitmap.getPixel(x1, y3), bitmap.getPixel(x2, y3), bitmap.getPixel(x3, y3)
-                            )
-                        )
-                    }
-                }.onFailure {
-                    android.util.Log.w("FUJI_PREVIEW_GAP", "Could not validate frozen preview snapshot.", it)
-                }.getOrDefault(false)
-            } ?: false
-            if (usableSnapshot && snapshot != null) {
-                // Keep the last known real camera frame over the brief gap while a
-                // standalone optical lens is rebound. Never replace it with a black
-                // TextureView snapshot returned during a HAL stream interruption.
-                frozenPreviewBitmap = snapshot.asImageBitmap()
-            }
-            android.util.Log.d(
-                "FUJI_PREVIEW_GAP",
-                "FROZEN_FRAME captured=${usableSnapshot && snapshot != null} retainedPrevious=${frozenPreviewBitmap != null} " +
-                    "snapshotSize=${snapshot?.width ?: 0}x${snapshot?.height ?: 0} " +
-                    "view=${previewView.width}x${previewView.height} bindGeneration=$cameraBindGeneration"
-            )
-            if (!usableSnapshot) {
-                android.util.Log.w(
-                    "FUJI_PREVIEW_GAP",
-                    "Ignored an empty/all-black PreviewView snapshot; preserving the last known visible frame."
-                )
-            }
+            // Preserve one real frame before unbinding the active Preview surface.
+            retainUsablePreviewSnapshot("camera-rebind")
         }
         val discoveredCamera2 = if (camera2Inventory.isNotEmpty()) {
             camera2Inventory
@@ -7565,6 +7576,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
                 return@launch
             }
+            // Capture an up-to-date, validated frame immediately before still submission.
+            // If the HAL pauses preview for ImageCapture, the LCD can continue showing this
+            // real frame instead of exposing the temporary black Surface gap.
+            retainUsablePreviewSnapshot("shutter")
             captureRequestAtMs = SystemClock.elapsedRealtime()
             capture.flashMode = if (flashPulseEnabled && !front) {
                 ImageCapture.FLASH_MODE_ON

@@ -90,4 +90,21 @@ class LunaDream26CoreTest {
         }
     }
 
+    @Test
+    fun sparseLuminanceBinsKeepNoiseSamplesAligned() {
+        val stats = LunaDream26Core.NoiseStats()
+        repeat(8) {
+            stats.sigmas.add(0.006f)
+            stats.lumas.add(0.08f)
+            stats.sigmas.add(0.042f)
+            stats.lumas.add(0.92f)
+        }
+        val lut = LunaDream26Core.buildNoiseLut(stats, bins = 8, quantile = 0.5f)
+        assertTrue("dải tối phải giữ sigma thấp", lut[20] < 0.012f)
+        assertTrue("dải sáng phải giữ sigma cao", lut[235] > 0.032f)
+        for (i in 1 until lut.size) {
+            assertTrue("noise LUT phải đơn điệu tại $i", lut[i] + 1e-6f >= lut[i - 1])
+        }
+    }
+
 }

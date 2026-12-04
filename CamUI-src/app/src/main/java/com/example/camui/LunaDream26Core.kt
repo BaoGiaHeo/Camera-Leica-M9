@@ -95,10 +95,13 @@ internal object LunaDream26Core {
             return lut
         }
         for (i in knownY.indices) knownY[i] = max(knownY[i], if (i == 0) FLOOR else knownY[i - 1])
-        val smooth = FloatArray(bins)
-        for (i in 0 until bins) {
-            val a = knownY[max(0, i - 1).coerceAtMost(knownY.lastIndex)]
-            val b = knownY[min(knownY.lastIndex, i)]
+        // Smooth only the occupied luminance bins. knownX and knownY are sparse
+        // by design; using the full 'bins' count here would misalign the LUT samples
+        // whenever some luminance buckets have too few samples.
+        val smooth = FloatArray(knownY.size)
+        for (i in knownY.indices) {
+            val a = knownY[max(0, i - 1)]
+            val b = knownY[i]
             val c = knownY[min(knownY.lastIndex, i + 1)]
             smooth[i] = (a + 2f * b + c) * 0.25f
         }

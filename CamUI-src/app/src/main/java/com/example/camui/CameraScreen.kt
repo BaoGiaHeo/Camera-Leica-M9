@@ -2409,10 +2409,11 @@ fun CameraScreen(
     var previewGapStartedAtMs by remember(previewView) { mutableLongStateOf(0L) }
     val frozenPreviewAlpha = animateFloatAsState(
         targetValue = if (
-            frozenPreviewBitmap != null && (
-                (isProcessing && previewFreezeEffect != "off") ||
-                (previewFreezeEffect == "off" && !isProcessing &&
-                    previewStreamState != PreviewView.StreamState.STREAMING)
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = frozenPreviewBitmap != null,
+                previewStreamIsStreaming = previewStreamState == PreviewView.StreamState.STREAMING,
+                isProcessing = isProcessing,
+                previewFreezeEffect = previewFreezeEffect
             )
         ) 1f else 0f,
         animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),

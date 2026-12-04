@@ -13,6 +13,7 @@ import android.graphics.RectF
 import android.graphics.Typeface
 import androidx.core.content.ContextCompat
 import android.util.Log
+import android.util.LruCache
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -143,6 +144,12 @@ internal object LicensedWatermarkRenderer {
     private const val MAX_IMAGE_BYTES = 12L * 1024L * 1024L
     private const val MAX_CANVAS_SIDE = 16_384
     private const val MAX_CANVAS_PIXELS = 180_000_000L
+    private val typefaceCache = LruCache<String, Typeface>(64)
+
+    private fun cachedTypeface(key: String, create: () -> Typeface): Typeface =
+        synchronized(typefaceCache) {
+            typefaceCache.get(key) ?: create().also { typefaceCache.put(key, it) }
+        }
 
     private data class NodeSize(val width: Float, val height: Float)
     internal data class FontStyle(
@@ -928,10 +935,14 @@ internal object LicensedWatermarkRenderer {
                 "Licensed watermark font is missing: " + path
             }
             val variation = entry.optString("variation", "").trim()
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && variation.isNotBlank()) {
-                Typeface.Builder(file).setFontVariationSettings(variation).build()
-            } else {
-                Typeface.createFromFile(file)
+            val cacheKey = "file:" + file.absolutePath + ":" + file.length() + ":" +
+                file.lastModified() + ":" + variation
+            cachedTypeface(cacheKey) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O && variation.isNotBlank()) {
+                    Typeface.Builder(file).setFontVariationSettings(variation).build()
+                } else {
+                    Typeface.createFromFile(file)
+                }
             }
         } else {
             require(typefaceName in supportedSystemTypefaceNames) {
@@ -939,10 +950,13 @@ internal object LicensedWatermarkRenderer {
             }
             val family = if (typefaceName == "default") "sans-serif" else typefaceName
             val weight = watermarkFontWeightFromVariation(entry.optString("variation"))
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && weight != null) {
-                Typeface.create(family, weight, false)
-            } else {
-                Typeface.create(family, Typeface.NORMAL)
+            val cacheKey = "system:" + family + ":" + (weight?.toString() ?: "normal")
+            cachedTypeface(cacheKey) {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P && weight != null) {
+                    Typeface.create(family, weight, false)
+                } else {
+                    Typeface.create(family, Typeface.NORMAL)
+                }
             }
         }
         val color = entry.optString("color").takeIf { it.isNotBlank() }?.let { resolveColor(document, it) }

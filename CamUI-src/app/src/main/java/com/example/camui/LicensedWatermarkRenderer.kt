@@ -45,7 +45,7 @@ internal fun watermarkFilterText(expression: String, filterName: String, filterB
     val selected = filterName.ifBlank { filterBadge }.trim()
     if (selected.isBlank()) return ""
     val upper = selected.uppercase(Locale.ROOT)
-    val placeholder = "${uppercase_name}"
+    val placeholder = "\${uppercase_name}"
     return if (expression.contains(placeholder)) expression.replace(placeholder, upper) else upper
 }
 

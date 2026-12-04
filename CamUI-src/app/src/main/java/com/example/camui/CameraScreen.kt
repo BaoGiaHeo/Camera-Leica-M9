@@ -2894,7 +2894,7 @@ fun CameraScreen(
             softwareHdrFallback = false
             // Prefer the OEM AUTO extension, then HDR, while Native Image Processing is active.
             // NO-HDR policy: standard camera ISP path only; do not enable vendor HDR/Auto extension.
-            val nativeProcessingExtensionMode: ExtensionMode? = null
+            val nativeProcessingExtensionMode: Int? = null
             val nativeProcessingExtensionSelector = nativeProcessingExtensionMode?.let { extensionMode ->
                 runCatching {
                     extensionsManager!!.getExtensionEnabledCameraSelector(baseSelector, extensionMode)
@@ -2925,7 +2925,7 @@ fun CameraScreen(
             nightExtensionActive = false
             // HDR capture, HDR bracket and Ultra HDR are disabled. LunaDream uses same-exposure frames only.
             val hdrCaptureRequested = false
-            val hdrExtensionActive = false
+            var hdrExtensionActive = false
             var selector = nativeProcessingExtensionSelector ?: baseSelector
             provider.unbindAll()
             camera = null

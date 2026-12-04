@@ -2417,7 +2417,10 @@ fun CameraScreen(
                 stillCaptureInFlight = captureSubmissionInFlight
             )
         ) 1f else 0f,
-        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
+        animationSpec = tween(
+            durationMillis = if (captureSubmissionInFlight) 55 else 150,
+            easing = FastOutSlowInEasing
+        ),
         label = "frozen preview crossfade"
     )
     val previewBindGenerationState = rememberUpdatedState(cameraBindGeneration)

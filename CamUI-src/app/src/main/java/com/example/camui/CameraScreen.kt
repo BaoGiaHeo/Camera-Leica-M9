@@ -2406,12 +2406,16 @@ fun CameraScreen(
             previewView.previewStreamState.value ?: PreviewView.StreamState.IDLE
         )
     }
+    // CameraX may report STREAMING before a newly rebound TextureView has drawn a
+    // usable frame. Keep the last verified LCD frame until the actual surface bitmap
+    // is readable again; STREAMING alone is not proof that the viewfinder is visible.
+    var previewLiveFrameValidated by remember(previewView) { mutableStateOf(false) }
     var previewGapStartedAtMs by remember(previewView) { mutableLongStateOf(0L) }
     val frozenPreviewAlpha = animateFloatAsState(
         targetValue = if (
             shouldDisplayFrozenPreview(
                 snapshotAvailable = frozenPreviewBitmap != null,
-                previewStreamIsStreaming = previewStreamState == PreviewView.StreamState.STREAMING,
+                previewStreamIsStreaming = previewStreamState == PreviewView.StreamState.STREAMING && previewLiveFrameValidated,
                 isProcessing = isProcessing,
                 previewFreezeEffect = previewFreezeEffect,
                 stillCaptureInFlight = captureSubmissionInFlight
@@ -2424,28 +2428,78 @@ fun CameraScreen(
         label = "frozen preview crossfade"
     )
     val previewBindGenerationState = rememberUpdatedState(cameraBindGeneration)
-    LaunchedEffect(previewStreamState, frozenPreviewBitmap, previewFreezeEffect, isProcessing) {
-        if (
-            previewFreezeEffect == "off" &&
-            !isProcessing &&
-            previewStreamState == PreviewView.StreamState.STREAMING &&
-            frozenPreviewBitmap != null
-        ) {
-            delay(150L)
-            if (
-                previewFreezeEffect == "off" &&
-                !isProcessing &&
-                previewStreamState == PreviewView.StreamState.STREAMING
-            ) {
-                frozenPreviewBitmap = null
-            }
+    LaunchedEffect(
+        previewStreamState,
+        frozenPreviewBitmap,
+        previewFreezeEffect,
+        isProcessing,
+        captureSubmissionInFlight,
+        cameraBindGeneration
+    ) {
+        if (previewStreamState != PreviewView.StreamState.STREAMING) {
+            previewLiveFrameValidated = false
+            return@LaunchedEffect
         }
+        if (captureSubmissionInFlight) {
+            previewLiveFrameValidated = false
+            return@LaunchedEffect
+        }
+        if (previewFreezeEffect != "off" || isProcessing) return@LaunchedEffect
+
+        // Require two readable frames from PreviewView before removing the retained
+        // image. This covers both the HAL pause during a still capture and the
+        // SurfaceTexture restart after switching an independent optical camera.
+        var validFrames = 0
+        repeat(12) {
+            if (previewStreamState != PreviewView.StreamState.STREAMING ||
+                captureSubmissionInFlight ||
+                previewFreezeEffect != "off" ||
+                isProcessing
+            ) return@LaunchedEffect
+            val bitmap = runCatching { previewView.bitmap }.getOrNull()
+            val valid = bitmap?.let { frame ->
+                runCatching {
+                    if (frame.isRecycled || frame.width <= 0 || frame.height <= 0) {
+                        false
+                    } else {
+                        val xs = intArrayOf(
+                            frame.width / 4,
+                            frame.width / 2,
+                            (frame.width * 3) / 4
+                        ).map { it.coerceIn(0, frame.width - 1) }
+                        val ys = intArrayOf(
+                            frame.height / 4,
+                            frame.height / 2,
+                            (frame.height * 3) / 4
+                        ).map { it.coerceIn(0, frame.height - 1) }
+                        isUsablePreviewSnapshot(IntArray(9) { index ->
+                            frame.getPixel(xs[index % 3], ys[index / 3])
+                        })
+                    }
+                }.getOrDefault(false).also {
+                    if (!frame.isRecycled) frame.recycle()
+                }
+            } ?: false
+            validFrames = if (valid) validFrames + 1 else 0
+            if (validFrames >= 2) {
+                previewLiveFrameValidated = true
+                if (frozenPreviewBitmap != null) frozenPreviewBitmap = null
+                return@LaunchedEffect
+            }
+            delay(48L)
+        }
+        // On a genuinely dark scene, do not discard the last verified frame just
+        // because a few sampled frames fall below the black-frame threshold.
+        previewLiveFrameValidated = false
     }
     DisposableEffect(previewView, lifecycleOwner) {
         val observer = Observer<PreviewView.StreamState> { state ->
             val nextState = state ?: PreviewView.StreamState.IDLE
             val previousState = previewStreamState
             val nowMs = SystemClock.elapsedRealtime()
+            if (nextState != PreviewView.StreamState.STREAMING) {
+                previewLiveFrameValidated = false
+            }
             if (previousState == PreviewView.StreamState.STREAMING &&
                 nextState != PreviewView.StreamState.STREAMING
             ) {
@@ -2620,6 +2674,8 @@ fun CameraScreen(
                 "mode=$mode ratioIndex=$ratioIdx rotation=$targetRotation renderEngine=$renderEngine " +
                 "livePhoto=$livePhotoEnabled nightShot=$nightShotMode burst=$burstMode"
         )
+        // Hold the last verified LCD frame across CameraX graph/surface replacement.
+        previewLiveFrameValidated = false
         // Disable shutter immediately while the old UseCaseGroup is being replaced.
         camera = null
         imageCapture = null
@@ -7590,6 +7646,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } else {
                 ImageCapture.FLASH_MODE_OFF
             }
+            // The HAL may pause the preview stream during a still request. Keep the
+            // verified frame visible until PreviewView produces two readable frames again.
+            previewLiveFrameValidated = false
             captureSubmissionInFlight = true
             capturePipelineInFlight = true
             try {
@@ -7689,7 +7748,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         )
         val preferredId = route?.cameraId?.takeIf { it != zoomDefaultCameraId }
         if (preferredId != zoomPreferredCameraId) {
-            // A standalone lens change requires a CameraGraph rebind. Disable shutter
+            // A standalone lens change requires a CameraGraph rebind. Retain the LCD
+            // frame until the replacement optical camera is actually rendering.
+            previewLiveFrameValidated = false
+            // Disable shutter
             // immediately so a tap cannot capture from the old lens after the UI has
             // already moved to the new zoom route.
             captureSetupReady = false

@@ -1210,6 +1210,28 @@ fun CameraScreen(
     }
     val zoomHoldDirection = remember { intArrayOf(0) }
     var zoomAnimationJob by remember { mutableStateOf<Job?>(null) }
+    var zoomAnimationActive by remember { mutableStateOf(false) }
+    val zoomAnimationGeneration = remember { intArrayOf(0) }
+    var zoomBarInteractionActive by remember { mutableStateOf(false) }
+    var zoomInteractionReleaseJob by remember { mutableStateOf<Job?>(null) }
+
+    fun beginZoomBarInteraction() {
+        zoomInteractionReleaseJob?.cancel()
+        zoomInteractionReleaseJob = null
+        zoomBarInteractionActive = true
+    }
+
+    fun finishZoomBarInteractionSoon() {
+        zoomInteractionReleaseJob?.cancel()
+        zoomInteractionReleaseJob = scope.launch {
+            // A final crop command and its state update must settle before a lens rebind
+            // tears down the current CameraX Preview surface.
+            delay(180L)
+            zoomBarInteractionActive = false
+            zoomInteractionReleaseJob = null
+        }
+    }
+
     var lensTransitionVisible by remember { mutableStateOf(false) }
     var lensTransitionLabel by remember { mutableStateOf("") }
     var metering by remember { mutableIntStateOf(appPrefs.getInt("camera_metering_index", 0).coerceIn(0, 3)) }
@@ -2496,7 +2518,8 @@ fun CameraScreen(
                 nightShotCaptureInProgress = nightShotCaptureInProgress,
                 livePhotoCaptureInProgress = livePhotoCaptureInProgress,
                 starTrailCaptureInProgress = starTrailCaptureInProgress,
-                bracketCaptureActive = bracketCaptureActive
+                bracketCaptureActive = bracketCaptureActive,
+                zoomInteractionInFlight = zoomBarInteractionActive || zoomAnimationActive
             )
         }.first { busy -> !busy }
         // Disable new shutter submissions before the expensive capability scan starts.
@@ -7587,6 +7610,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         val current = zoomBarDrawRatio.floatValue
         val next = (current * exp(direction * speed * elapsedSeconds)).coerceIn(minimumZoom, maximumZoom)
         if (abs(next - current) >= 0.0005f) {
+            beginZoomBarInteraction()
             if (appPrefs.getBoolean("haptic_feedback_enabled", true)) {
                 zoomHapticMilestonesCrossed(current, next).forEach { milestone ->
                     localView.performHapticFeedback(
@@ -7607,6 +7631,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         zoomHoldTimingNanos[1] = 0L
         zoomInteractionGeneration[0]++
         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
+        finishZoomBarInteractionSoon()
     }
 
     /**
@@ -7659,6 +7684,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         val start = zoomSel
         val crossesLensBoundary = (start < 0.98f && safeTarget >= 0.98f) ||
             (start >= 0.98f && safeTarget < 0.98f)
+        val thisZoomAnimationGeneration = ++zoomAnimationGeneration[0]
+        zoomAnimationActive = true
         zoomAnimationJob?.cancel()
         if (appPrefs.getBoolean("haptic_feedback_enabled", true)) {
             zoomHapticMilestonesCrossed(start, safeTarget).forEach { milestone ->
@@ -7677,12 +7704,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
         }
         zoomAnimationJob = scope.launch {
-            var lastZoomCameraCommandNs = 0L
-            val animatedZoom = Animatable(start)
-            animatedZoom.animateTo(
-                targetValue = safeTarget,
-                animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
-            ) {
+            try {
+                var lastZoomCameraCommandNs = 0L
+                val animatedZoom = Animatable(start)
+                animatedZoom.animateTo(
+                    targetValue = safeTarget,
+                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+                ) {
                         val plan = resolveZoomExecutionPlan(
                     requestedZoomRatio = value,
                     minimumCameraRatio = state.minZoomRatio,
@@ -7716,8 +7744,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 actualZoomRatio = plan.effectiveZoomRatio
                 digitalZoomCropScale = requestedCropRatio
                 zoomInteractionGeneration[0]++
+                }
+                appPrefs.edit().putFloat("camera_zoom_ratio", safeTarget).apply()
+            } finally {
+                if (thisZoomAnimationGeneration == zoomAnimationGeneration[0]) {
+                    zoomAnimationActive = false
+                }
             }
-            appPrefs.edit().putFloat("camera_zoom_ratio", safeTarget).apply()
         }
     }
 
@@ -9346,6 +9379,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         lowLabel = mainEquivalentFocal?.let { "${(it * minimumZoom).roundToInt()}mm" } ?: "--mm",
                                         highLabel = mainEquivalentFocal?.let { "${(it * maximumZoom).roundToInt()}mm" } ?: "--mm",
                                         stepFraction = 0.01f,
+                                        onInteractionChange = { active ->
+                                            if (active) beginZoomBarInteraction()
+                                            else finishZoomBarInteractionSoon()
+                                        },
                                         onPositionChange = { fraction ->
                                             val requested = minimumZoom * exp(
                                                 ln(maximumZoom / minimumZoom) * fraction.coerceIn(0f, 1f)
@@ -10202,8 +10239,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
+                beginZoomBarInteraction()
                 zoomInteractionGeneration[0]++
-                        val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
+                val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
                 // Drag and pinch share one conflated command stream; commit crop/prefs once
                 // after the gesture settles instead of restarting a long animation per sample.
                 zoomBarDrawRatio.floatValue = target
@@ -10212,6 +10250,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 zoomSliderCommitJob[0] = scope.launch {
                     delay(130L)
                     zoomBarRequests.trySend(target to true)
+                    finishZoomBarInteractionSoon()
                 }
             }
             val continuousZoomActive = remember { booleanArrayOf(false) }
@@ -10221,6 +10260,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             fun applyContinuousZoomDelta(delta: Float) {
                 if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
                 val activeCamera = camera ?: return
+                beginZoomBarInteraction()
                 val cameraZoomState = activeCamera.cameraInfo.zoomState.value ?: return
                 val minimum = uiMinZoom.coerceAtLeast(cameraZoomState.minZoomRatio)
                 val maximum = uiMaxZoom.coerceAtLeast(minimum)
@@ -10485,6 +10525,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     } else {
                         zoomBarRequests.trySend(zoomBarDrawRatio.floatValue to true)
                     }
+                    if (zoomBarInteractionActive) finishZoomBarInteractionSoon()
                 },
                 onZoomDelta = { delta -> applyContinuousZoomDelta(delta) },
                 onZoomStepTap = { direction ->

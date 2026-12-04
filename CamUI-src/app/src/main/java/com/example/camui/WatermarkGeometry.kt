@@ -113,7 +113,8 @@ internal data class WatermarkPhotoMetadata(
     val coordinates: String = "",
     val filterName: String = "",
     val filterCategory: String = "Fujifilm",
-    val filterBadge: String = ""
+    val filterBadge: String = "",
+    val customText: String = ""
 ) {
     fun focal(settings: WatermarkLayoutSettings): String =
         if (settings.useTrueFocalLength) trueFocalLength.ifBlank { focal35mm }

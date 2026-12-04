@@ -120,6 +120,24 @@ class LicensedWatermarkTextPolicyTest {
     }
 
     @Test
+    fun customWatermarkTextOverridesLocalizedDefault() {
+        assertEquals("MY COPYRIGHT", watermarkCustomText("  MY COPYRIGHT  ", "Always believe"))
+    }
+
+    @Test
+    fun localizedDefaultRemainsWhenCustomCopyrightIsEmpty() {
+        assertEquals(
+            "Always believe that something wonderful is about to happen",
+            watermarkCustomText("", "Always believe that something wonderful is about to happen")
+        )
+    }
+
+    @Test
+    fun customTokenWithoutUserTextAndWithoutDefaultRemainsEmpty() {
+        assertEquals("", watermarkCustomText("", ""))
+    }
+
+    @Test
     fun latLngSwitchUsesTheSelectedLocationMode() {
         assertEquals(
             "Dong Thap",

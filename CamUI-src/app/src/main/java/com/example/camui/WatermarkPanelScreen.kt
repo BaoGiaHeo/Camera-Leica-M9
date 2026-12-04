@@ -140,7 +140,10 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
         coordinates = "49°53'N 97°08'W",
         filterName = "CLASSIC NEG.",
         filterCategory = "Classic",
-        filterBadge = "CLASSIC\nNEG."
+        filterBadge = "CLASSIC\nNEG.",
+        customText = if (prefs.getBoolean("watermark_show_copyright", false)) {
+            prefs.getString("watermark_custom_copyright", "").orEmpty().trim()
+        } else ""
     )
 
     LaunchedEffect(Unit) {

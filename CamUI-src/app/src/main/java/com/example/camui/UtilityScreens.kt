@@ -4143,7 +4143,10 @@ fun applyCameraWatermark(
         coordinates = location.second,
         filterName = filterName,
         filterCategory = filterCategory,
-        filterBadge = filterBadge
+        filterBadge = filterBadge,
+        customText = if (preferences.getBoolean("watermark_show_copyright", false)) {
+            preferences.getString("watermark_custom_copyright", "").orEmpty().trim()
+        } else ""
     )
 
     val licensedTemplateKey = preferences.getString("watermark_licensed_template_key", "")?.trim().orEmpty()

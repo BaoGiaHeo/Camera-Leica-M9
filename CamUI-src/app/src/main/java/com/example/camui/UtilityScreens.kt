@@ -2734,6 +2734,7 @@ internal fun catalogLutCategory(path: String): String {
     if (logInput || lower.contains("cinema / log") || lower.contains("cinema_log")) {
         return "Cinema / Log"
     }
+    if (normalized.contains("奶茶")) return "Creative"
 
     fun hasFolder(vararg names: String): Boolean =
         parts.any { part -> names.any { it.equals(part.trim(), ignoreCase = true) } }

@@ -169,11 +169,11 @@ fun WatermarkPanelScreen(onBack: () -> Unit) {
                 WatermarkRenderer.renderPreview(context, source, settings, metadata, 1600)
             } else {
                 val template = licensedTemplates.firstOrNull { it.key == selectedLicensedTemplateKey }
-                    ?: error("Selected licensed watermark template is no longer installed.")
-                check(selectedLicensedTemplateKey in renderableTemplateKeys) {
-                    "Selected licensed watermark template is not supported by the current renderer."
+                if (template == null || selectedLicensedTemplateKey !in renderableTemplateKeys) {
+                    null
+                } else {
+                    LicensedWatermarkRenderer.renderPreview(context, source, template, metadata, settings, 1600)
                 }
-                LicensedWatermarkRenderer.renderPreview(context, source, template, metadata, settings, 1600)
             }
         }
         val previous = previewBitmap

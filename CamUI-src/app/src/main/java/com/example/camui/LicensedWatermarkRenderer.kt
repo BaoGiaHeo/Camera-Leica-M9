@@ -161,7 +161,7 @@ internal object LicensedWatermarkRenderer {
             "Licensed watermark canvas exceeds the safe pixel budget."
         }
 
-        val photo = findPhotoImageNode(document, rootNode, 0f, 0f, width.toFloat(), height.toFloat())
+        val photo = findPhotoImageNode(document, rootNode, 0f, 0f, sourceWidth.toFloat(), sourceHeight.toFloat())
             ?: error("Licensed watermark does not contain the source photo image node.")
         val photoRect = Rect(
             photo.left.roundToInt().coerceIn(0, width - 1),
@@ -173,7 +173,7 @@ internal object LicensedWatermarkRenderer {
             "Licensed watermark source-photo node changes the original photo dimensions."
         }
 
-        val verificationBounds = findWatermarkBounds(document, rootNode, 0f, 0f, width.toFloat(), height.toFloat())
+        val verificationBounds = findWatermarkBounds(document, rootNode, 0f, 0f, sourceWidth.toFloat(), sourceHeight.toFloat())
             ?: error("Licensed watermark has no renderable text or image elements.")
         val verificationRect = verificationBounds.toSafeRect(width, height)
             ?: error("Licensed watermark verification region is empty.")
@@ -479,13 +479,13 @@ internal object LicensedWatermarkRenderer {
                     val childY: Float
                     when (orientation) {
                         "vertical" -> {
-                            cursorY += max(0f, marginTop)
+                            cursorY += marginTop
                             childX = alignedX(x, size.width, childSize.width, gravity) + marginLeft
                             childY = cursorY
                             cursorY += childSize.height
                         }
                         "horizontal" -> {
-                            cursorX += max(0f, marginLeft)
+                            cursorX += marginLeft
                             childX = cursorX
                             childY = alignedY(y, size.height, childSize.height, gravity) + marginTop
                             cursorX += childSize.width
@@ -573,7 +573,7 @@ internal object LicensedWatermarkRenderer {
             textSize = (style.sizeDp * document.scale).coerceAtLeast(1f)
             textAlign = when {
                 node.optString("gravity").contains("right") -> Paint.Align.RIGHT
-                node.optString("gravity").contains("center") -> Paint.Align.CENTER
+                (node.optString("gravity").contains("center_horizontal") || node.optString("gravity") == "center") -> Paint.Align.CENTER
                 else -> Paint.Align.LEFT
             }
         }
@@ -650,13 +650,13 @@ internal object LicensedWatermarkRenderer {
             val py: Float
             when (orientation) {
                 "vertical" -> {
-                    cy += max(0f, mt)
+                    cy += mt
                     px = alignedX(x, size.width, childSize.width, gravity) + ml
                     py = cy
                     cy += childSize.height
                 }
                 "horizontal" -> {
-                    cx += max(0f, ml)
+                    cx += ml
                     px = cx
                     py = alignedY(y, size.height, childSize.height, gravity) + mt
                     cx += childSize.width
@@ -689,6 +689,9 @@ internal object LicensedWatermarkRenderer {
         }
         if (type == "ImageView") {
             val path = parsePath(node.optString("path")) ?: return null
+            if (path.path == "__fuji_logo__" || path.path == "__separator__") {
+                return DrawBounds(x, y, x + size.width, y + size.height)
+            }
             val asset = resolveAssetFile(document.template.configFile.parentFile, path.path)
             return if (asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
                 DrawBounds(x, y, x + size.width, y + size.height)
@@ -710,13 +713,13 @@ internal object LicensedWatermarkRenderer {
             val py: Float
             when (orientation) {
                 "vertical" -> {
-                    cy += max(0f, mt)
+                    cy += mt
                     px = alignedX(x, size.width, childSize.width, gravity) + ml
                     py = cy
                     cy += childSize.height
                 }
                 "horizontal" -> {
-                    cx += max(0f, ml)
+                    cx += ml
                     px = cx
                     py = alignedY(y, size.height, childSize.height, gravity) + mt
                     cx += childSize.width
@@ -735,7 +738,7 @@ internal object LicensedWatermarkRenderer {
 
     private fun alignedX(parentX: Float, parentWidth: Float, childWidth: Float, gravity: String): Float = when {
         gravity.contains("right") -> parentX + parentWidth - childWidth
-        gravity.contains("center") -> parentX + (parentWidth - childWidth) / 2f
+        gravity == "center" || gravity.contains("center_horizontal") -> parentX + (parentWidth - childWidth) / 2f
         else -> parentX
     }
 

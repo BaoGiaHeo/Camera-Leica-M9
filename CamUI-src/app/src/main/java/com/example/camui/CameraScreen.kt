@@ -1330,35 +1330,6 @@ fun CameraScreen(
         HalfModePolicy.visibleFilters(xPro3FilterPresets)
     }
     LaunchedEffect(
-        halfModeEnabled, lunaDreamMode, nightShotMode, rawCaptureMode,
-        activeFilter, halfModeFilterPresets
-    ) {
-        if (!halfModeEnabled) return@LaunchedEffect
-        val changes = appPrefs.edit()
-        var dirty = false
-        if (lunaDreamMode != "off") {
-            lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
-            changes.putString("lunadream_mode", lunaDreamMode)
-            dirty = true
-        }
-        if (nightShotMode != "off") {
-            nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
-            changes.putString("nightshot_mode", nightShotMode)
-            dirty = true
-        }
-        if (rawCaptureMode != "jpeg") {
-            rawCaptureMode = "jpeg"
-            changes.putString("raw_capture_mode", rawCaptureMode)
-            dirty = true
-        }
-        if (halfModeFilterPresets.none { it.first == activeFilter }) {
-            activeFilter = "None"
-            changes.putString("selected_filter", "None")
-            dirty = true
-        }
-        if (dirty) changes.apply()
-    }
-    LaunchedEffect(
         xPro3ModeEnabled,
         activeFilter,
         camera310FilterPresets,
@@ -2018,6 +1989,35 @@ fun CameraScreen(
             nightShotMode = "off"
             appPrefs.edit().putString("nightshot_mode", "off").apply()
         }
+    }
+    LaunchedEffect(
+        halfModeEnabled, lunaDreamMode, nightShotMode, rawCaptureMode,
+        activeFilter, halfModeFilterPresets
+    ) {
+        if (!halfModeEnabled) return@LaunchedEffect
+        val changes = appPrefs.edit()
+        var dirty = false
+        if (lunaDreamMode != "off") {
+            lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
+            changes.putString("lunadream_mode", lunaDreamMode)
+            dirty = true
+        }
+        if (nightShotMode != "off") {
+            nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
+            changes.putString("nightshot_mode", nightShotMode)
+            dirty = true
+        }
+        if (rawCaptureMode != "jpeg") {
+            rawCaptureMode = "jpeg"
+            changes.putString("raw_capture_mode", rawCaptureMode)
+            dirty = true
+        }
+        if (halfModeFilterPresets.none { it.first == activeFilter }) {
+            activeFilter = "None"
+            changes.putString("selected_filter", "None")
+            dirty = true
+        }
+        if (dirty) changes.apply()
     }
     LaunchedEffect(nightShotMode, mode) {
         if (nightShotMode != "night" || mode != "Pro") {

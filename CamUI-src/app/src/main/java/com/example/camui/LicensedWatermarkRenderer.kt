@@ -732,7 +732,8 @@ internal object LicensedWatermarkRenderer {
         parentWidth: Float,
         parentHeight: Float
     ) {
-        val text = resolveNodeText(document, node, parentWidth, parentHeight)        if (text.isBlank()) return
+        val text = resolveNodeText(document, node, parentWidth, parentHeight)
+        if (text.isBlank()) return
         val style = fontStyle(document, node.optString("font_ref"))
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.SUBPIXEL_TEXT_FLAG).apply {
             color = style.color

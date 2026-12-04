@@ -1275,7 +1275,20 @@ fun CameraScreen(
     var activeFilter by remember { mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
-    val activeImportedCameraLuts = remember(context, activeFilter) {
+    var customLutCatalogRevision by remember(context) { mutableIntStateOf(0) }
+    DisposableEffect(context) {
+        val contentPreferences = context.getSharedPreferences("fujifilm_contents", Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "camera_lut_ids" || key == "active_camera_lut_ids") {
+                customLutCatalogRevision += 1
+            }
+        }
+        contentPreferences.registerOnSharedPreferenceChangeListener(listener)
+        onDispose {
+            contentPreferences.unregisterOnSharedPreferenceChangeListener(listener)
+        }
+    }
+    val activeImportedCameraLuts = remember(context, customLutCatalogRevision) {
         loadCustomCameraLuts(context, activeOnly = true)
             .filterNot { it.category.startsWith("RAW/Log", ignoreCase = true) }
     }

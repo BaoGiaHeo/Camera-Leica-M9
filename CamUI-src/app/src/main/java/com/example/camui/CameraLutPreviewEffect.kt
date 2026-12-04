@@ -577,6 +577,14 @@ internal object CameraLutPreviewEffect {
         }
     }
 
+    /** Drop cached prepared shaders after a licensed LUT asset is replaced on disk. */
+    @Synchronized
+    fun invalidatePreparedCache() {
+        val removed = preparedCache.size
+        preparedCache.clear()
+        if (removed > 0) Log.i(TAG, "LUT_PREVIEW_CACHE_INVALIDATED removed=$removed")
+    }
+
     fun clear(view: View) {
         if (Build.VERSION.SDK_INT < 31) return
         val state = synchronized(viewEffects) { viewEffects.remove(view) }

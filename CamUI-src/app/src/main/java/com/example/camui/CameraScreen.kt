@@ -1275,10 +1275,12 @@ fun CameraScreen(
     var activeFilter by remember { mutableStateOf(preferencesContext.getSharedPreferences("fujifilm_settings", 0).getString("selected_filter", "None") ?: "None") }
     var suppliedCameraLookPackAvailable by remember(context) { mutableStateOf(false) }
     var lightUi by remember { mutableStateOf(appPrefs.getBoolean("camera_light_ui_enabled", false)) }
-    val importedCameraFilterPresets = remember(context, activeFilter) {
+    val activeImportedCameraLuts = remember(context, activeFilter) {
         loadCustomCameraLuts(context, activeOnly = true)
             .filterNot { it.category.startsWith("RAW/Log", ignoreCase = true) }
-            .map { look -> customCameraLutPreset(look.id) to look.name }
+    }
+    val importedCameraFilterPresets = remember(activeImportedCameraLuts) {
+        activeImportedCameraLuts.map { look -> customCameraLutPreset(look.id) to look.name }
     }
     val camera310FilterPresets = remember(context, suppliedCameraLookPackAvailable, importedCameraFilterPresets) {
         val builtIn = builtInCameraLookPresetDefinitions
@@ -1291,11 +1293,11 @@ fun CameraScreen(
             }
         mergeCameraLookPresetsPreferImported(builtIn, importedCameraFilterPresets)
     }
-    val xPro3CustomFilterPresets = remember(importedCameraFilterPresets) {
-        importedCameraFilterPresets.filter { (preset, displayName) ->
-            val id = preset.removePrefix("camera_lut:")
-            XPro3ModePolicy.isFujifilmLook(id, displayName)
-        }
+    val xPro3CustomFilterPresets = remember(activeImportedCameraLuts) {
+        activeImportedCameraLuts.filter { look ->
+            XPro3ModePolicy.isFujifilmLook(look.id, look.name) ||
+                XPro3ModePolicy.isFujifilmLook(look.id, look.category)
+        }.map { look -> customCameraLutPreset(look.id) to look.name }
     }
     val xPro3FilterPresets = remember(camera310FilterPresets, xPro3CustomFilterPresets) {
         listOf("None" to "Original") + mergeCameraLookPresetsPreferImported(
@@ -2430,6 +2432,7 @@ fun CameraScreen(
     // usable frame. Keep the last verified LCD frame until the actual surface bitmap
     // is readable again; STREAMING alone is not proof that the viewfinder is visible.
     var previewLiveFrameValidated by remember(previewView) { mutableStateOf(false) }
+    var previewValidatedBindGeneration by remember(previewView) { mutableIntStateOf(-1) }
     var previewGapStartedAtMs by remember(previewView) { mutableLongStateOf(0L) }
     val frozenPreviewAlpha = animateFloatAsState(
         targetValue = if (
@@ -2456,6 +2459,12 @@ fun CameraScreen(
         captureSubmissionInFlight,
         cameraBindGeneration
     ) {
+        // A camera/lens rebind can keep CameraX's STREAMING state unchanged while the
+        // SurfaceTexture is replaced. Invalidate the old readiness result by generation.
+        if (previewValidatedBindGeneration != cameraBindGeneration) {
+            previewValidatedBindGeneration = cameraBindGeneration
+            previewLiveFrameValidated = false
+        }
         if (previewStreamState != PreviewView.StreamState.STREAMING) {
             previewLiveFrameValidated = false
             return@LaunchedEffect

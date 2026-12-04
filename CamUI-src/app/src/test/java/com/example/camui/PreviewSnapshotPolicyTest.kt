@@ -20,6 +20,54 @@ class PreviewSnapshotPolicyTest {
     }
 
     @Test
+    fun ordinaryStillCaptureUsesFrozenFrameWhenPreviewStreamDrops() {
+        assertTrue(
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = true,
+                previewStreamIsStreaming = false,
+                isProcessing = true,
+                previewFreezeEffect = "off"
+            )
+        )
+    }
+
+    @Test
+    fun liveOrdinaryPreviewIsNeverCoveredByFrozenFrame() {
+        assertFalse(
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = true,
+                previewStreamIsStreaming = true,
+                isProcessing = true,
+                previewFreezeEffect = "off"
+            )
+        )
+    }
+
+    @Test
+    fun computationalCaptureKeepsItsFrozenFrameEvenWhileStreamStillReportsStreaming() {
+        assertTrue(
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = true,
+                previewStreamIsStreaming = true,
+                isProcessing = true,
+                previewFreezeEffect = "luna"
+            )
+        )
+    }
+
+    @Test
+    fun unavailablePreviewDoesNotDisplayAnAbsentSnapshot() {
+        assertFalse(
+            shouldDisplayFrozenPreview(
+                snapshotAvailable = false,
+                previewStreamIsStreaming = false,
+                isProcessing = true,
+                previewFreezeEffect = "off"
+            )
+        )
+    }
+
+    @Test
     fun acceptsNormalPreviewSnapshot() {
         assertTrue(
             isUsablePreviewSnapshot(

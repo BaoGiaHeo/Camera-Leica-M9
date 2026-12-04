@@ -20,6 +20,16 @@ class WatermarkDateTimeRegressionTest {
     }
 
     @Test
+    fun timeOnlyWatermarkDoesNotInventMidnightWhenCaptureTimeIsMissing() {
+        assertNull(parseWatermarkTimestamp("2026.12.04", "", requireTime = true))
+    }
+
+    @Test
+    fun dateOnlyWatermarkCanUseCaptureDateWithoutClockValue() {
+        assertNotNull(parseWatermarkTimestamp("2026.12.04", "", requireTime = false))
+    }
+
+    @Test
     fun incompleteOrLenientDatesAreRejected() {
         assertNull(parseWatermarkTimestamp("2026.13.04", "13:43"))
         assertNull(parseWatermarkTimestamp("2026.12.04 trailing", "13:43"))

@@ -11713,8 +11713,21 @@ private fun FilterLookDialog(
     val customLookEntries = activeCustomLuts.map {
         customCameraLookCategoryId(it.category) to customCameraLutPreset(it.id)
     }
-    val allLookEntries = (listOf("all" to "None") + legacyLookEntries + packedLookEntries + customLookEntries)
-        .distinctBy { it.second }
+    // Licensed imports must win duplicate display names in the look manager as well
+    // as the compact camera dropdown; otherwise the old LUT remains selectable first.
+    val categoryByLookPreset = (legacyLookEntries + packedLookEntries + customLookEntries)
+        .associateBy { it.second }
+    val prioritizedLookPresets = mergeCameraLookPresetsPreferImported(
+        builtIn = (legacyLookEntries + packedLookEntries).map { (_, preset) ->
+            preset to cameraLookDisplayName(context, preset)
+        },
+        imported = customLookEntries.map { (_, preset) ->
+            preset to cameraLookDisplayName(context, preset)
+        }
+    )
+    val allLookEntries = listOf("all" to "None") + prioritizedLookPresets.mapNotNull { (preset, _) ->
+        categoryByLookPreset[preset]
+    }
     val lookCategories = buildList {
         add(CameraLookCategory("all", R.string.filter_category_all))
         legacyLookDefinitions.forEach { look ->

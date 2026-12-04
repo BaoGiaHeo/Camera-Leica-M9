@@ -1,17 +1,31 @@
 package com.example.camui
 
 /**
- * Number of still-output callbacks expected from CameraX.
- * RAW+JPEG emits one callback for each output, and their order is unspecified.
+ * Exactly-once lease for CameraX still-output callbacks.
+ * RAW+JPEG can complete in either order; terminal failure closes the lease permanently.
  */
 internal class CaptureOutputCallbackLease(expectedCallbacks: Int) {
     private var remaining = expectedCallbacks.coerceAtLeast(1)
+    private var terminal = false
 
     @Synchronized
     fun onCallbackCompleted(): Boolean {
-        remaining = (remaining - 1).coerceAtLeast(0)
-        return remaining > 0
+        if (terminal) return false
+        if (remaining > 0) remaining--
+        if (remaining == 0) terminal = true
+        return !terminal
     }
+
+    @Synchronized
+    fun onCaptureFailed(): Boolean {
+        if (terminal) return false
+        terminal = true
+        remaining = 0
+        return true
+    }
+
+    @Synchronized
+    fun isTerminal(): Boolean = terminal
 
     @Synchronized
     fun remainingCallbacks(): Int = remaining

@@ -1,0 +1,114 @@
+name: Build Fujifilm Mode 6.6.9 HOTFIX
+
+'on':
+  workflow_dispatch:
+  push:
+    branches: [fuji-6.6.9-hotfix]
+    paths:
+      - 'CamUI-src/**'
+      - '.github/workflows/build-fuji-6.6.8-dev.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuji-6.6.9-hotfix-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Unit tests and APK build
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout 6.6.8 source
+        uses: actions/checkout@v4
+        with:
+          ref: fuji-6.6.9-hotfix
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 17 SDK, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses --channel=3 >/dev/null
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1" \
+            --channel=3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Verify FINAL version configuration
+        working-directory: CamUI-src
+        run: |
+          grep -F 'versionCode = 69' app/build.gradle.kts
+          grep -F 'versionName = "6.6.9 HOTFIX"' app/build.gradle.kts
+
+      - name: Verify LunaDream tile-halo regression guard
+        working-directory: CamUI-src
+        run: |
+          grep -F 'lunaDreamTopHaloStartRowForNextBand' app/src/main/java/com/example/camui/LunaDream26BitmapProcessor.kt
+          grep -F 'nextBandRestoresTheLastHaloRowsBeforeTheBoundary' app/src/test/java/com/example/camui/LunaDream26BitmapProcessorTest.kt
+
+      - name: Verify Kotlin source layout for tile processor
+        working-directory: CamUI-src
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          source = Path("app/src/main/java/com/example/camui/LunaDream26BitmapProcessor.kt").read_text()
+          helper = source.index("internal fun lunaDreamTopHaloStartRowForNextBand")
+          imports = source.rfind("import ")
+          assert imports < helper, "Kotlin imports must precede declarations"
+          assert "startIndex = topHaloStartRow * width" in source
+          assert "endIndex = rowCount * width" in source
+          assert "ThreadLocal.withInitial { TileWorkspace() }" in source
+          PY
+
+      - name: Verify Half Mode and callback lease regression guards
+        working-directory: CamUI-src
+        run: |
+          grep -F 'internal object HalfModePolicy' app/src/main/java/com/example/camui/HalfModePolicy.kt
+          grep -F 'fun onCaptureFailed()' app/src/main/java/com/example/camui/CaptureOutputCallbackLease.kt
+          grep -F 'halfMode = halfModeEnabled' app/src/main/java/com/example/camui/CameraScreen.kt
+          grep -F 'if (!halfMode)' app/src/main/java/com/example/camui/XPro3ModeUi.kt
+
+      - name: Run unit tests and assemble APK
+        working-directory: CamUI-src
+        run: gradle :app:testDebugUnitTest :app:assembleDebug --stacktrace
+
+      - name: Verify generated APK package version and checksum
+        run: |
+          set -euo pipefail
+          APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -F "versionCode='69' versionName='6.6.9 HOTFIX'" apk-badging.txt
+          sha256sum "$APK" | tee apk-sha256.txt
+
+      - name: Upload installable 6.6.8 FINAL debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fujifilm-Mode-6.6.9-HOTFIX-DEBUG
+          path: |
+            CamUI-src/app/build/outputs/apk/debug/app-debug.apk
+            apk-sha256.txt
+            apk-badging.txt
+          if-no-files-found: error
+          retention-days: 14

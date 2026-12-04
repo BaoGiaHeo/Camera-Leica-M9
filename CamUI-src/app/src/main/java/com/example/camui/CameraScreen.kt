@@ -1149,11 +1149,19 @@ fun CameraScreen(
     }
     var showQuick by remember { mutableStateOf(false) }
     var xPro3ModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false)) }
+    var halfModeEnabled by remember {
+        mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false) &&
+            appPrefs.getBoolean("half_mode_enabled", false))
+    }
     var xPro3TransitionMessage by remember { mutableStateOf("") }
     var xPro3TransitionTarget by remember { mutableStateOf<Boolean?>(null) }
+    var xPro3TransitionHalfTarget by remember { mutableStateOf(false) }
     var xPro3TransitionTextVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(xPro3ModeEnabled) {
-        appPrefs.edit().putBoolean("xpro3_mode_enabled", xPro3ModeEnabled).apply()
+    LaunchedEffect(xPro3ModeEnabled, halfModeEnabled) {
+        appPrefs.edit()
+            .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled)
+            .putBoolean("half_mode_enabled", xPro3ModeEnabled && halfModeEnabled)
+            .apply()
     }
     var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     // Only CameraX-openable public camera IDs are candidates for independent tele routing.
@@ -1317,6 +1325,9 @@ fun CameraScreen(
             builtIn = XPro3ModePolicy.visibleFujifilmLooks(camera310FilterPresets),
             imported = xPro3CustomFilterPresets
         )
+    }
+    val halfModeFilterPresets = remember(xPro3FilterPresets) {
+        HalfModePolicy.visibleFilters(xPro3FilterPresets)
     }
     LaunchedEffect(
         xPro3ModeEnabled,
@@ -7499,6 +7510,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                     override fun onError(exception: androidx.camera.core.ImageCaptureException) {
+                        captureOutputCallbackLease.onCaptureFailed()
                         captureSubmissionInFlight = false
                         capturePipelineInFlight = false
                         releaseStackCaptureLocks()
@@ -10559,7 +10571,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     if (previewHudHidden) showQuick = false
                 },
                 onCycleNightShot = {
-                    if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {
+                    if (halfModeEnabled) {
+                        localizedToast(context, "Night Shot không khả dụng trong Half Mode.", Toast.LENGTH_LONG).show()
+                    } else if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {
                         modeActivationMessage = "ĐANG XỬ LÝ ẢNH · VUI LÒNG CHỜ"
                     } else {
                         val nextDuration = when {
@@ -10760,6 +10774,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
                     } else {
                         val enable = !xPro3ModeEnabled
+                        xPro3TransitionHalfTarget = false
                         if (xPro3TransitionTarget == null) {
                             xPro3TransitionMessage = if (enable) {
                                 "X-Pro 3 Đang khởi động vui lòng chờ"
@@ -10784,6 +10799,23 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         }
                     }
                 },
+                onHalfMode = {
+                    if (isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress) {
+                        localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        val enable = !(xPro3ModeEnabled && halfModeEnabled)
+                        xPro3TransitionHalfTarget = enable
+                        if (xPro3TransitionTarget == null) {
+                            xPro3TransitionMessage = if (enable) "HALF MODE ĐANG KHỞI ĐỘNG"
+                                else "ĐANG QUAY LẠI CHẾ ĐỘ CHỤP MẶC ĐỊNH"
+                            xPro3TransitionTextVisible = false
+                            xPro3TransitionTarget = enable
+                        }
+                        showQuick = false
+                        filterDialogVisible = false
+                        nightShotTonePadVisible = false
+                    }
+                },
                 onSetting = onOpenSettings,
                 onShutter = { takePhoto() },
                 onHoldStart = { startContinuousBurst() },
@@ -10800,7 +10832,27 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 xPro3TransitionTextVisible = true
                 delay(1_000L)
                 xPro3ModeEnabled = targetMode
-                appPrefs.edit().putBoolean("xpro3_mode_enabled", targetMode).apply()
+                halfModeEnabled = targetMode && xPro3TransitionHalfTarget
+                appPrefs.edit()
+                    .putBoolean("xpro3_mode_enabled", targetMode)
+                    .putBoolean("half_mode_enabled", halfModeEnabled)
+                    .apply()
+
+                if (halfModeEnabled) {
+                    lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
+                    rawCaptureMode = "jpeg"
+                    nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
+                    appPrefs.edit()
+                        .putString("lunadream_mode", lunaDreamMode)
+                        .putString("raw_capture_mode", rawCaptureMode)
+                        .putString("nightshot_mode", nightShotMode)
+                        .apply()
+                    if (activeFilter != "None" && halfModeFilterPresets.none { it.first == activeFilter }) {
+                        activeFilter = "None"
+                        appPrefs.edit().putString("selected_filter", "None").apply()
+                    }
+                    showLunaDream = false
+                }
 
                 // Both camera surfaces start from the same neutral exposure and film defaults.
                 activeFilter = "None"
@@ -10817,10 +10869,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 delay(200L)
                 xPro3TransitionMessage = ""
                 xPro3TransitionTarget = null
+                xPro3TransitionHalfTarget = false
             }
             if (xPro3ModeEnabled) {
                 XPro3ModeUi(
                     modifier = Modifier.fillMaxSize(),
+                    halfMode = halfModeEnabled,
                     leather = bgLeatherPainter,
                     logo = painterResource(R.drawable.fujifilm_logo_white),
                     albumThumbnail = latestAlbumThumbnail,
@@ -10836,7 +10890,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     horizonRollDegrees = horizonRollDegreesState,
                     batteryPercent = batteryPercent,
                     statsLines = cameraUiState.cameraSummary,
-                    lunaMode = when {
+                    lunaMode = if (halfModeEnabled) "off" else when {
                         rawCaptureMode == "raw" -> "raw"
                         lunaDreamMode == "luna10" -> "luna10"
                         lunaDreamMode == "luna20" -> "luna20"
@@ -10847,7 +10901,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusReticleVisible = focusReticleVisible && !isProcessing,
                     focusStatus = centerAfStatus,
                     activeFilter = activeFilter,
-                    filterItems = xPro3FilterPresets,
+                    filterItems = if (halfModeEnabled) halfModeFilterPresets else xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
                     onGallery = { cameraUiActions.onAlbum() },

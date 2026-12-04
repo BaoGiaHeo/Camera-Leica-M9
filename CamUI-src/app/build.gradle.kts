@@ -27,9 +27,9 @@ android {
         minSdk = 29
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
-        // 6.6.8 FINAL: watermark fidelity, strict save verification and preview performance.
-        versionCode = 68
-        versionName = "6.6.8 FINAL"
+        // 6.6.9 HOTFIX: native Half Mode and exactly-once CameraX capture leases.
+        versionCode = 69
+        versionName = "6.6.9 HOTFIX"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
@@ -1863,7 +1863,7 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         source = source.replace(
             xPro3ActionAnchor,
-            xPro3ActionAnchor + "\n    val onXPro3Mode: () -> Unit = {},"
+            xPro3ActionAnchor + "\n    val onXPro3Mode: () -> Unit = {},\n    val onHalfMode: () -> Unit = {},"
         )
         val xPro3ButtonAnchor = """        MetalButton(
             r(18f, 294f, 52f, 48f),
@@ -1923,9 +1923,11 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         source = source.replace(xPro3Button, "")
         check(!source.contains(xPro3Button) &&
             source.contains("onXPro3Mode: () -> Unit") &&
+            source.contains("onHalfMode: () -> Unit") &&
+            source.contains("onClick = actions.onHalfMode") &&
             source.contains("onFilter: () -> Unit")
         ) {
-            "Generated camera UI must remove the old round X3 shortcut while preserving the X-Pro 3 action."
+            "Generated camera UI must remove the old X3 shortcut and expose native Half Mode."
         }
 
 
@@ -1971,6 +1973,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         MetalButton(r(1058f, 620f, 90f, 86f), d(18f), onClick = actions.onXPro3Mode) {
             Tx("X-PRO 3", fs(17f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
+        }
+        MetalButton(r(1058f, 702f, 90f, 78f), d(18f), onClick = actions.onHalfMode) {
+            Tx("HALF", fs(16f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
         }"""
         check(source.contains(oldMenu)) { "6.4.1 hamburger/X-Pro 3 placement anchor missing" }
         source = source.replace(oldMenu, newMenu)

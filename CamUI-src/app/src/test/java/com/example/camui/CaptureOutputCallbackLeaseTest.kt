@@ -40,4 +40,23 @@ class CaptureOutputCallbackLeaseTest {
         assertFalse(lease.onCallbackCompleted())
         assertEquals(0, lease.remainingCallbacks())
     }
+
+    @Test
+    fun terminalFailureReleasesAllOutstandingCallbacks() {
+        val lease = CaptureOutputCallbackLease(expectedCallbacks = 2)
+        assertTrue(lease.onCaptureFailed())
+        assertEquals(0, lease.remainingCallbacks())
+        assertTrue(lease.isTerminal())
+        assertFalse(lease.onCallbackCompleted())
+        assertFalse(lease.onCaptureFailed())
+    }
+
+    @Test
+    fun lateCallbackAfterOneRawOutputCannotChangeTerminalLease() {
+        val lease = CaptureOutputCallbackLease(expectedCallbacks = 2)
+        assertTrue(lease.onCallbackCompleted())
+        assertTrue(lease.onCaptureFailed())
+        assertFalse(lease.onCallbackCompleted())
+        assertEquals(0, lease.remainingCallbacks())
+    }
 }

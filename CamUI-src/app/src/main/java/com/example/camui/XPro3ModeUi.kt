@@ -126,7 +126,8 @@ internal fun XPro3ModeUi(
     onLunaModeSelect: (String) -> Unit,
     onZoomFrame: (Int) -> Unit,
     onZoomFinished: () -> Unit,
-    onFilterSelect: (String) -> Unit
+    onFilterSelect: (String) -> Unit,
+    halfMode: Boolean = false
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Fit the fixed camera-body design canvas uniformly to the available landscape bounds.
@@ -425,7 +426,7 @@ internal fun XPro3ModeUi(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val modeLabel = when (lunaMode) {
+                        val modeLabel = if (halfMode) "HALF MODE" else when (lunaMode) {
                             "luna20" -> "LUNADREAM 2.0"
                             "luna10" -> "LUNADREAM 1.0"
                             "raw" -> "RAW"
@@ -620,12 +621,25 @@ internal fun XPro3ModeUi(
                 )
             }
         }
-        XProLunaModeSelector(
-            selectedMode = lunaMode, expanded = lunaMenuExpanded,
-            onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
-            onSelect = { selected -> onLunaModeSelect(selected); lunaMenuExpanded = false },
-            modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
-        )
+        if (!halfMode) {
+            XProLunaModeSelector(
+                selectedMode = lunaMode, expanded = lunaMenuExpanded,
+                onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
+                onSelect = { selected -> onLunaModeSelect(selected); lunaMenuExpanded = false },
+                modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
+            )
+        } else {
+            Box(
+                Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
+                    .clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF252B2E))
+                    .border(1.dp, Color(0xFF596468), RoundedCornerShape(9.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("FUJIFILM FILM SIMULATION", color = Color(0xFFE8C98E),
+                    fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
+            }
+        }
         Image(logo, contentDescription = "FUJIFILM",
             modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
             contentScale = ContentScale.Fit)

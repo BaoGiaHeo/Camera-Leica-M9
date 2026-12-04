@@ -1924,7 +1924,6 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         check(!source.contains(xPro3Button) &&
             source.contains("onXPro3Mode: () -> Unit") &&
             source.contains("onHalfMode: () -> Unit") &&
-            source.contains("onClick = actions.onHalfMode") &&
             source.contains("onFilter: () -> Unit")
         ) {
             "Generated camera UI must remove the old X3 shortcut and expose native Half Mode."
@@ -1979,6 +1978,9 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }"""
         check(source.contains(oldMenu)) { "6.4.1 hamburger/X-Pro 3 placement anchor missing" }
         source = source.replace(oldMenu, newMenu)
+        check(source.contains("onClick = actions.onHalfMode")) {
+            "Native Half Mode hardware key was not generated."
+        }
 
         val oldShutter = """@Composable
 private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions) {

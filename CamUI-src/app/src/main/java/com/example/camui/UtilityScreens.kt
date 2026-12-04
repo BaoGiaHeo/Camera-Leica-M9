@@ -2952,6 +2952,8 @@ fun deleteCustomCameraLut(context: Context, id: String) {
         .putStringSet(ACTIVE_CAMERA_LUT_IDS, activeIds)
         .remove("camera_lut_name_" + id)
         .remove("camera_lut_category_" + id)
+        .remove("camera_lut_source_file_" + id)
+        .remove("camera_lut_sha256_" + id)
         .apply()
     file.delete()
     synchronized(customCameraLutCache) { customCameraLutCache.remove(id) }

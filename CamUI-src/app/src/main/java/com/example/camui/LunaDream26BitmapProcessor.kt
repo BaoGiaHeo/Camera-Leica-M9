@@ -1,5 +1,10 @@
 package com.example.camui
 
+internal fun lunaDreamTopHaloStartRowForNextBand(rowCount: Int, halo: Int): Int {
+    require(rowCount > 0 && halo in 1..rowCount) { "Invalid tile halo bounds" }
+    return rowCount - halo
+}
+
 import android.graphics.Bitmap
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutorService
@@ -22,6 +27,23 @@ internal object LunaDream26BitmapProcessor {
         val height: Int,
         val pixels: IntArray
     )
+
+    /**
+     * Each executor thread owns one reusable tile workspace. The math and pixel order are
+     * unchanged; reusing these arrays avoids multi-megabyte allocations for every 256px tile.
+     */
+    private class TileWorkspace {
+        private val capacity = LunaDream26Core.MAX_BLOCK * LunaDream26Core.MAX_BLOCK
+        val y = FloatArray(capacity)
+        val cb = FloatArray(capacity)
+        val cr = FloatArray(capacity)
+        val outY = FloatArray(capacity)
+        val outCb = FloatArray(capacity)
+        val outCr = FloatArray(capacity)
+        val coreScratch = LunaDream26Core.Scratch()
+    }
+
+    private val workerWorkspaces = ThreadLocal.withInitial { TileWorkspace() }
 
     data class Result(
         val medianNoiseSigma255: Float,
@@ -85,6 +107,11 @@ internal object LunaDream26BitmapProcessor {
 
             val halo = LunaDream26Core.HALO
             val tileSize = LunaDream26Core.TILE
+            val maxBandHeight = tileSize + 2 * halo
+            // Reuse the two full-width scanline buffers across every vertical band.
+            // Their capacity is fixed to the largest band; only the active prefix is read.
+            val bandPixels = IntArray(width * maxBandHeight)
+            val readPixels = IntArray(width * maxBandHeight)
             val carryTop = IntArray(width * halo)
             var tilesProcessed = 0
             var top = 0
@@ -92,11 +119,9 @@ internal object LunaDream26BitmapProcessor {
                 checkpoint?.invoke()
                 val rowCount = min(tileSize, height - top)
                 val bandHeight = rowCount + 2 * halo
-                val bandPixels = IntArray(width * bandHeight)
                 val readTop = (top - halo).coerceAtLeast(0)
                 val readBottom = (top + rowCount + halo).coerceAtMost(height)
                 val readRows = (readBottom - readTop).coerceAtLeast(1)
-                val readPixels = IntArray(width * readRows)
                 bitmap.getPixels(readPixels, 0, width, 0, readTop, width, readRows)
                 for (bandY in 0 until bandHeight) {
                     val sourceY = (top - halo + bandY).coerceIn(0, height - 1)
@@ -115,11 +140,15 @@ internal object LunaDream26BitmapProcessor {
                 // Save the next band's untouched top halo before publishing this band's pixels.
                 val hasNextBand = top + rowCount < height
                 if (hasNextBand) {
+                    // The next band begins at top + rowCount, so its top halo is the
+                    // preceding band's final halo core rows, not the rows below boundary.
+                    // Those final rows are about to be overwritten in bitmap.
+                    val topHaloStartRow = lunaDreamTopHaloStartRowForNextBand(rowCount, halo)
                     bandPixels.copyInto(
                         carryTop,
                         destinationOffset = 0,
-                        startIndex = rowCount * width,
-                        endIndex = (rowCount + halo) * width
+                        startIndex = topHaloStartRow * width,
+                        endIndex = rowCount * width
                     )
                 }
 
@@ -172,12 +201,13 @@ internal object LunaDream26BitmapProcessor {
         val blockWidth = tileWidth + halo * 2
         val blockHeight = rowCount + halo * 2
         val count = blockWidth * blockHeight
-        val y = FloatArray(count)
-        val cb = FloatArray(count)
-        val cr = FloatArray(count)
-        val outY = FloatArray(count)
-        val outCb = FloatArray(count)
-        val outCr = FloatArray(count)
+        val workspace = workerWorkspaces.get()
+        val y = workspace.y
+        val cb = workspace.cb
+        val cr = workspace.cr
+        val outY = workspace.outY
+        val outCb = workspace.outCb
+        val outCr = workspace.outCr
 
         for (by in 0 until blockHeight) {
             val bandRow = by * imageWidth
@@ -200,7 +230,7 @@ internal object LunaDream26BitmapProcessor {
             height = blockHeight,
             lut = lut,
             strength = LunaDream26Core.DEFAULT_STRENGTH,
-            s = LunaDream26Core.Scratch(),
+            s = workspace.coreScratch,
             outY = outY,
             outCb = outCb,
             outCr = outCr

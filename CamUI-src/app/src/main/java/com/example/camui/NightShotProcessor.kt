@@ -109,6 +109,9 @@ object NightShotProcessor {
     private fun isLunaDreamStackMode(mode: MergeMode): Boolean =
         mode == MergeMode.LUNA_DREAM_10 || mode == MergeMode.LUNA_DREAM_20
 
+    private fun requiresSameExposureCheck(mode: MergeMode): Boolean =
+        isLunaDreamStackMode(mode) || mode == MergeMode.MILKY_WAY_STACK
+
     private fun needsNightToneWorkers(mode: MergeMode): Boolean =
         mode == MergeMode.MILKY_WAY_STACK
 
@@ -450,8 +453,7 @@ object NightShotProcessor {
             bitmap = decodeUpright(sourceFile, null, null, 50_000_000L)
                 ?: error("Cannot decode $modeLabel source within the safe memory budget")
             stage = "single-frame detail recovery"
-            if (lunaDream20) applyLunaDream20DetailRecovery(bitmap!!)
-            else applyLunaDreamDetailRecovery(bitmap!!)
+            LunaDream26BitmapProcessor.process(bitmap!!)
             stage = "encode processed JPEG"
 // JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
             FileOutputStream(processedFile).use { output ->
@@ -536,6 +538,12 @@ object NightShotProcessor {
         onFailure: ((String, Throwable?) -> Unit)? = null,
         onProgress: ((Int) -> Unit)? = null
     ): Boolean {
+        if (mode == MergeMode.HDR_BRACKET) {
+            val reason = "HDR processing is disabled by the NO-HDR policy"
+            Log.w(TAG, "Merge rejected for $mode: $reason")
+            runCatching { onFailure?.invoke(reason, null) }
+            return false
+        }
         val invalidFrameIndex = frames.indexOfFirst { !it.exists() || it.length() <= 0L }
         if (frames.size < 2 || invalidFrameIndex >= 0) {
             val reason = when {
@@ -654,9 +662,27 @@ object NightShotProcessor {
                 Log.i(TAG, "LUNADREAM_REFERENCE_FRAME_SELECTED $details")
                 LunaDreamDiagnostics.record(context, "REFERENCE_FRAME_SELECTED", details)
             }
-            beginStage("đọc EXIF khung đầu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
-            // Keep original metadata; use the sharpest image as the fusion reference.
-            val firstExif = readExif(frames.first())
+            if (requiresSameExposureCheck(mode)) {
+                beginStage("xác minh cùng phơi sáng — không HDR", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
+                val exposureCheck = checkLunaDreamSameExposure(processingFrames.map(::readExif))
+                when (exposureCheck) {
+                    LunaDreamExposureCheck.CONSISTENT -> Log.i(
+                        TAG, "NO_HDR_EXPOSURE_CHECK=PASS frames=${processingFrames.size} tolerance=12%"
+                    )
+                    LunaDreamExposureCheck.MISSING_METADATA -> error(
+                        "NO_HDR_REJECTED: không có EXIF ExposureTime/ISO để xác minh burst cùng phơi sáng."
+                    )
+                    LunaDreamExposureCheck.INCOMPLETE_METADATA -> error(
+                        "NO_HDR_REJECTED: EXIF phơi sáng thiếu ở một hoặc nhiều khung; không ghép mù."
+                    )
+                    LunaDreamExposureCheck.EXPOSURE_MISMATCH -> error(
+                        "NO_HDR_REJECTED: burst có mức phơi sáng khác nhau quá 12%; không cân sáng hoặc trộn HDR."
+                    )
+                }
+            }
+            beginStage("đọc EXIF khung tham chiếu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
+            // Preserve metadata from the sharpest selected reference, not an unrelated first frame.
+            val firstExif = readExif(processingFrames.first())
             val stackPixelLimit = when (mode) {
                 MergeMode.HDR_BRACKET, MergeMode.FOCUS_STACK -> 16_000_000L
                 MergeMode.MILKY_WAY_STACK -> 60_000_000L
@@ -911,43 +937,31 @@ object NightShotProcessor {
             if (mode == MergeMode.MILKY_WAY_STACK) {
                 beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
                 enhanceNightStarPeaks(base!!)
-            } else if (mode == MergeMode.LUNA_DREAM_10) {
-                beginStage("khử nhiễu cạnh và phục hồi nét 1.0", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+            } else if (mode == MergeMode.LUNA_DREAM_10 || mode == MergeMode.LUNA_DREAM_20) {
                 val detailStartedAt = SystemClock.elapsedRealtime()
-                applyLunaDream10FinishingPass(base!!) { stageProgress ->
-                    runCatching { onProgress?.invoke(stageProgress) }
-                }
+                val qualityMode = if (mode == MergeMode.LUNA_DREAM_10) "1.0" else "2.0"
+                beginStage("LunaDream 2.6.2 · khử nhiễu thích ứng + phục hồi nét ${qualityMode}", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+                val qualityResult = LunaDream26BitmapProcessor.process(
+                    bitmap = base!!,
+                    workers = lunaFusionExecutor,
+                    onProgress = { stageProgress ->
+                        checkStageWatchdog()
+                        runCatching { onProgress?.invoke(90 + (stageProgress * 6 / 100)) }
+                    },
+                    checkpoint = { checkStageWatchdog() }
+                )
                 detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
-            } else if (mode == MergeMode.LUNA_DREAM_20) {
-                val detailStartedAt = SystemClock.elapsedRealtime()
-                beginStage("khử nhiễu sau ghép thời gian", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
-                applyLunaDreamNoiseReduction(
-                    base!!,
-                    strength = 2,
-                    workers = lunaFusionExecutor
-                ) { stageProgress ->
-                    checkStageWatchdog()
-                    runCatching { onProgress?.invoke(90 + (stageProgress * 2 / 100)) }
-                }
-                beginStage("phục hồi nét cạnh sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
-                applyLunaDream20DetailRecovery(
-                    base!!,
-                    workers = lunaFusionExecutor
-                ) { stageProgress ->
-                    checkStageWatchdog()
-                    runCatching { onProgress?.invoke(92 + (stageProgress / 2)) }
-                }
-                val fineTextureStrength = lunaDreamFineTextureStrength("luna20")
-                if (fineTextureStrength != null) {
-                    beginStage("phục hồi vi kết cấu sau khử nhiễu", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
-                    Log.i(TAG, "LunaDream 2.0 fine texture recovery: strength=$fineTextureStrength")
-                    applyLunaDreamFineTextureRecovery(
-                        base!!,
-                        strength = fineTextureStrength,
-                        workers = lunaFusionExecutor
-                    )
-                }
-                detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
+                Log.i(
+                    TAG,
+                    "LUNADREAM_26_2_QUALITY mode=$mode workers=${qualityResult.workersUsed} " +
+                        "tiles=${qualityResult.tilesProcessed} medianNoiseSigma255=${qualityResult.medianNoiseSigma255}"
+                )
+                LunaDreamDiagnostics.record(
+                    context,
+                    "QUALITY_2_6_2_COMPLETE",
+                    "mode=$mode; workers=${qualityResult.workersUsed}; tiles=${qualityResult.tilesProcessed}; " +
+                        "medianNoiseSigma255=${qualityResult.medianNoiseSigma255}; noHdr=true"
+                )
             }
             // LunaDream output is published directly after fusion, denoise and detail recovery.
             // The former full-frame guided tone-map pass added a long serial/parallel stage
@@ -1432,13 +1446,6 @@ object NightShotProcessor {
             referenceThumbnail.getPixels(referencePixels, 0, width, 0, 0, width, height)
             currentThumbnail.getPixels(currentPixels, 0, width, 0, 0, width, height)
             val referenceLuma = IntArray(count) { pixelLuma(referencePixels[it]) }
-            val currentValues = IntArray(count) { pixelLuma(currentPixels[it]) }
-            val referenceValues = referenceLuma.copyOf()
-            currentValues.sort()
-            referenceValues.sort()
-            val referenceMedian = referenceValues[count / 2].coerceAtLeast(4)
-            val currentMedian = currentValues[count / 2].coerceAtLeast(4)
-            val exposureGain = (currentMedian.toFloat() / referenceMedian).coerceIn(0.55f, 1.8f)
             val scaleX = currentFrame.width.toFloat() / width
             val scaleY = currentFrame.height.toFloat() / height
             val raw = ByteArray(count)
@@ -1464,24 +1471,24 @@ object NightShotProcessor {
                         val current = sampleCurrent(x + dx, y + dy)
                         val currentLuma = pixelLuma(current)
                         currentLumaPatch[patchIndex] = currentLuma
-                        val rr = (((reference ushr 16) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
-                        val rg = (((reference ushr 8) and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
-                        val rb = ((reference and 0xFF) * exposureGain).roundToInt().coerceIn(0, 255)
+                        val rr = (reference ushr 16) and 0xFF
+                        val rg = (reference ushr 8) and 0xFF
+                        val rb = reference and 0xFF
                         val cr = (current ushr 16) and 0xFF
                         val cg = (current ushr 8) and 0xFF
                         val cb = current and 0xFF
                         colourError += max(kotlin.math.abs(rr - cr),
                             max(kotlin.math.abs(rg - cg), kotlin.math.abs(rb - cb))).toFloat()
-                        val adjustedLuma = (referenceLuma[(y + dy) * width + x + dx] * exposureGain).roundToInt()
-                        lumaError += kotlin.math.abs(adjustedLuma - currentLuma).toFloat()
+                        val referenceValue = referenceLuma[(y + dy) * width + x + dx]
+                        lumaError += kotlin.math.abs(referenceValue - currentLuma).toFloat()
                     }
                     colourError /= 9f
                     lumaError /= 9f
-                    val referenceLap = 4 * (referenceLuma[y * width + x] * exposureGain).roundToInt() -
-                        (referenceLuma[y * width + x - 1] * exposureGain).roundToInt() -
-                        (referenceLuma[y * width + x + 1] * exposureGain).roundToInt() -
-                        (referenceLuma[(y - 1) * width + x] * exposureGain).roundToInt() -
-                        (referenceLuma[(y + 1) * width + x] * exposureGain).roundToInt()
+                    val referenceLap = 4 * referenceLuma[y * width + x] -
+                        referenceLuma[y * width + x - 1] -
+                        referenceLuma[y * width + x + 1] -
+                        referenceLuma[(y - 1) * width + x] -
+                        referenceLuma[(y + 1) * width + x]
                     val currentLap = 4 * currentLumaPatch[4] -
                         currentLumaPatch[3] - currentLumaPatch[5] -
                         currentLumaPatch[1] - currentLumaPatch[7]
@@ -1518,7 +1525,7 @@ object NightShotProcessor {
             for (value in softened) {
                 if ((value.toInt() and 0xFF) >= 128) maskedPixels++
             }
-            Log.d(TAG, "LunaDream motion mask=" + (maskedPixels * 100 / count) + "%; exposureGain=" + exposureGain)
+            Log.d(TAG, "LunaDream motion mask=" + (maskedPixels * 100 / count) + "%; sameExposureOnly=true; exposureCompensation=disabled")
             return LunaDreamMotionMask(width, height, softened)
         } finally {
             if (currentThumbnail !== currentFrame && !currentThumbnail.isRecycled) currentThumbnail.recycle()
@@ -2859,7 +2866,11 @@ object NightShotProcessor {
         mode: MergeMode,
         onProgress: ((Int) -> Unit)? = null
     ): Uri? {
-        if (mode != MergeMode.HDR_BRACKET && mode != MergeMode.FOCUS_STACK) return null
+        if (mode == MergeMode.HDR_BRACKET) {
+            Log.w(TAG, "HDR bracket output rejected: NO-HDR policy is active")
+            return null
+        }
+        if (mode != MergeMode.FOCUS_STACK) return null
         if (frameUris.size < 2) return null
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
         val prefix = if (mode == MergeMode.HDR_BRACKET) "FUJI_HDR_MERGED_" else "FUJI_FOCUS_STACK_"

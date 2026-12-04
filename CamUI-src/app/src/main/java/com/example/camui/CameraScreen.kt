@@ -2893,17 +2893,8 @@ fun CameraScreen(
                 hardwareLevel == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3
             softwareHdrFallback = false
             // Prefer the OEM AUTO extension, then HDR, while Native Image Processing is active.
-            // CameraX applies the selected vendor extension to Preview and ImageCapture.
-            val nativeProcessingExtensionMode = if (
-                nativeImageProcessingEnabled && mode == "Pro" && nightShotMode == "off" &&
-                !rawCaptureActive && !burstMode && !hdrBracketMode && !focusBracketMode
-            ) {
-                listOf(ExtensionMode.AUTO, ExtensionMode.HDR).firstOrNull { extensionMode ->
-                    runCatching {
-                        extensionsManager?.isExtensionAvailable(baseSelector, extensionMode) == true
-                    }.getOrDefault(false)
-                }
-            } else null
+            // NO-HDR policy: standard camera ISP path only; do not enable vendor HDR/Auto extension.
+            val nativeProcessingExtensionMode: ExtensionMode? = null
             val nativeProcessingExtensionSelector = nativeProcessingExtensionMode?.let { extensionMode ->
                 runCatching {
                     extensionsManager!!.getExtensionEnabledCameraSelector(baseSelector, extensionMode)
@@ -2932,25 +2923,10 @@ fun CameraScreen(
             // in software. Do not enable the vendor NIGHT extension: some HALs turn it into a
             // single high-gain/long-shutter exposure, which is not the requested behaviour.
             nightExtensionActive = false
-            val hdrCaptureRequested = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                hdrEnabled && mode == "Pro" &&
-                nightShotMode == "off" && !rawCaptureActive &&
-                !(manualExposure && (manualIsoEnabled || manualShutterEnabled))
-            // HDRbyHDMP is the common software path for all devices and HDMP levels.
-            // Do not delegate to vendor HDR Extension here; it can bypass the dedicated engine.
-            val hdrExtensionAvailable = false
-            val hdrExtensionSelector = if (hdrExtensionAvailable) {
-                runCatching {
-                    extensionsManager!!.getExtensionEnabledCameraSelector(baseSelector, ExtensionMode.HDR)
-                }.onFailure {
-                    android.util.Log.w("FUJI_HDR", "HDR extension selector unavailable", it)
-                }.getOrNull()
-            } else null
-            var hdrExtensionActive = hdrExtensionSelector != null
-            var selector = nativeProcessingExtensionSelector ?: hdrExtensionSelector ?: baseSelector
-            if (hdrCaptureRequested && !hdrExtensionActive) {
-                android.util.Log.i("FUJI_HDR", "HDRbyHDMP software engine selected for this camera")
-            }
+            // HDR capture, HDR bracket and Ultra HDR are disabled. LunaDream uses same-exposure frames only.
+            val hdrCaptureRequested = false
+            val hdrExtensionActive = false
+            var selector = nativeProcessingExtensionSelector ?: baseSelector
             provider.unbindAll()
             camera = null
             imageCapture = null
@@ -4314,12 +4290,8 @@ fun CameraScreen(
                 }
             }
 
-            // When UHD sharpening is requested, prefer OEM HDR JPEG (or software HDR)
-            // so the post-capture 2x sharpening can still run. Explicit Ultra HDR remains
-            // higher priority because its gain map must be preserved without recompression.
-            val preferJpegR = !rawCaptureActive && !livePhotoEnabled &&
-                ultraHdr &&
-                Build.VERSION.SDK_INT >= 34
+            // Always capture ordinary JPEG; no Ultra HDR/JPEG_R path.
+            val preferJpegR = false
             preserveUltraHdrOutput = false
             try {
                 val requestedFormat = when {
@@ -5272,8 +5244,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             localizedToast(context, "Đang hoàn tất chuỗi Bracketing hiện tại…", Toast.LENGTH_SHORT).show()
             return
         }
-        if (hdrBracketMode && focusBracketMode) {
-            localizedToast(context, "Chọn HDR Bracketing hoặc Focus Bracketing, không bật đồng thời.", Toast.LENGTH_LONG).show()
+        if (hdrBracketMode) {
+            localizedToast(context, "HDR đã bị vô hiệu hóa theo yêu cầu NO-HDR.", Toast.LENGTH_LONG).show()
             return
         }
         if (!livePhotoEnabled && (hdrBracketMode || focusBracketMode) &&
@@ -5569,8 +5541,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     "captureResultCamera=$captureActualCameraZoomRatio digitalCrop=$captureDigitalCropRatio " +
                     "cameraMax=${captureZoomPlan.cameraControlMaximum} totalMax=${captureZoomPlan.totalSelectableMaximum}"
             )
-            val captureIsUltraHdr = preserveUltraHdrOutput
-            val captureUseSoftwareHdr = softwareHdrFallback && !captureIsUltraHdr
+            val captureIsUltraHdr = false
+            val captureUseSoftwareHdr = false
             val captureUseDeviceProcessing = nativeImageProcessingEnabled &&
                 !captureIsUltraHdr && capture.outputFormat != ImageCapture.OUTPUT_FORMAT_RAW &&
                 capture.outputFormat != ImageCapture.OUTPUT_FORMAT_RAW_JPEG
@@ -6741,30 +6713,8 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                     processingEtaSeconds = -1
                                 }
-                                val softwareHdrProfile = 2
-                                val softwareHdrApplied = if (
-                                    !captureIsUltraHdr && captureUseSoftwareHdr
-                                ) {
-                                    withContext(Dispatchers.Default) {
-                                        runCatching {
-                                            HdrByHdmpEngine.process(
-                                                context,
-                                                saved,
-                                                qualityMultiplier = softwareHdrProfile
-                                            ) { progress ->
-                                                mainExecutor.execute {
-                                                    processingLabel = "HDRbyHDMP · profile ${softwareHdrProfile}x · $progress%"
-                                                    processingProgress = maxOf(
-                                                        processingProgress,
-                                                        (60 + progress * 0.06f).roundToInt().coerceIn(60, 66)
-                                                    )
-                                                }
-                                            }
-                                        }.onFailure {
-                                            android.util.Log.e("FUJI_HDR", "Software HDR processing failed", it)
-                                        }.getOrDefault(false)
-                                    }
-                                } else false
+                                // Software HDR is intentionally absent from the capture pipeline.
+                                val softwareHdrApplied = false
                                 if (captureUseDeviceProcessing) {
                                     withContext(Dispatchers.Main) {
                                         processingLabel = "Xử lý ảnh gốc thiết bị · tối ưu tông sáng và chi tiết"
@@ -6777,7 +6727,7 @@ withContext(Dispatchers.Main.immediate) {
                                             applySoftwarePhotoEnhancement(
                                                 context,
                                                 saved,
-                                                softwareHdr = true,
+                                                softwareHdr = false,
                                                 uhdSharpening = true
                                             )
                                         }.onFailure {

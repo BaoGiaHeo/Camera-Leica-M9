@@ -45,6 +45,38 @@ class CameraGraphLeasePolicyTest {
     }
 
     @Test
+    fun zoomGestureKeepsCameraGraphBoundUntilGestureFinishes() {
+        assertTrue(
+            isCameraGraphBusy(
+                captureSubmissionInFlight = false,
+                capturePipelineInFlight = false,
+                burstMode = false,
+                processing = false,
+                multiFrameHoldActive = false,
+                nightShotCaptureInProgress = false,
+                livePhotoCaptureInProgress = false,
+                starTrailCaptureInProgress = false,
+                bracketCaptureActive = false,
+                zoomInteractionInFlight = true
+            )
+        )
+        assertFalse(
+            isCameraGraphBusy(
+                captureSubmissionInFlight = false,
+                capturePipelineInFlight = false,
+                burstMode = false,
+                processing = false,
+                multiFrameHoldActive = false,
+                nightShotCaptureInProgress = false,
+                livePhotoCaptureInProgress = false,
+                starTrailCaptureInProgress = false,
+                bracketCaptureActive = false,
+                zoomInteractionInFlight = false
+            )
+        )
+    }
+
+    @Test
     fun rebindCanResumeOnlyAfterAllLeasesAreReleased() {
         assertTrue(
             isCameraGraphBusy(

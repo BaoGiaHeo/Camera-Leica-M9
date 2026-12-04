@@ -2088,7 +2088,10 @@ fun CameraScreen(
             evIndex = 0
             camera?.let { active ->
                 runCatching {
-                    Camera2CameraControl.from(active.cameraControl).clearCaptureRequestOptions()
+                    // Reset only AE state. A global clear also removed CONTROL_ZOOM_RATIO,
+                    // AF, AWB, face-detection and other user controls during NightShot entry.
+                    applyAutoExposure(active)
+                    applyCameraAeLock(active, false)
                     active.cameraControl.setExposureCompensationIndex(0)
                 }
             }
@@ -2501,13 +2504,40 @@ fun CameraScreen(
             previewStreamState == PreviewView.StreamState.STREAMING &&
             previewView.width > 0 && previewView.height > 0
         ) {
-            runCatching { previewView.bitmap?.asImageBitmap() }
-                .getOrNull()
-                ?.let { frozenPreviewBitmap = it }
+            val snapshot = runCatching { previewView.bitmap }.getOrNull()
+            val usableSnapshot = snapshot?.let { bitmap ->
+                val x1 = (bitmap.width / 4).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+                val x2 = (bitmap.width / 2).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+                val x3 = ((bitmap.width * 3) / 4).coerceIn(0, (bitmap.width - 1).coerceAtLeast(0))
+                val y1 = (bitmap.height / 4).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+                val y2 = (bitmap.height / 2).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+                val y3 = ((bitmap.height * 3) / 4).coerceIn(0, (bitmap.height - 1).coerceAtLeast(0))
+                isUsablePreviewSnapshot(
+                    intArrayOf(
+                        bitmap.getPixel(x1, y1), bitmap.getPixel(x2, y1), bitmap.getPixel(x3, y1),
+                        bitmap.getPixel(x1, y2), bitmap.getPixel(x2, y2), bitmap.getPixel(x3, y2),
+                        bitmap.getPixel(x1, y3), bitmap.getPixel(x2, y3), bitmap.getPixel(x3, y3)
+                    )
+                )
+            } ?: false
+            if (usableSnapshot && snapshot != null) {
+                // Keep the last known real camera frame over the brief gap while a
+                // standalone optical lens is rebound. Never replace it with a black
+                // TextureView snapshot returned during a HAL stream interruption.
+                frozenPreviewBitmap = snapshot.asImageBitmap()
+            }
             android.util.Log.d(
                 "FUJI_PREVIEW_GAP",
-                "FROZEN_FRAME captured=${frozenPreviewBitmap != null} view=${previewView.width}x${previewView.height} bindGeneration=$cameraBindGeneration"
+                "FROZEN_FRAME captured=${usableSnapshot && snapshot != null} retainedPrevious=${frozenPreviewBitmap != null} " +
+                    "snapshotSize=${snapshot?.width ?: 0}x${snapshot?.height ?: 0} " +
+                    "view=${previewView.width}x${previewView.height} bindGeneration=$cameraBindGeneration"
             )
+            if (!usableSnapshot) {
+                android.util.Log.w(
+                    "FUJI_PREVIEW_GAP",
+                    "Ignored an empty/all-black PreviewView snapshot; preserving the last known visible frame."
+                )
+            }
         }
         val discoveredCamera2 = if (camera2Inventory.isNotEmpty()) {
             camera2Inventory
@@ -5728,24 +5758,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 captureUseSoftwareHdr -> "Đang xử lý Software HDR"
                                 else -> "Ảnh đang được xử lý"
                             }
-                            runCatching {
-                                if (!captureUsesMultiFrameStack) {
-                                    Camera2CameraControl.from(activeCamera.cameraControl).clearCaptureRequestOptions()
-                                }
-                                if (manualColorTempEnabled) applyManualWhiteBalance(activeCamera, manualColorTemp)
-                                if (manualFocus > 0f) applyManualFocus(activeCamera, manualFocus)
-                                // Clearing per-capture Camera2 options above also clears a
-                                // direct CONTROL_ZOOM_RATIO override. Reapply the user's zoom
-                                // before the preview continues after the still is captured.
-                                applyCameraZoomRatio(
-                                    camera = activeCamera,
-                                    requestedRatio = captureZoomPlan.cameraControlZoomRatio,
-                                    cameraXMinimum = captureZoomState?.minZoomRatio ?: 1f,
-                                    cameraXMaximum = captureZoomState?.maxZoomRatio ?: 1f,
-                                    camera2Minimum = activeCameraDetails?.controlZoomRatioMin,
-                                    camera2Maximum = activeCameraDetails?.controlZoomRatioMax
-                                )
-                            }
+                            // ImageCapture-specific still options are configured on its
+                            // CaptureRequest builder. Do not clear Camera2CameraControl here:
+                            // its options are persistent live-preview controls, including zoom,
+                            // manual focus, exposure, white balance and face-detection state.
+                            // Clearing them after every still caused a visible camera reset.
+                            android.util.Log.d(
+                                "FUJI_CAPTURE_CONTROL",
+                                "LIVE_OPTIONS_PRESERVED zoom=${zoomSel} multiFrame=$captureUsesMultiFrameStack"
+                            )
                             var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0
                             LunaDreamProcessingScope.launch {
@@ -7373,9 +7394,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         multiFrameRenderStarted = false
                         isProcessing = false
                         processingProgress = 0
-                        runCatching {
-                            camera?.let { Camera2CameraControl.from(it.cameraControl).clearCaptureRequestOptions() }
-                        }
+                        // releaseStackCaptureLocks() restores only temporary stack locks.
+                        // Preserve persistent Camera2 controls and the current zoom on errors.
                         localizedToast(context, "Lỗi chụp ảnh: ${exception.message}", Toast.LENGTH_LONG).show()
                     }
                 }
@@ -8897,8 +8917,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     manualColorTempEnabled = false
                                                     active?.let {
                                                         runCatching {
-                                                            Camera2CameraControl.from(it.cameraControl).clearCaptureRequestOptions()
+                                                            applyAutoExposure(it)
+                                                            applyCameraAeLock(it, false)
                                                             applyAutoWhiteBalance(it)
+                                                            if (manualFocus <= 0f && !focusLocked) applyAutoFocus(it)
                                                         }
                                                     }
 
@@ -9457,8 +9479,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
                                                     camera?.let { c ->
                                                         runCatching {
-                                                            Camera2CameraControl.from(c.cameraControl).clearCaptureRequestOptions()
+                                                            // Restore the requested controls individually; a global clear also
+                                                            // reset zoom and camera metadata requests unrelated to this Pro reset.
                                                             applyAutoExposure(c)
+                                                            applyCameraAeLock(c, false)
                                                             c.cameraControl.setExposureCompensationIndex(0)
                                                             applyAutoFocus(c)
                                                             applyAutoWhiteBalance(c)

@@ -2,7 +2,7 @@ package com.example.camui
 
 /**
  * A photographed-content rectangle is needed only when a high-resolution model must prove
- * that the final 50/108MP target belongs to the photo and not to a watermark footer.
+ * that the final 60MP target belongs to the photo and not to a watermark footer.
  * Ordinary captures are verified by the watermark marker and encoded pixel-region proof.
  */
 /** These labels represent the unmodified camera rendering, not a film-look transform. */
@@ -39,7 +39,7 @@ internal fun isWatermarkFinalizationVerified(
 
 /**
  * An already-finalized JPEG may be reused only when no new film-look pass is requested.
- * Marker/pixel proof is enough for ordinary photos; LunaDream/Night Shot also require
+ * Marker/pixel proof is enough for ordinary photos; Nova 1/Night Shot also require
  * their content rectangle when the caller is enforcing the high-resolution MP target.
  */
 internal fun canReuseExistingFinalizedPhoto(

@@ -54,9 +54,9 @@ internal object LunaNovaCapturePolicy {
             !livePhotoEnabled &&
             !oemExtensionActive
 
-    fun shouldRejectRawDreamFormatMismatch(
+    fun shouldRejectRawNovaFormatMismatch(
         cameraMode: String,
-        rawDreamSelected: Boolean,
+        rawNovaSelected: Boolean,
         imageCaptureUsesRawJpeg: Boolean
     ): Boolean =
         cameraMode == "Pro" && rawDreamSelected && !imageCaptureUsesRawJpeg

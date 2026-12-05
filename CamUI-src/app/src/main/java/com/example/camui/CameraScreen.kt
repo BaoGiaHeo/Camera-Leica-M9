@@ -10356,7 +10356,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
             val uiEvMin = ((evRange?.lower ?: -9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtMost(-1f)
             val uiEvMax = ((evRange?.upper ?: 9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtLeast(1f)
-            val uiLunaLabel = if (lunaNovaMode == "nova1") "NOVA 1 · 60MP" else null
+            val uiNovaLabel = if (lunaNovaMode == "nova1") "NOVA 1 · 60MP" else null
             var remainingShotsEstimate by remember { mutableIntStateOf(-1) }
             LaunchedEffect(lunaNovaMode, nightShotMode, rawCaptureMode) {
                 while (true) {
@@ -10398,7 +10398,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 albumThumbnail = latestAlbumThumbnail,
                 isProcessing = isProcessing,
                 kelvin01 = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
-                lunaSummary = if (lunaNovaMode == "off") "Original" else "Luna Nova 1 · 60MP",
+                novaSummary = if (lunaNovaMode == "off") "Original" else "Luna Nova 1 · 60MP",
                 cameraSummary = cameraStatusLines,
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
@@ -10439,7 +10439,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
                 filterOn = filterDialogVisible || activeFilter != "None",
-                lunaLabel = uiLunaLabel,
+                novaLabel = uiNovaLabel,
                 busy = isProcessing,
                 leafOn = uiLeafEnabled,
                 afX = if (focusReticleVisible && !xPro3ModeEnabled) uiAfX else -2f,
@@ -10702,7 +10702,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     filterDialogVisible = !filterDialogVisible
                     CrashContextDiagnostics.recordUiEvent("FILM_FILTER_PANEL_TOGGLE visible=${filterDialogVisible}")
                 },
-                onLuna = {
+                onNova = {
                     when {
                         livePhotoEnabled -> localizedToast(
                             context,

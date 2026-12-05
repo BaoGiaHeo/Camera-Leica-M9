@@ -84,14 +84,15 @@ internal fun XHalfModeUi(
     BoxWithConstraints(modifier.fillMaxSize()) {
         val baseDensity = androidx.compose.ui.platform.LocalDensity.current
         val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-        val scale = CameraUiAdaptiveScalePolicy.calculate(
+        val adaptiveScale = CameraUiAdaptiveScalePolicy.calculate(
             availableWidthDp = maxWidth.value,
             availableHeightDp = maxHeight.value,
             smallestScreenWidthDp = configuration.smallestScreenWidthDp,
             densityDpi = configuration.densityDpi,
             designWidthDp = 1536f,
             designHeightDp = 688f
-        ).geometryScale
+        )
+        val scale = adaptiveScale.geometryScale
         val canvasWidth = 1536.dp * scale
         val canvasHeight = 688.dp * scale
         val insetX = (maxWidth - canvasWidth) / 2f
@@ -100,6 +101,13 @@ internal fun XHalfModeUi(
         Box(
             Modifier.offset(insetX, insetY).size(canvasWidth, canvasHeight)
         ) {
+            androidx.compose.runtime.CompositionLocalProvider(
+                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
+                    density = baseDensity.density * scale,
+                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / scale)
+                )
+            ) {
+                Box(Modifier.fillMaxSize()) {
             Box(
                 Modifier.fillMaxSize()
                     .background(Brush.verticalGradient(listOf(Color(0xFF080B0C), Color(0xFF1B2021), Color(0xFF07090A))))
@@ -256,6 +264,8 @@ internal fun XHalfModeUi(
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
                 Text("FUJIFILM X HALF", color = Color(0xFFDDE4DF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+            }
+                }
             }
         }
     }

@@ -28,3 +28,4 @@ FujiFilm Mode is an Android camera application using Kotlin, Jetpack Compose, Ca
 - The 6.6.9 verification workflow is configured to run the Nova native CMake build, JVM unit tests, Android test-source compilation and `assembleDebug`. This validates compilation/package linkage, not camera behavior on a physical device; use the Actions run linked from the PR for the current result.
 
 See [RELEASE_NOTES_6.6.9.md](RELEASE_NOTES_6.6.9.md) for the detailed feature inventory and exact filter/resource counts.
+- **Release gate:** Do not publish 6.6.9 until Nova 1 passes native CMake, JVM tests, Android test-source compilation, `assembleDebug`, and physical-device capture/output checks.

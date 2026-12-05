@@ -161,7 +161,7 @@ internal fun LunaNovaBottomSheet(
                                 verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 Text("NIGHT SHOT", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                Text("Chế độ chụp đêm riêng; không dùng LunaDream. Chọn thời lượng bên dưới.", color = Color(0xFFAFC0C3), fontSize = 11.sp, lineHeight = 16.sp)
+                                Text("Chế độ chụp đêm riêng với pipeline độc lập, không dùng Nova 1. Chọn thời lượng bên dưới.", color = Color(0xFFAFC0C3), fontSize = 11.sp, lineHeight = 16.sp)
                                 Spacer(Modifier.weight(1f))
                                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     listOf(3, 5, 10).forEach { seconds ->
@@ -190,7 +190,7 @@ internal fun LunaNovaBottomSheet(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text(
-                            "ONE MODEL · NOVA 1 · 60MP",
+                            "LunaDream has been replaced by Luna Nova 1",
                             color = Color(0xFF94A8AC), fontSize = 10.sp, fontWeight = FontWeight.Medium
                         )
                     }

@@ -14,17 +14,17 @@ FujiFilm Mode is an Android camera application using Kotlin, Jetpack Compose, Ca
 ## Main feature groups
 
 - Photo / Pro camera, Camera2 hardware scanner, camera and lens metadata, optical/digital zoom, AF/face-eye tracking, manual exposure/focus controls and viewfinder tools.
-- JPEG, RAW/DNG, Luna Nova 1 (multi-frame JPEG, 60MP output target), Night Shot, Star Trails, burst and Live Photo paths, subject to hardware capability and mode compatibility.
+- JPEG, RAW/DNG, RawDream 2.0, LunaDream 1.0/2.0, Night Shot, Star Trails, burst and Live Photo paths, subject to hardware capability and mode compatibility.
 - 95 app-authored film looks with live preview and final-photo application; optional licensed LUT resource-pack import and a Fujifilm-only Half Mode.
 - Watermark Studio with native layouts, configurable EXIF/location/text fields and optional licensed watermark templates.
 - Capture diagnostics, crash reports, backup/restore, camera hardware inventory and UI/sound/haptic customization.
-- Luna Nova JNI/C++ engine connected to the Nova 1 shutter path; Nova failures reject processed output rather than falling back to a legacy processor.
+- Luna Nova JNI/C++ engine embedded as a callable source module, but not yet connected to the active shutter path.
 
 ## Important resource and validation notes
 
 - The 296 licensed camera recipes are a reference catalog; the source marks many as needing a native adapter and they are **not 296 active filters**.
 - The 85 licensed watermark templates and extra licensed LUT assets require their complete licensed ZIP pack to be imported. The pack payload is not committed in this branch.
 - HDR conversion LUTs are excluded. Ultra HDR / HDR capture requests are disabled in the current capture path.
-- Current source-fix CI passed Kotlin compile, JVM unit tests and instrumentation-test source compilation. It did not build an APK, run device instrumentation or compile the Luna Nova native CMake target.
+- The 6.6.9 verification workflow is configured to run the Nova native CMake build, JVM unit tests, Android test-source compilation and `assembleDebug`. This validates compilation/package linkage, not camera behavior on a physical device; use the Actions run linked from the PR for the current result.
 
 See [RELEASE_NOTES_6.6.9.md](RELEASE_NOTES_6.6.9.md) for the detailed feature inventory and exact filter/resource counts.

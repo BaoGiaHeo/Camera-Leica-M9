@@ -1367,6 +1367,9 @@ fun CameraScreen(
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }
     val shutterEffectProgress = remember { Animatable(0f) }
+    // Persistent last-good camera frame is separate from the temporary LunaDream/Night
+    // processing freeze, which is cleared when its animation completes.
+    var lastGoodPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var frozenPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var previewFreezeEffect by remember { mutableStateOf("off") }
     var previewFreezeVisible by remember { mutableStateOf(false) }
@@ -2587,7 +2590,10 @@ fun CameraScreen(
                     }.getOrNull()
                 }
                 bitmap?.takeIf { !it.isRecycled }?.recycle()
-                if (retainedFrame != null) frozenPreviewBitmap = retainedFrame
+                if (retainedFrame != null) {
+                    lastGoodPreviewBitmap = retainedFrame
+                    frozenPreviewBitmap = retainedFrame
+                }
                 previewLiveFrameValidated = true
                 return@LaunchedEffect
             }
@@ -2700,7 +2706,13 @@ fun CameraScreen(
         } ?: false
 
         if (usableSnapshot && snapshot != null) {
-            frozenPreviewBitmap = snapshot.asImageBitmap()
+            val retained = snapshot.asImageBitmap()
+            lastGoodPreviewBitmap = retained
+            frozenPreviewBitmap = retained
+        } else {
+            // If the SurfaceTexture already went black before the shutter callback could
+            // take a fresh snapshot, fall back to the last two-frame-validated camera image.
+            lastGoodPreviewBitmap?.let { frozenPreviewBitmap = it }
         }
         android.util.Log.d(
             "FUJI_PREVIEW_GAP",

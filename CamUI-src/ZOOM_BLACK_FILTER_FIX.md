@@ -32,7 +32,12 @@ At the release boundary a standalone tele lens can remain at its minimum native 
 
 This preserves the same LUT, tone roll-off, saturation, contrast, highlights/shadows, chroma and spatial denoise/sharpen equations; only an invariant calculation is moved out of the per-pixel loop. Expected CPU savings are not quantified because no device benchmark has been run.
 
-### 4. Filter/export diagnostics
+### 4. Shutter / preview black-frame fallback
+`CameraScreen.kt` now promotes a bitmap to the persistent last-good preview cache only after two consecutive readable PreviewView frames pass the existing black-frame test. The cache is separate from the temporary LunaDream/Night Shot processing freeze, so those animations can clear their own overlay without destroying the last-known-good frame. If the shutter-time snapshot is already black, the callback keeps the last verified frame available while CameraX/Camera2 resumes the live preview.
+
+The live validation effect no longer uses `frozenPreviewBitmap` as a restart key. This prevents assigning the saved snapshot from restarting its own validation coroutine.
+
+### 5. Filter/export diagnostics
 `WatermarkFinalizer.kt` logs:
 - `STAGE` duration for filter, watermark, JPEG encode and file-write callbacks,
 - `TIMING preflightMs / renderMs`,
@@ -40,7 +45,7 @@ This preserves the same LUT, tone roll-off, saturation, contrast, highlights/sha
 
 The full watermark-only retry is included in render time. This instruments remaining latency; it does not claim to optimize every stage.
 
-### 5. Tests added
+### 6. Tests added
 - `ZoomRouteHysteresisTest.kt`: tele route hand-off and release hysteresis.
 - `DigitalZoomPreviewEffectTest.kt`: invalid zoom readings, transient 1x, pending-release cancellation, immediate clear.
 

@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
+import java.util.zip.ZipInputStream
 
 plugins {
     id("com.android.application")
@@ -61,6 +62,7 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
+        prefab = true
     }
 
     androidResources {
@@ -74,6 +76,40 @@ android {
         }
     }
 }
+
+// Extract the bundled Luna Nova native sources before AGP configures CMake.
+// The archive is base64 text so the source payload remains UTF-8 in Git.
+val lunaNovaArchive = layout.projectDirectory.file(
+    "src/main/cpp/luna_nova_native_sources.zip.b64"
+).asFile
+val lunaNovaGeneratedCppDir = layout.buildDirectory
+    .dir("generated/lunanova-native/cpp").get().asFile
+check(lunaNovaArchive.isFile) {
+    "Luna Nova native source archive is missing: ${lunaNovaArchive.absolutePath}"
+}
+val lunaNovaZipBytes = Base64.getMimeDecoder().decode(
+    lunaNovaArchive.readText(Charsets.US_ASCII)
+)
+lunaNovaGeneratedCppDir.mkdirs()
+val lunaNovaExpectedSources = setOf("luna_nova.cpp", "luna_nova.h", "jni_bridge.cpp")
+val lunaNovaExtractedSources = mutableSetOf<String>()
+ZipInputStream(ByteArrayInputStream(lunaNovaZipBytes)).use { zip ->
+    while (true) {
+        val entry = zip.nextEntry ?: break
+        require(entry.name in lunaNovaExpectedSources) {
+            "Unexpected path in Luna Nova native source archive: ${entry.name}"
+        }
+        val destination = lunaNovaGeneratedCppDir.resolve(entry.name)
+        destination.parentFile.mkdirs()
+        destination.outputStream().use { output -> zip.copyTo(output) }
+        lunaNovaExtractedSources += entry.name
+        zip.closeEntry()
+    }
+}
+check(lunaNovaExtractedSources == lunaNovaExpectedSources) {
+    "Luna Nova native source archive is incomplete: ${lunaNovaExpectedSources - lunaNovaExtractedSources}"
+}
+
 
 
 val kk7FontSource = layout.projectDirectory.file("src/main/assets/fonts/vcr_osd_mono_kk7.ttf.gz")
@@ -2253,6 +2289,7 @@ kotlin {
 }
 
 dependencies {
+    implementation("org.opencv:opencv:4.10.0")
     implementation("com.google.mlkit:face-detection:16.1.7")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")

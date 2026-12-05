@@ -1407,12 +1407,12 @@ fun CameraScreen(
     var lunaNovaMode by remember {
         mutableStateOf(
             LunaNovaCapturePolicy.normalizeMode(
-                appPrefs.getString("lunanova_mode", appPrefs.getString("lunanova_mode", "off"))
+                appPrefs.getString("lunanova_mode", appPrefs.getString("lunadream_mode", "off"))
             )
         )
     }
     LaunchedEffect(lunaNovaMode) {
-        appPrefs.edit().putString("lunanova_mode", lunaNovaMode).remove("lunanova_mode").apply()
+        appPrefs.edit().putString("lunanova_mode", lunaNovaMode).remove("lunadream_mode").apply()
     }
     LaunchedEffect(Unit) {
         val filterPrefs = preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
@@ -5602,7 +5602,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1
             val novaJpegCaptureAllowed = LunaNovaCapturePolicy.supportsStackedJpegCapture(
                 cameraMode = mode,
-                imageCaptureUsesRaw = captureRawOnly,
+                // Nova 1 is JPEG-only; reject both RAW and RAW+JPEG output formats.
+                imageCaptureUsesRaw = capture.outputFormat != ImageCapture.OUTPUT_FORMAT_JPEG,
                 ultraHdr = captureIsUltraHdr,
                 burstMode = burstMode,
                 hdrBracketMode = hdrBracketMode,

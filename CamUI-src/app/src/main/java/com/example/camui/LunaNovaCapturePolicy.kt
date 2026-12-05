@@ -12,7 +12,10 @@ internal object LunaNovaCapturePolicy {
     const val OUTPUT_PIXELS = 60_000_000L
 
     fun normalizeMode(value: String?): String = when (value?.lowercase()?.trim()) {
-        MODE_NOVA_1, "luna10", "luna20", "luna25", "luna30", "luna3", "1.0", "2.0", "3.0" ->
+        MODE_NOVA_1,
+        // One-time preference migration only; these IDs never select a legacy processor.
+        "luna10", "luna15", "luna20", "luna25", "luna26", "luna30", "luna3",
+        "luna1.0", "luna1.5", "luna2.0", "luna3.0", "1.0", "1.5", "2.0", "3.0" ->
             MODE_NOVA_1
         else -> MODE_OFF
     }

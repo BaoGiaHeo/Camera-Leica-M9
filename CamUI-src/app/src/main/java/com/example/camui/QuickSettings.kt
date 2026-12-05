@@ -80,7 +80,7 @@ fun QuickPanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        if (nativeImageProcessingEnabled) "ĐANG BẬT · ISP/OEM" else "ĐANG TẮT · LUNADREAM CÓ THỂ DÙNG",
+                        if (nativeImageProcessingEnabled) "ĐANG BẬT · ISP/OEM" else "ĐANG TẮT · NOVA 1 CÓ THỂ DÙNG",
                         color = FujiSkin.lcdGreen,
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Bold

@@ -1,6 +1,6 @@
 package com.example.camui
 
-/** Night Shot uses the shared LunaDream 2.0 fusion stack with a fixed eight-frame cap. */
+/** Night Shot owns a separate merge pipeline and a fixed eight-frame capture cap. */
 internal object NightShotFramePlan {
     const val FRAME_COUNT = 8
 

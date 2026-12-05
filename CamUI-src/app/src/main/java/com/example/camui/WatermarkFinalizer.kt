@@ -30,6 +30,10 @@ internal object WatermarkFinalizer {
         filterPresetOverride: String? = null
     ): Boolean {
         val startedAtMs = SystemClock.elapsedRealtime()
+        val stageTimingCallback: (String, Long) -> Unit = { stage, durationMs ->
+            Log.i(TAG, "STAGE stage=$stage durationMs=$durationMs uri=$uri")
+            onStageDuration?.invoke(stage, durationMs)
+        }
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
@@ -109,7 +113,7 @@ internal object WatermarkFinalizer {
                 preservePhotoAspectRatio = true,
                 applyFilter = applyFilter,
                 captureTimestampMillis = captureTimestampMillis,
-                onStageDuration = onStageDuration,
+                onStageDuration = stageTimingCallback,
                 onFilterCommitted = filterCommitCallback,
                 forceSkipWatermark = forceSkipWatermark,
                 filterPresetOverride = selectedFilter
@@ -118,13 +122,6 @@ internal object WatermarkFinalizer {
             Log.e(TAG, "Watermark/filter finalizer failed for $uri", it)
         }.getOrDefault(false)
 
-        val renderFinishedAtMs = SystemClock.elapsedRealtime()
-        Log.i(
-            TAG,
-            "TIMING preflightMs=${renderStartedAtMs - startedAtMs} " +
-                "renderMs=${renderFinishedAtMs - renderStartedAtMs} " +
-                "filterRequested=$filterRequested rendered=$rendered"
-        )
         var actual = ImageSink.readWatermarkMarker(context, uri)
         // A missing/custom LUT must not suppress the watermark itself. Retry watermark-only
         // only when the first attempt failed before changing the final JPEG/EXIF marker.
@@ -141,7 +138,7 @@ internal object WatermarkFinalizer {
                     preservePhotoAspectRatio = true,
                     applyFilter = false,
                     captureTimestampMillis = captureTimestampMillis,
-                    onStageDuration = onStageDuration,
+                    onStageDuration = stageTimingCallback,
                     onFilterCommitted = filterCommitCallback,
                     forceSkipWatermark = false,
                     filterPresetOverride = selectedFilter
@@ -151,6 +148,15 @@ internal object WatermarkFinalizer {
             }.getOrDefault(false)
             actual = ImageSink.readWatermarkMarker(context, uri)
         }
+        // Include the watermark-only retry in the render duration so diagnostics
+        // reflect the full work done before final marker/pixel verification.
+        val renderFinishedAtMs = SystemClock.elapsedRealtime()
+        Log.i(
+            TAG,
+            "TIMING preflightMs=${renderStartedAtMs - startedAtMs} " +
+                "renderMs=${renderFinishedAtMs - renderStartedAtMs} " +
+                "filterRequested=$filterRequested rendered=$rendered"
+        )
         // A successful applyCameraWatermark() means ImageSink.write() has already
         // reopened the just-published JPEG and verified its watermark pixel region
         // before writing FM-WM=1. Avoid decoding and sampling that same region again.

@@ -3454,6 +3454,7 @@ private fun applyColorPipelinePixel(
     blue: Float,
     cube: CubeLut?,
     params: ColorPipelineParams,
+    exposureMultiplier: Float,
     lutSample: FloatArray,
     output: FloatArray
 ) {
@@ -3473,8 +3474,7 @@ private fun applyColorPipelinePixel(
     // The vertical Tone Pad axis is exposure in EV with a high-luminance roll-off.
     val lumaBeforeExposure = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
     val highlightRollOff = ((lumaBeforeExposure - 0.55f) / 0.45f).coerceIn(0f, 1f)
-    val exposure = Math.pow(2.0, params.toneY.toDouble()).toFloat()
-    val appliedExposure = 1f + (exposure - 1f) * (1f - 0.75f * highlightRollOff)
+    val appliedExposure = 1f + (exposureMultiplier - 1f) * (1f - 0.75f * highlightRollOff)
     r *= appliedExposure
     g *= appliedExposure
     b *= appliedExposure
@@ -3526,6 +3526,11 @@ private fun applyCameraLookPixels(
     ) return false
 
     val params = ColorPipelineParams.from(context, preset)
+    // ToneY is constant for the entire still. Calculate its EV multiplier once,
+    // rather than running the relatively expensive double-precision pow() for each
+    // pixel (millions of times on a full-resolution JPEG). This preserves the exact
+    // same Float result and does not change the tone/LUT algorithm.
+    val exposureMultiplier = Math.pow(2.0, params.toneY.toDouble()).toFloat()
     val width = bitmap.width
     val height = bitmap.height
     val radius = params.spatialRadius(width, height)
@@ -3558,6 +3563,7 @@ private fun applyCameraLookPixels(
                 AndroidColor.blue(pixel) / 255f,
                 cube,
                 params,
+                exposureMultiplier,
                 lutSample,
                 transformed
             )

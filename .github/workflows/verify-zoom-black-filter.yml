@@ -51,4 +51,4 @@ jobs:
 
       - name: Build native camera libraries, run JVM unit tests and compile instrumentation tests
         working-directory: CamUI-src
-        run: gradle :app:externalNativeBuildDebug :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin --stacktrace
+        run: gradle :app:externalNativeBuildDebug :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug --stacktrace

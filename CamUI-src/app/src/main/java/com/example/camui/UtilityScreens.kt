@@ -533,7 +533,7 @@ fun ToolboxScreen(
                 .apply()
         }
         UtilitySectionTitle("Camera Presets")
-        Text("Lưu và nạp nhanh tỉ lệ, zoom, EV, bộ lọc, HDR, NightShotMode, RAW và cấu hình LunaDream.",
+        Text("Lưu và nạp nhanh tỉ lệ, zoom, EV, bộ lọc, HDR, NightShotMode, RAW và cấu hình Luna Nova 1.",
             color = CamColors.Sub, fontSize = 11.sp,
             modifier = Modifier.padding(bottom = 8.dp))
         listOf("A", "B", "C").forEach { slot ->
@@ -1486,7 +1486,7 @@ private fun decodeRawPixelBitmap(context: Context, uri: Uri): Bitmap? {
     }
 }
 
-/** RGB_565 watermark surface halves the working-set size on 50–108MP LunaDream images. */
+/** RGB_565 watermark surface halves the working-set size on high-resolution multi-frame images. */
 private fun decodeWatermarkPixelBitmap(context: Context, uri: Uri): Bitmap? {
     val options = BitmapFactory.Options().apply {
         inPreferredConfig = Bitmap.Config.RGB_565
@@ -3985,7 +3985,7 @@ fun applyCameraWatermark(
         nightShotMode = preferences.getString("nightshot_mode", "off"),
         storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
         cameraMode = preferences.getString("camera_mode", "Pro"),
-        lunaDreamMode = preferences.getString("lunadream_mode", "off")
+        lunaDreamMode = preferences.getString("lunanova_mode", "off")
     )
     val toneOnlyRequested = nightShotTonePadActive && run {
         val padIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
@@ -4289,7 +4289,7 @@ fun applyCameraWatermark(
             val watermarkBackgroundColor = licensedRenderPlan?.verificationBackgroundColor
                 ?: watermarkVerificationBackgroundColor(settings.layout, settings.invert)
             // The final JPEG may include a footer or outer margin. Persist the exact
-            // source-photo rectangle so LunaDream can budget model megapixels for the
+            // source-photo rectangle so multi-frame output can budget megapixels for the
             // photograph itself while accounting separately for the added watermark canvas.
             val photoSourceRect = licensedRenderPlan?.photoContentRect ?: android.graphics.Rect(
                 geometry.photoRect.left.roundToInt(),

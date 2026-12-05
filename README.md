@@ -14,11 +14,11 @@ FujiFilm Mode is an Android camera application using Kotlin, Jetpack Compose, Ca
 ## Main feature groups
 
 - Photo / Pro camera, Camera2 hardware scanner, camera and lens metadata, optical/digital zoom, AF/face-eye tracking, manual exposure/focus controls and viewfinder tools.
-- JPEG, RAW/DNG, RawDream 2.0, LunaDream 1.0/2.0, Night Shot, Star Trails, burst and Live Photo paths, subject to hardware capability and mode compatibility.
+- JPEG, RAW/DNG, Luna Nova 1 (multi-frame JPEG, 60MP output target), Night Shot, Star Trails, burst and Live Photo paths, subject to hardware capability and mode compatibility.
 - 95 app-authored film looks with live preview and final-photo application; optional licensed LUT resource-pack import and a Fujifilm-only Half Mode.
 - Watermark Studio with native layouts, configurable EXIF/location/text fields and optional licensed watermark templates.
 - Capture diagnostics, crash reports, backup/restore, camera hardware inventory and UI/sound/haptic customization.
-- Luna Nova JNI/C++ engine embedded as a callable source module, but not yet connected to the active shutter path.
+- Luna Nova JNI/C++ engine connected to the Nova 1 shutter path; Nova failures reject processed output rather than falling back to a legacy processor.
 
 ## Important resource and validation notes
 

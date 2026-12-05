@@ -387,7 +387,7 @@ private fun SettingsDetailPage(
     var rawCaptureMode by remember {
         mutableStateOf(
             when (prefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
-                "raw_plus", "raw_dream" -> "raw_dream"
+                "raw_plus", "raw_dream", "raw" -> "raw"
                 "raw" -> "raw"
                 else -> "jpeg"
             }
@@ -1058,7 +1058,7 @@ var nightShotMode by remember {
                 Spacer(Modifier.height(8.dp))
                 SectionTitle("Chụp RAW")
                 Text(
-                    "RAW lưu DNG gốc theo dữ liệu cảm biến. RawDream 2.0 chụp đồng thời DNG và JPEG; JPEG được căn chỉnh, ghép đa khung, khử nhiễu và phục hồi chi tiết bằng LunaDream 2.0, đầu ra mục tiêu 108MP. RawDream 2.0 không kết hợp NightShotMode, Star Trails, Burst hoặc Bracketing. Nếu camera không hỗ trợ đồng thời RAW + JPEG, ứng dụng báo lỗi và không tự chuyển sang JPEG thường.",
+                    "RAW lưu DNG gốc theo dữ liệu cảm biến. Luna Nova 1 là chế độ JPEG đa khung riêng với mục tiêu 60MP; Nova không xử lý RAW hoặc RAW+JPEG. Khi Nova 1 đang bật, hãy chuyển định dạng chụp về JPEG. Nếu định dạng hoặc chế độ không tương thích, ứng dụng báo lỗi thay vì tự chuyển sang bộ xử lý khác.",
                     color = CamColors.Sub, fontSize = 10.sp, lineHeight = 14.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 9.dp)
                 )
@@ -1066,7 +1066,7 @@ var nightShotMode by remember {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    listOf("JPEG" to "jpeg", "RAW" to "raw", "RawDream 2.0" to "raw_dream").forEach { (label, value) ->
+                    listOf("JPEG" to "jpeg", "RAW" to "raw").forEach { (label, value) ->
                         FujiChip(label, rawCaptureMode == value, {
                             rawCaptureMode = value
                             prefs.edit().putString("raw_capture_mode", value).apply()

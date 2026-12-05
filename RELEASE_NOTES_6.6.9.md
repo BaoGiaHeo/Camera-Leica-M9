@@ -53,25 +53,26 @@ This document describes what is present in the 6.6.9 source branch. Hardware-dep
 - Image quality and aspect ratio follow the camera output formats actually exposed by the device.
 - Shared finalization path applies the selected look and watermark before gallery publication.
 
-### RAW
-- Native RAW/DNG capture when the selected camera exposes the required RAW format.
-- RAW-only and RAW+JPEG / RawDream 2.0 paths are distinguished.
-- RawDream 2.0 captures DNG and JPEG together; the JPEG stack has a 108 MP target in the current policy. It does not combine with Night Shot, Star Trails, burst or bracketing.
+### RAW / DNG
+- Native RAW/DNG capture remains a separate sensor-output path when the selected camera exposes the required format.
+- The former RawDream 2.0 selection is removed because its processing contract depended on the legacy LunaDream processor.
+- Nova 1 does not process RAW-only or RAW+JPEG captures; it accepts ordinary JPEG only.
 - A RAW capability/format mismatch is reported rather than silently substituting ordinary JPEG.
 
-### LunaDream
-- The visible processing-mode controller contains LunaDream 1.0 and LunaDream 2.0, plus compatibility normalization for older saved IDs.
-- LunaDream 1.0: five-frame capture policy and 50 MP JPEG output target.
-- LunaDream 2.0: eight-frame capture policy and 108 MP JPEG output target.
-- The source also contains the internal LunaDream 2.6.2 tiled quality processor. It estimates luminance-dependent noise and performs multi-scale luma detail restoration/chroma-noise reduction in 256-pixel tiles with a 20-pixel halo. This is an internal processing stage, not a separately selectable 2.6.2 camera mode.
-- The high-resolution stack/export path validates frame count, dimensions, orientation, output pixel count, filter/watermark completion and final JPEG before publication.
-- No model substitution is intended when the selected processing path fails.
+### Luna Nova 1
+- Nova 1 is the **only** selectable multi-frame model. The old LunaDream 1.0 / 1.5 / 2.0 / 2.6 / 3.0 processing modes and their runtime processors are removed from the active app source.
+- Capture collects up to eight same-exposure JPEG frames and requires at least five valid frames before native fusion.
+- The Kotlin capture processor converts captured JPEG frames into YUV 4:2:0 and passes them to the bundled JNI/C++ Luna Nova engine.
+- The native processing path performs frame alignment/fusion, motion-aware ghost rejection, denoising and detail restoration. It does not use HDR or exposure bracketing.
+- The final JPEG output target is 60,000,000 pixels through the shared tiled encoder. The app verifies the photographed content region and rejects undersized or invalid output before publication.
+- Nova 1 is JPEG-only. RAW/DNG remains separate. A failed Nova operation does not fall back to old LunaDream code, another processor or an unprocessed image reported as success.
+- Legacy preference IDs are accepted only during one-time settings migration to `lunanova_mode=nova1`; the legacy preference key is then removed.
 
 ### Night Shot
 - Separate Pro-mode multi-frame capture/merge path.
 - Fixed eight-frame cap; settings expose 3 / 5 / 10 second capture durations and an 8 FPS target when the camera can sustain it. Actual rate depends on exposure duration, sensor and HAL limits.
 - Own alignment/merge path, with optional Milky Way / sky-alignment branch.
-- Night Shot frame fusion is separate from the LunaDream mode selection; the current source has a dedicated Night Shot merge mode.
+- Night Shot remains a separate mode with its own capture and merge pipeline; it is not an alias for Nova 1.
 
 ### Star Trails
 - Long-exposure multi-frame path with 1 / 2 / 4 / 8 second per-frame settings on supported hardware.
@@ -84,7 +85,7 @@ This document describes what is present in the 6.6.9 source branch. Hardware-dep
 
 ### HDR status
 - HDR-related switches/legacy state exist in Settings, but the current CameraScreen capture path sets `hdrCaptureRequested = false`; Ultra HDR is hidden and forcibly disabled.
-- The multi-frame LunaDream capture policy uses same-exposure frames and does not request HDR capture.
+- Nova 1 uses same-exposure JPEG frames and never requests HDR or exposure bracketing.
 - The licensed LUT import policy excludes HDR-conversion LUTs.
 - Therefore HDR/Ultra HDR should not be advertised as an active, verified 6.6.9 capture feature.
 
@@ -154,18 +155,18 @@ These app-authored looks are approximations of their named film/camera aesthetic
 - Crash capture/report surfaces are present.
 - Thermal/battery and frame/jank policy classes are present; actual thermal behavior is device/OS dependent.
 
-## 7. Luna Nova engine status
+## 7. Luna Nova 1 engine
 
-- The separate Luna Nova Kotlin + JNI + C++ source was added under `com.luna.nova`.
-- Native C++ source archive includes `luna_nova.cpp`, `luna_nova.h` and `jni_bridge.cpp`; Gradle extracts these into the generated C++ source folder.
-- OpenCV Android 4.10.0 AAR / Prefab is declared and a separate CMake target named `luna_nova` is defined; it does not replace the existing Fuji JPEG/tile native library.
-- The Luna Nova wrapper exposes a session that accepts YUV_420_888 frames and produces a Bitmap through JNI.
-- **The Luna Nova engine is not wired to the shutter/capture flow or selected as an active user mode in 6.6.9.** Existing LunaDream and Night Shot paths remain present in this source. The native target has not yet been verified by a CMake/NDK build in the current CI pass.
+- Native Kotlin/JNI wrapper: `com.luna.nova.LunaNova`.
+- Gradle extracts the bundled C++ sources (`luna_nova.cpp`, `luna_nova.h`, `jni_bridge.cpp`) and CMake links the dedicated `luna_nova` target with OpenCV Android 4.10.0.
+- CameraScreen routes Nova 1 captures into `LunaNovaCaptureProcessor`; the result then enters the shared tiled JPEG output path with a strict 60MP target and output verification.
+- The old processor classes, old mode controller, old self-test and LunaDream-specific test matrix have been removed from the active release source and test suite. Night Shot retains its independent processor.
+- The 60MP value is the validated JPEG output target after the tiled output stage, not a claim that the sensor natively captured 60MP.
 
-## 8. Current source-fix validation (not an APK release)
+## 8. Nova 1 build and validation
 
-- CI run: https://github.com/BaoGiaHeo/Camera-Leica-M9/actions/runs/47530437297
-- Passed: `compileDebugKotlin`, `compileDebugJavaWithJavac`, `compileDebugAndroidTestKotlin` and `testDebugUnitTest` (Gradle reported `BUILD SUCCESSFUL`).
-- The CI workflow does **not** run `assembleDebug`, does not run instrumentation tests on an emulator/device and does not compile the native CMake target.
-- No APK was generated by this validation run.
-- Zoom/shutter black-screen and thermal behavior still require testing on the actual target phone. Passing source CI is not proof that hardware camera gaps are gone.
+- CI workflow: `.github/workflows/verify-zoom-black-filter.yml`.
+- Required tasks: `externalNativeBuildDebug`, JVM unit tests, Android test-source compilation and `assembleDebug`.
+- The workflow validates Kotlin compilation, native CMake/NDK linkage and debug APK packaging. It does not execute instrumentation tests on a physical phone.
+- CI result for the Nova 1 replacement commit: pending. A successful compile/package check is not proof of real-camera quality, motion rejection, thermal stability or gallery behavior.
+- Physical-device validation remains required for captured frame count, final 60MP photo-content pixels, EXIF/orientation, watermark/filter completion and rejection when Nova cannot finish.

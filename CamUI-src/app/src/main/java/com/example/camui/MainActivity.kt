@@ -224,13 +224,13 @@ class MainActivity : AppCompatActivity() {
                 .putFloat("preferred_refresh_rate", selectedMode.refreshRate)
                 .apply()
             android.util.Log.i(
-                "LUNADREAM_DISPLAY",
+                "FUJI_DISPLAY",
                 "Thermal policy status=$thermalStatus constrained=$thermallyConstrained " +
                     "requested=${selectedMode.refreshRate}Hz at ${selectedMode.physicalWidth}x${selectedMode.physicalHeight}"
             )
         }.onFailure {
             android.util.Log.w(
-                "LUNADREAM_DISPLAY",
+                "FUJI_DISPLAY",
                 "Could not apply thermal-aware display mode; using system default",
                 it
             )
@@ -302,6 +302,17 @@ class MainActivity : AppCompatActivity() {
         )
         android.util.Log.i("FUJI_SCREEN_PROFILE", ScreenProfile.read(this).diagnosticLine())
         val settingsPrefs = getSharedPreferences("fujifilm_settings", MODE_PRIVATE)
+        // Migrate all retired LunaDream IDs to the one supported Nova 1 mode.
+        // The legacy key is removed after this one-time value conversion.
+        val storedNovaMode = settingsPrefs.getString("lunanova_mode", null)
+        val legacyDreamMode = settingsPrefs.getString("lunadream_mode", null)
+        settingsPrefs.edit()
+            .putString(
+                "lunanova_mode",
+                LunaNovaCapturePolicy.normalizeMode(storedNovaMode ?: legacyDreamMode)
+            )
+            .remove("lunadream_mode")
+            .apply()
         // RawDream depended on the removed processor. Preserve RAW/DNG as a simple sensor mode.
         if (settingsPrefs.getString("raw_capture_mode", "jpeg") in setOf("raw_plus", "raw_dream")) {
             settingsPrefs.edit().putString("raw_capture_mode", "raw").apply()
@@ -309,7 +320,6 @@ class MainActivity : AppCompatActivity() {
         // 3.2.0 resets accidental legacy mode migration before Compose reads camera state.
         if (!settingsPrefs.getBoolean("fuji_320_defaults_migrated", false)) {
             settingsPrefs.edit()
-                .putString("lunadream_mode", "off")
                 .remove("hdmp_render_profile")
                 .remove("hdmp_output_mp")
                 .putBoolean("watermark_enabled", false)
@@ -317,11 +327,8 @@ class MainActivity : AppCompatActivity() {
                 .putBoolean("fuji_320_defaults_migrated", true)
                 .putBoolean("fuji_320_preview_filter_selftest_pending", true)
                 .apply()
-            android.util.Log.i("FUJI_320_MIGRATION", "LUNADREAM=off WATERMARK=off FILTER=None")
+            android.util.Log.i("FUJI_320_MIGRATION", "NOVA_PREF_MIGRATION=complete WATERMARK=off FILTER=None")
         } else {
-            if (!settingsPrefs.contains("lunadream_mode")) {
-                settingsPrefs.edit().putString("lunadream_mode", "off").apply()
-            }
             if (!settingsPrefs.contains("watermark_enabled")) {
                 settingsPrefs.edit().putBoolean("watermark_enabled", false).apply()
             }

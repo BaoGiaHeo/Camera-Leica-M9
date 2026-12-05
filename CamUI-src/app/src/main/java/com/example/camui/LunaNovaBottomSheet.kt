@@ -190,7 +190,7 @@ internal fun LunaNovaBottomSheet(
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Text(
-                            "LunaDream has been replaced by Luna Nova 1",
+                            "ONE MODEL · NOVA 1 · 60MP",
                             color = Color(0xFF94A8AC), fontSize = 10.sp, fontWeight = FontWeight.Medium
                         )
                     }

@@ -2261,7 +2261,10 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         source = source.replace("IconLuna", "IconNova")
         source = source.replace("LunaDream", "Luna Nova 1")
         source = source.replace("LUNADREAM", "LUNA NOVA 1")
-        source = source.replace("3.0", "1 · 60MP")
+        source = source.replace(
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else "LUNA NOVA 1 ${state.novaLabel}", fs(20f))""",
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else state.novaLabel, fs(20f))"""
+        )
         check(!source.contains("LUNADREAM") && !source.contains("LunaDream")) {
             "Legacy LunaDream UI text remains in the generated camera interface."
         }

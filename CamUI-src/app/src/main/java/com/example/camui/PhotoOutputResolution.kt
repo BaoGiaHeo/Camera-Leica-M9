@@ -250,7 +250,7 @@ object PhotoOutputResolution {
             CaptureStageWatchdog(context, "PhotoOutput 2.0 upscale")
         } else null
         return try {
-            stageWatchdog?.beginStage("đọc EXIF và giải mã ảnh nguồn", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
+            stageWatchdog?.beginStage("đọc EXIF và giải mã ảnh nguồn", Tuning.CAPTURE_DECODE_BUDGET_MS)
             val tags = readExif(context, uri)
             source = decodeExifOrientedBitmap(context, uri)
                 ?: error("Cannot decode original JPEG")
@@ -318,13 +318,13 @@ object PhotoOutputResolution {
                 sourceRect.left == 0 && sourceRect.top == 0 &&
                 sourceRect.width() == sourceWidth && sourceRect.height() == sourceHeight
             ) {
-                stageWatchdog?.beginStage("xác minh JPEG đầu ra", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
+                stageWatchdog?.beginStage("xác minh JPEG đầu ra", Tuning.CAPTURE_VERIFY_BUDGET_MS)
                 verifyStoredOutput(context, uri, width, height)
                 stageWatchdog?.finish()
                 return PhotoOutputResult(width, height, targetPixels, outputPixels)
             }
 
-            stageWatchdog?.beginStage("upscale và dựng ảnh đầu ra", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+            stageWatchdog?.beginStage("upscale và dựng ảnh đầu ra", Tuning.CAPTURE_DETAIL_BUDGET_MS)
             val resamplingStartedAtMs = SystemClock.elapsedRealtime()
             output = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
             Canvas(output!!).drawBitmap(
@@ -343,7 +343,7 @@ object PhotoOutputResolution {
             if (!src.isRecycled) src.recycle()
             source = null
             stageWatchdog?.checkpoint()
-            stageWatchdog?.beginStage("mã hóa JPEG", Tuning.LUNA_DREAM_ENCODE_BUDGET_MS)
+            stageWatchdog?.beginStage("mã hóa JPEG", Tuning.CAPTURE_ENCODE_BUDGET_MS)
             val jpegEncodeStartedAtMs = SystemClock.elapsedRealtime()
 // JPEG_INTERMEDIATE_ALLOWLIST: resolution-conversion staging/backup/rollback JPEG; final capture is written by ImageSink.
             FileOutputStream(temp).use { stream ->
@@ -374,7 +374,7 @@ object PhotoOutputResolution {
             } ?: tags
             writeExif(temp, outputTags)
             stageWatchdog?.checkpoint()
-            stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.LUNA_DREAM_PUBLISH_BUDGET_MS)
+            stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.CAPTURE_PUBLISH_BUDGET_MS)
             val filePublishStartedAtMs = SystemClock.elapsedRealtime()
 
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -426,7 +426,7 @@ object PhotoOutputResolution {
                 }
             }
 
-            stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
+            stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.CAPTURE_VERIFY_BUDGET_MS)
             verifyStoredOutput(context, uri, width, height)
             onStageDuration?.invoke(
                 "Ghi file",

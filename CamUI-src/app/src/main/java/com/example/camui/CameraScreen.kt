@@ -2514,7 +2514,6 @@ fun CameraScreen(
     val previewBindGenerationState = rememberUpdatedState(cameraBindGeneration)
     LaunchedEffect(
         previewStreamState,
-        frozenPreviewBitmap,
         previewFreezeEffect,
         isProcessing,
         captureSubmissionInFlight,
@@ -2566,16 +2565,33 @@ fun CameraScreen(
                             frame.getPixel(xs[index % 3], ys[index / 3])
                         })
                     }
-                }.getOrDefault(false).also {
-                    if (!frame.isRecycled) frame.recycle()
-                }
+                }.getOrDefault(false)
             } ?: false
             validFrames = if (valid) validFrames + 1 else 0
             if (validFrames >= 2) {
+                // Promote only a frame that passed two consecutive readable-preview
+                // samples. Keep it as the last-known-good LCD image for the next still
+                // capture or optical lens rebind. At shutter time PreviewView.bitmap may
+                // already be black because the HAL has paused its SurfaceTexture.
+                val retainedFrame = bitmap?.let { frame ->
+                    runCatching {
+                        if (!frame.isRecycled && frame.width > 0 && frame.height > 0) {
+                            Bitmap.createBitmap(frame).asImageBitmap()
+                        } else null
+                    }.onFailure {
+                        android.util.Log.w(
+                            "FUJI_PREVIEW_GAP",
+                            "Could not retain the last validated preview frame.",
+                            it
+                        )
+                    }.getOrNull()
+                }
+                bitmap?.takeIf { !it.isRecycled }?.recycle()
+                if (retainedFrame != null) frozenPreviewBitmap = retainedFrame
                 previewLiveFrameValidated = true
-                if (frozenPreviewBitmap != null) frozenPreviewBitmap = null
                 return@LaunchedEffect
             }
+            bitmap?.takeIf { !it.isRecycled }?.recycle()
             delay(48L)
         }
         // On a genuinely dark scene, do not discard the last verified frame just

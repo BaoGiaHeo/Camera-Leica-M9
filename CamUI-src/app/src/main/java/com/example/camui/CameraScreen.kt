@@ -2854,7 +2854,8 @@ fun CameraScreen(
                     requestedTotalZoomRatio = zoomSel,
                     defaultCameraId = defaultCameraId,
                     mainEquivalent35Mm = mainEquivalent,
-                    availableLenses = accessibleBackLenses
+                    availableLenses = accessibleBackLenses,
+                    activeCameraId = zoomPreferredCameraId ?: defaultCameraId
                 )
                 val desiredSavedCameraId = savedRoute?.cameraId?.takeIf { it != defaultCameraId }
                 if (desiredSavedCameraId != zoomPreferredCameraId) {
@@ -4272,7 +4273,8 @@ fun CameraScreen(
                     requestedTotalZoomRatio = savedZoom,
                     defaultCameraId = zoomDefaultCameraId,
                     mainEquivalent35Mm = zoomAssessment.mainEquivalent35Mm,
-                    availableLenses = zoomCameraLensOptions
+                    availableLenses = zoomCameraLensOptions,
+                    activeCameraId = actualCameraId
                 )?.takeIf { it.cameraId == actualCameraId }
                 val restoredControlRatio = restoredLensRoute?.cameraControlZoomRatio
                     ?: restoredPlan.cameraControlZoomRatio
@@ -7803,11 +7805,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         )
         val mainEquivalent = assessment.mainEquivalent35Mm
             ?: zoomCameraLensOptions.firstOrNull { it.cameraId == zoomDefaultCameraId }?.equivalent35Mm
+        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
         val route = resolveIndependentZoomCameraRoute(
             requestedTotalZoomRatio = requestedTotalZoom,
             defaultCameraId = zoomDefaultCameraId,
             mainEquivalent35Mm = mainEquivalent,
-            availableLenses = zoomCameraLensOptions
+            availableLenses = zoomCameraLensOptions,
+            activeCameraId = currentId
         )
         val preferredId = route?.cameraId?.takeIf { it != zoomDefaultCameraId }
         if (preferredId != zoomPreferredCameraId) {
@@ -7825,7 +7829,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 "REQUEST total=$requestedTotalZoom cameraId=${preferredId ?: zoomDefaultCameraId ?: "default"}"
             )
         }
-        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
         val expectedId = preferredId ?: zoomDefaultCameraId
         val ready = expectedId == null || currentId == expectedId
         return route to ready

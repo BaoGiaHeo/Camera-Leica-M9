@@ -6,6 +6,8 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -54,5 +56,24 @@ class DigitalZoomPreviewEffectTest {
         assertEquals(1f, preview.scaleX, 0.0001f)
         assertEquals(1f, preview.scaleY, 0.0001f)
         renderer.clear(preview)
+    }
+
+    @Test
+    fun api33PlusKeepsEffectThroughInvalidReadingsAndTransientOneTimes() {
+        assumeTrue("AGSL RuntimeShader requires Android 13+", Build.VERSION.SDK_INT >= 33)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val preview = View(context).apply { layout(0, 0, 640, 360) }
+        val renderer = DigitalZoomPreviewEffect()
+        assertEquals("AGSL_GPU_UNIFORM", renderer.apply(preview, 2f))
+        assertNotNull(renderer.currentRenderEffect())
+        renderer.updateCropScale(preview, Float.NaN)
+        assertEquals("AGSL_GPU_UNIFORM", renderer.apply(preview, Float.NaN))
+        assertNotNull(renderer.currentRenderEffect())
+        assertEquals("NONE", renderer.apply(preview, 1f))
+        assertNotNull(renderer.currentRenderEffect())
+        assertEquals("AGSL_GPU_UNIFORM", renderer.apply(preview, 1.5f))
+        assertNotNull(renderer.currentRenderEffect())
+        renderer.clear(preview)
+        assertNull(renderer.currentRenderEffect())
     }
 }

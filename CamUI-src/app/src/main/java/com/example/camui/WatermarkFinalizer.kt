@@ -2,6 +2,7 @@ package com.example.camui
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -28,6 +29,7 @@ internal object WatermarkFinalizer {
         requirePhotoContentRect: Boolean = false,
         filterPresetOverride: String? = null
     ): Boolean {
+        val startedAtMs = SystemClock.elapsedRealtime()
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
@@ -76,8 +78,8 @@ internal object WatermarkFinalizer {
         ) {
             Log.i(
                 TAG,
-                "FINALIZER_OK uri=$uri marker=$existing pixelRegionVerified=$existingWatermarkPixelsVerified " +
-                    "photoContentPixels=$existingPhotoContentPixels filterRequested=$filterRequested"
+                "FINALIZER_REUSE uri=$uri marker=$existing filterRequested=$filterRequested " +
+                    "preflightMs=${SystemClock.elapsedRealtime() - startedAtMs}"
             )
             return true
         }
@@ -95,6 +97,7 @@ internal object WatermarkFinalizer {
         }
 
         val markerBeforeRender = existing
+        val renderStartedAtMs = SystemClock.elapsedRealtime()
         var rendered = runCatching {
             applyCameraWatermark(
                 context = context,
@@ -115,6 +118,13 @@ internal object WatermarkFinalizer {
             Log.e(TAG, "Watermark/filter finalizer failed for $uri", it)
         }.getOrDefault(false)
 
+        val renderFinishedAtMs = SystemClock.elapsedRealtime()
+        Log.i(
+            TAG,
+            "TIMING preflightMs=${renderStartedAtMs - startedAtMs} " +
+                "renderMs=${renderFinishedAtMs - renderStartedAtMs} " +
+                "filterRequested=$filterRequested rendered=$rendered"
+        )
         var actual = ImageSink.readWatermarkMarker(context, uri)
         // A missing/custom LUT must not suppress the watermark itself. Retry watermark-only
         // only when the first attempt failed before changing the final JPEG/EXIF marker.
@@ -173,7 +183,9 @@ internal object WatermarkFinalizer {
         Log.i(
             TAG,
             "FINALIZER_OK uri=$uri marker=$actual rendered=$rendered pixelVerified=$pixelVerified " +
-                "photoContentPixels=${finalPhotoContentPixels ?: -1L}"
+                "photoContentPixels=${finalPhotoContentPixels ?: -1L} " +
+                "verifyMs=${SystemClock.elapsedRealtime() - renderFinishedAtMs} " +
+                "totalMs=${SystemClock.elapsedRealtime() - startedAtMs}"
         )
         if (!isFinalPhotoOutputAccepted(
                 watermarkVerified = verified,

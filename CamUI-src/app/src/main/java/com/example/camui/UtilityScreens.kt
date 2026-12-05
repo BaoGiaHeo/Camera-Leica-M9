@@ -3967,11 +3967,14 @@ fun applyCameraWatermark(
     applyFilter: Boolean = true,
     captureTimestampMillis: Long = System.currentTimeMillis(),
     forceSkipWatermark: Boolean = false,
-    onFilterCommitted: ((Boolean) -> Unit)? = null
+    onFilterCommitted: ((Boolean) -> Unit)? = null,
+    filterPresetOverride: String? = null
 ): Boolean {
     val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     val watermarkEnabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(preferences)
-    val filterPreset = preferences.getString("selected_filter", "None") ?: "None"
+    val filterPreset = filterPresetOverride
+        ?: preferences.getString("selected_filter", "None")
+        ?: "None"
     val nightShotTonePadActive = isNightShotTonePadEnabled(
         nightShotMode = preferences.getString("nightshot_mode", "off"),
         storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),

@@ -25,12 +25,15 @@ internal object WatermarkFinalizer {
         forceSkipWatermark: Boolean = false,
         applyFilter: Boolean = true,
         onFilterCommitted: ((Boolean) -> Unit)? = null,
-        requirePhotoContentRect: Boolean = false
+        requirePhotoContentRect: Boolean = false,
+        filterPresetOverride: String? = null
     ): Boolean {
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
-        val selectedFilter = (preferences.getString("selected_filter", "None") ?: "None").trim()
+        val selectedFilter = (filterPresetOverride
+            ?: preferences.getString("selected_filter", "None")
+            ?: "None").trim()
         val tonePadActive = isNightShotTonePadEnabled(
             nightShotMode = preferences.getString("nightshot_mode", "off"),
             storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
@@ -105,7 +108,8 @@ internal object WatermarkFinalizer {
                 captureTimestampMillis = captureTimestampMillis,
                 onStageDuration = onStageDuration,
                 onFilterCommitted = filterCommitCallback,
-                forceSkipWatermark = forceSkipWatermark
+                forceSkipWatermark = forceSkipWatermark,
+                filterPresetOverride = selectedFilter
             )
         }.onFailure {
             Log.e(TAG, "Watermark/filter finalizer failed for $uri", it)
@@ -129,7 +133,8 @@ internal object WatermarkFinalizer {
                     captureTimestampMillis = captureTimestampMillis,
                     onStageDuration = onStageDuration,
                     onFilterCommitted = filterCommitCallback,
-                    forceSkipWatermark = false
+                    forceSkipWatermark = false,
+                    filterPresetOverride = selectedFilter
                 )
             }.onFailure {
                 Log.e(TAG, "Watermark-only fallback failed for $uri", it)

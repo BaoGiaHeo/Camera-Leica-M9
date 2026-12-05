@@ -4706,6 +4706,7 @@ fun CameraScreen(
 
     fun startStarTrailSession(activeCapture: ImageCapture, activeCamera: Camera) {
         val captureTimestampMillis = System.currentTimeMillis()
+        val captureFilterPreset = activeFilter.trim().ifBlank { "None" }
         captureTimestampForThumbnail = captureTimestampMillis
         captureStartedRealtimeForThumbnail = SystemClock.elapsedRealtime()
         hudRecompositionsAtCapture = UiRecompositionCounters.hudCompositionCount()
@@ -5444,7 +5445,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 if (useHdrBracket) "HDR Bracketing" else "Focus Stack",
                                 latestCamera2Iso.get().takeIf { it > 0 }?.toString() ?: "AUTO",
                                                                 onStageDuration = { stage, duration -> exportStageDurations[stage] = duration },
-                                captureTimestampMillis = captureTimestampMillis
+                                captureTimestampMillis = captureTimestampMillis,
+                                            filterPresetOverride = captureFilterPreset
                             )
                         }.onFailure {
                             android.util.Log.e("FUJI_BRACKET", "Final filter/watermark export failed; merged source retained", it)
@@ -5885,25 +5887,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             nightShotCaptureInProgress = false
                         }
                         if (saved != null) {
-                            // Publish the complete CameraX JPEG immediately for ordinary stills.
-                            // Filters/watermark can then update this same MediaStore item in the
-                            // background; the gallery never waits on multi-frame processing.
-                            if (!captureUseLunaDream && !captureUseNightShot) {
-                                val published = runCatching {
-                                    context.contentResolver.update(
-                                        saved,
-                                        ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
-                                        null,
-                                        null
-                                    ) > 0
-                                }.onFailure {
-                                    android.util.Log.e("FUJI_CAPTURE", "Could not publish the original still JPEG immediately", it)
-                                }.getOrDefault(false)
-                                android.util.Log.i(
-                                    "FUJI_CAPTURE",
-                                    "ORDINARY_JPEG_PUBLISHED_IMMEDIATELY uri=$saved success=$published postProcess=async"
-                                )
-                            }
+                            // Keep the original JPEG private (IS_PENDING=1) until the selected
+                            // look and watermark have been committed and verified by ImageSink.
+                            android.util.Log.d(
+                                "FUJI_CAPTURE",
+                                "STILL_HELD_PENDING_FOR_FILTERED_COMMIT uri=$saved filter=$captureFilterPreset"
+                            )
                             if (captureNightShotExtension && captureUseNightShot) {
                                 multiFrameHoldActive = false
                                 multiFrameRenderStarted = false
@@ -5945,7 +5934,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             )
                             var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0
-                            LunaDreamProcessingScope.launch {
+                            var captureFilterExportFailed = false
+                            CameraPostProcessingScope.launch {
                                 var captureStageDurationMs =
                                     (callbackAtMs - captureRequestAtMs).coerceAtLeast(0L)
                                 var mergeDurationMs = -1L
@@ -5972,15 +5962,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 try {
                                 // Publish a small preview of the first valid JPEG immediately,
                                 // before multi-frame stacking, AI render, HDR or watermark work.
+                                val immediateFilteredThumbnail = withContext(Dispatchers.IO) {
+                                    createCapturedLookThumbnail(context, saved, captureFilterPreset)
+                                }
                                 withContext(Dispatchers.Main.immediate) {
                                     lastUri = saved
                                     captureTimestampForThumbnail = captureTimestampMillis
                                     captureStartedRealtimeForThumbnail = SystemClock.elapsedRealtime()
-                                    thumbnailRequestKey++
+                                    latestAlbumThumbnail = immediateFilteredThumbnail?.asImageBitmap()
                                 }
-                                android.util.Log.d(
+                                android.util.Log.i(
                                     "FUJI_THUMBNAIL",
-                                    "Capture JPEG and album thumbnail published immediately before post-processing uri=$saved"
+                                    "IMMEDIATE_FILTERED_THUMB uri=$saved filter=$captureFilterPreset " +
+                                        "success=${immediateFilteredThumbnail != null}; finalJpegCommit=pending"
                                 )
                                 recordStageDimensions("JPEG CameraX ban đầu")
                                 var nightShotMerged = false
@@ -6811,10 +6805,8 @@ withContext(Dispatchers.Main.immediate) {
                                     )
                                 }
 
-                                val lookPrefs = appPrefs
-                                val selectedLookForCapture =
-                                    (lookPrefs.getString("selected_filter", "None") ?: "None").trim()
-                                // Custom controls are scoped to an active film look, never to "None".
+                                val selectedLookForCapture = captureFilterPreset
+                                // Freeze the shutter-time look ID instead of re-reading mutable preferences.
                                 val lookRequested = !captureIsUltraHdr && !captureRawOnly &&
                                     !selectedLookForCapture.equals("None", ignoreCase = true)
                                 // Stamp/filter the merged working-resolution JPEG before large resampling.
@@ -6892,6 +6884,7 @@ withContext(Dispatchers.Main.immediate) {
                                                 shutter = shutterLabel,
                                                 iso = if (actualIso > 0) actualIso.toString() else "AUTO",
                                                 captureTimestampMillis = captureTimestampMillis,
+                                            filterPresetOverride = captureFilterPreset,
                                                 onStageDuration = { stage, duration ->
                                                     recordStageDuration(stage, duration)
                                                 },
@@ -7127,6 +7120,7 @@ withContext(Dispatchers.Main.immediate) {
                                             if (actualIso > 0) actualIso.toString() else "AUTO",
                                             onStageDuration = { stage, duration -> recordStageDuration(stage, duration) },
                                             captureTimestampMillis = captureTimestampMillis,
+                                            filterPresetOverride = captureFilterPreset,
                                             applyFilter = shouldApplyCameraLookInFinalizer(
                                                  lookRequestedAtCapture = lookRequested,
                                                  filterCommittedDuringPreflight = finalCanvasLookPreApplied
@@ -7150,10 +7144,14 @@ withContext(Dispatchers.Main.immediate) {
                                     "FILTER_EXPORT requested=$lookRequested applied=$lookApplied durationMs=${exportStageDurations["Bộ lọc"] ?: -1L} method=WatermarkStage"
                                 )
                                 if (lookRequested && !lookApplied) {
-                                    android.util.Log.e(
-                                        "FUJI_FILTER",
-                                        "A filter or color adjustment was selected but the common final export did not report success"
-                                    )
+                                    captureFilterExportFailed = true
+                                    val failure = "Selected film look $captureFilterPreset was not committed to the final JPEG."
+                                    CaptureDiagnostics.recordWarning(context, failure)
+                                    android.util.Log.e("FUJI_FILTER", failure)
+                                    error("FILTER_EXPORT_REJECTED: $failure")
+                                }
+                                if (!captureIsUltraHdr && !stamped) {
+                                    error("FINAL_IMAGE_EXPORT_REJECTED: watermark/filter finalizer did not verify output.")
                                 }
 
                                 if (captureUseLunaDream && !lunaDreamApplied) {
@@ -7171,6 +7169,26 @@ withContext(Dispatchers.Main.immediate) {
                                     }.onFailure {
                                         android.util.Log.e("FUJI_ORIENTATION", "Final metadata publication failed", it)
                                     }.getOrDefault(false)
+                                }
+                                check(metadataPublished) {
+                                    "Final photo metadata validation failed; the MediaStore row remains pending."
+                                }
+                                if (!captureIsUltraHdr) {
+                                    val published = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            context.contentResolver.update(
+                                                saved,
+                                                ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) },
+                                                null,
+                                                null
+                                            ) > 0
+                                        }.onFailure {
+                                            android.util.Log.e("FUJI_CAPTURE", "Final filtered JPEG could not be published", it)
+                                        }.getOrDefault(false)
+                                    }
+                                    check(published) {
+                                        "Final filtered JPEG passed pixel processing but MediaStore did not publish it."
+                                    }
                                 }
                                 val finalJpegDimensionsFromHeader = withContext(Dispatchers.IO) {
                                     CaptureDiagnostics.readImageDimensions(context, saved)
@@ -7473,7 +7491,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     )
                                 )
                                 CaptureDiagnostics.recordWarning(context, "$failedMode failed: $reason")
-                                if (captureRejectionReason != null) {
+                                if (captureRejectionReason != null || captureFilterExportFailed) {
                                     val deletedRows = runCatching {
                                         withContext(Dispatchers.IO) {
                                             context.contentResolver.delete(saved, null, null)
@@ -7489,7 +7507,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     if (deletedRows == 0) {
                                         CaptureDiagnostics.recordWarning(
                                             context,
-                                            "Ảnh LunaDream bị từ chối và vẫn giữ IS_PENDING vì MediaStore không xác nhận xóa; uri=$saved"
+                                            "Ảnh chưa qua xác minh filter/model và vẫn giữ IS_PENDING vì MediaStore không xác nhận xóa; uri=$saved"
                                         )
                                     }
                                 } else {

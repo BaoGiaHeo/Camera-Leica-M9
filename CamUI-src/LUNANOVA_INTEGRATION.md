@@ -28,7 +28,4 @@ This change embeds the supplied Luna Nova native engine into the Android app sou
 
 ## Build status
 
-No Gradle, CMake, NDK or APK build was run for this integration. The first
-Android Studio sync/build must confirm the OpenCV Prefab target and native
-linkage. Device testing is required before wiring Luna Nova into an active
-capture mode.
+Kotlin source compilation passed in CI, but the workflow did not configure/build the Luna Nova CMake target or verify the OpenCV Prefab native link. No APK was generated. A full `assembleDebug`/NDK build and device test are still required before wiring Luna Nova into the active shutter/capture flow.

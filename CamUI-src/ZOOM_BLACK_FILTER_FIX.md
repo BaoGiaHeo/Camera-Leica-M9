@@ -53,4 +53,6 @@ The full watermark-only retry is included in render time. This instruments remai
 - Source/API wiring checked after commit.
 - The three camera-route resolver call sites now all pass an active camera ID.
 - The LUT transform has one `Math.pow(2.0, toneY)` per output image instead of per pixel.
-- No Gradle, unit test, instrumentation test, CMake, NDK or APK build was executed. Validate on the affected phone before treating the black-screen issue as resolved.
+- CI run `47530437297` passed `compileDebugKotlin`, `compileDebugJavaWithJavac`, `compileDebugAndroidTestKotlin` and `testDebugUnitTest`; Gradle reported `BUILD SUCCESSFUL`.
+- The workflow does not run `assembleDebug`, execute instrumentation tests on an emulator/device, or compile the native CMake target. No APK was generated.
+- Validate zoom/lens hand-off, shutter-time preview gaps, filter latency and thermal behavior on the target phone before treating the runtime issues as resolved.

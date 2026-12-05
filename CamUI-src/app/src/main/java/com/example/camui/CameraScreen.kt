@@ -4706,7 +4706,6 @@ fun CameraScreen(
 
     fun startStarTrailSession(activeCapture: ImageCapture, activeCamera: Camera) {
         val captureTimestampMillis = System.currentTimeMillis()
-        val captureFilterPreset = activeFilter.trim().ifBlank { "None" }
         captureTimestampForThumbnail = captureTimestampMillis
         captureStartedRealtimeForThumbnail = SystemClock.elapsedRealtime()
         hudRecompositionsAtCapture = UiRecompositionCounters.hudCompositionCount()
@@ -5230,6 +5229,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun takePhoto() {
         if (burstMode) return
         val captureTimestampMillis = System.currentTimeMillis()
+        val captureFilterPreset = activeFilter.trim().ifBlank { "None" }
         captureTimestampForThumbnail = captureTimestampMillis
         captureStartedRealtimeForThumbnail = SystemClock.elapsedRealtime()
         aeLockedAtCapture = aeLocked
@@ -5934,7 +5934,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             )
                             var captureRejectionReason: CaptureRejectionReason? = null
                             var rejectedOutputDimensions = 0 to 0
-                            var captureFilterExportFailed = false
+                            var captureFilterExportFailed =
+                                !captureIsUltraHdr && !captureRawOnly && captureFilterPreset != "None"
                             CameraPostProcessingScope.launch {
                                 var captureStageDurationMs =
                                     (callbackAtMs - captureRequestAtMs).coerceAtLeast(0L)
@@ -7150,6 +7151,7 @@ withContext(Dispatchers.Main.immediate) {
                                     android.util.Log.e("FUJI_FILTER", failure)
                                     error("FILTER_EXPORT_REJECTED: $failure")
                                 }
+                                if (lookRequested && lookApplied) captureFilterExportFailed = false
                                 if (!captureIsUltraHdr && !stamped) {
                                     error("FINAL_IMAGE_EXPORT_REJECTED: watermark/filter finalizer did not verify output.")
                                 }

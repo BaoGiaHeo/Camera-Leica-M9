@@ -67,6 +67,8 @@ internal fun XHalfModeUi(
     statsLines: List<String>,
     activeFilter: String,
     filterItems: List<Pair<String, String>>,
+    novaSelected: Boolean,
+    onNovaClick: () -> Unit,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
     onGallery: () -> Unit,
@@ -182,6 +184,11 @@ internal fun XHalfModeUi(
                     XHalfActionChip("FLASH", Modifier.weight(1f), onFlash)
                     XHalfActionChip("TIMER", Modifier.weight(1f), onTimer)
                 }
+                XHalfActionChip(
+                    if (novaSelected) "NOVA 1 · 60MP ACTIVE" else "LUNA NOVA 1 · 60MP",
+                    Modifier.fillMaxWidth(),
+                    onNovaClick
+                )
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .clip(RoundedCornerShape(12.dp))

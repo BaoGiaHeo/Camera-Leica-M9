@@ -77,8 +77,6 @@ object NightShotProcessor {
     )
 
     enum class MergeMode {
-        LUNA_DREAM_10,
-        LUNA_DREAM_20,
         NIGHT_SHOT,
         MILKY_WAY_STACK,
         STAR_TRAILS,

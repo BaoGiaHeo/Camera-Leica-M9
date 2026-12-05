@@ -59,7 +59,7 @@ internal object LunaNovaCapturePolicy {
         rawNovaSelected: Boolean,
         imageCaptureUsesRawJpeg: Boolean
     ): Boolean =
-        cameraMode == "Pro" && rawDreamSelected && !imageCaptureUsesRawJpeg
+        cameraMode == "Pro" && rawNovaSelected && !imageCaptureUsesRawJpeg
 
     fun canCapture(
         cameraMode: String,

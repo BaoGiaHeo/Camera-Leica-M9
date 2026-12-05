@@ -2674,7 +2674,24 @@ fun CameraScreen(
     fun retainUsablePreviewSnapshot(source: String): Boolean {
         if (previewStreamState != PreviewView.StreamState.STREAMING ||
             previewView.width <= 0 || previewView.height <= 0
-        ) return false
+        ) {
+            // The HAL may already have stopped or detached PreviewView before the shutter
+            // callback runs. Still pin the previously verified frame; returning here without
+            // it would leave the viewfinder exposed to the same black SurfaceTexture gap.
+            lastGoodPreviewBitmap?.let { frozenPreviewBitmap = it }
+            val unavailableReason = if (previewStreamState != PreviewView.StreamState.STREAMING) {
+                "stream=$previewStreamState"
+            } else {
+                "view=${previewView.width}x${previewView.height}"
+            }
+            android.util.Log.d(
+                "FUJI_PREVIEW_GAP",
+                "SNAPSHOT source=$source valid=false retainedPrevious=" +
+                    "${frozenPreviewBitmap != null} reason=$unavailableReason " +
+                    "bindGeneration=$cameraBindGeneration"
+            )
+            return false
+        }
 
         val snapshot = runCatching { previewView.bitmap }.getOrNull()
         val usableSnapshot = snapshot?.let { bitmap ->

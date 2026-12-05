@@ -1380,7 +1380,7 @@ fun CameraScreen(
     var previewFreezeVisible by remember { mutableStateOf(false) }
     val previewFreezeAlpha = remember { Animatable(0f) }
     val previewEffectPosition = remember { Animatable(-0.35f) }
-    val lunaActivationProgress = remember { Animatable(1f) }
+    val novaActivationProgress = remember { Animatable(1f) }
     var previewEffectBloom by remember { mutableStateOf(false) }
     val previewFreezeBlockInteraction = remember { MutableInteractionSource() }
     var isProcessing by remember { mutableStateOf(false) }
@@ -1479,12 +1479,12 @@ fun CameraScreen(
     }
     LaunchedEffect(lunaNovaMode, dispReducedMotion) {
         if (lunaNovaMode == "off") {
-            lunaActivationProgress.snapTo(1f)
+            novaActivationProgress.snapTo(1f)
         } else if (dispReducedMotion) {
-            lunaActivationProgress.snapTo(1f)
+            novaActivationProgress.snapTo(1f)
         } else {
-            lunaActivationProgress.snapTo(0f)
-            lunaActivationProgress.animateTo(
+            novaActivationProgress.snapTo(0f)
+            novaActivationProgress.animateTo(
                 1f,
                 animationSpec = tween(durationMillis = 600, easing = LinearEasing)
             )
@@ -5776,7 +5776,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 // Freeze only a real frame with visible pixel information. A null or
                 // all-black Surface snapshot must never cover the live camera preview.
                 previewFreezeEffect = if (previewSnapshotUsable) {
-                    if (captureUseNightShot) "night" else "luna"
+                    if (captureUseNightShot) "night" else "nova"
                 } else {
                     "off"
                 }
@@ -9112,19 +9112,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         .animaTClickable { permissionLauncher.launch(Manifest.permission.CAMERA) }
                                 )
                             }
-                            val idleLunaEffect = cameraScreenVisible && lunaNovaMode != "off" && !isProcessing
+                            val idleNovaEffect = cameraScreenVisible && lunaNovaMode != "off" && !isProcessing
                             if (cameraScreenVisible &&
-                                ((previewFreezeVisible && previewFreezeEffect != "off") || idleLunaEffect)
+                                ((previewFreezeVisible && previewFreezeEffect != "off") || idleNovaEffect)
                             ) {
                                 CameraPreviewProcessingOverlay(
                                     modifier = Modifier.fillMaxSize(),
-                                    mode = if (previewFreezeVisible) previewFreezeEffect else "luna",
-                                    idleLunaEffect = idleLunaEffect,
+                                    mode = if (previewFreezeVisible) previewFreezeEffect else "nova",
+                                    idleNovaEffect = idleNovaEffect,
                                     progressPercent = processingProgress,
                                     reducedMotion = dispReducedMotion,
                                     simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false) || performanceModeState.value,
                                     holdSteady = multiFrameHoldActive || nightShotCaptureInProgress,
-                                    activationProgress = lunaActivationProgress.asState(),
+                                    activationProgress = novaActivationProgress.asState(),
                                     freezeAlpha = previewFreezeAlpha.asState(),
                                     effectPosition = previewEffectPosition.asState(),
                                     freezeVisible = previewFreezeVisible,
@@ -12784,7 +12784,7 @@ private fun CameraShutterCurtain(
 private fun CameraPreviewProcessingOverlay(
     modifier: Modifier,
     mode: String,
-    idleLunaEffect: Boolean,
+    idleNovaEffect: Boolean,
     progressPercent: Int,
     reducedMotion: Boolean,
     simpleMode: Boolean,
@@ -12806,7 +12806,7 @@ private fun CameraPreviewProcessingOverlay(
             val activation = activationProgress.value
             val position = effectPosition.value
             val passSeconds = if (mode == "night") 6.5f else 8.5f
-            val timeSeconds = if (idleLunaEffect) {
+            val timeSeconds = if (idleNovaEffect) {
                 activation * 6.6667f
             } else {
                 ((position + 0.35f) / 1.70f).coerceIn(0f, 1f) * passSeconds
@@ -12817,11 +12817,11 @@ private fun CameraPreviewProcessingOverlay(
                 height = size.height,
                 mode = mode,
                 timeSeconds = timeSeconds,
-                progressPercent = if (idleLunaEffect) 0 else progressPercent,
+                progressPercent = if (idleNovaEffect) 0 else progressPercent,
                 reducedMotion = reducedMotion,
                 simpleMode = simpleMode,
                 holdSteady = holdSteady,
-                idleLunaBorder = idleLunaEffect,
+                idleNovaBorder = idleNovaEffect,
                 activationProgress = activation,
                 completionBloom = completionBloom,
                 density = density

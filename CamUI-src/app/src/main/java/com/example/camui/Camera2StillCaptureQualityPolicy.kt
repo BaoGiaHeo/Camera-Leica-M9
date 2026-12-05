@@ -4,7 +4,7 @@ package com.example.camui
  * Camera2 still-processing modes borrowed from XPAN's single-JPEG capture path.
  *
  * These modes are deliberately restricted to ordinary single-photo captures. Multi-frame
- * computational captures keep their separate FAST/HAL request policy so LunaDream/NightShot
+ * computational captures keep their separate FAST/HAL request policy so Nova 1/Night Shot
  * burst cadence and model inputs are not changed.
  */
 internal data class Camera2StillCaptureQualityModes(

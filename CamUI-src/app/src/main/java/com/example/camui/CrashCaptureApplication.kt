@@ -23,7 +23,7 @@ import java.util.UUID
 class CrashCaptureApplication : Application() {
     override fun onCreate() {
         super.onCreate()
-        LunaDreamDiagnostics.initialize(this)
+        LunaNovaDiagnostics.initialize(this)
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             try {
@@ -36,7 +36,8 @@ class CrashCaptureApplication : Application() {
                     error.printStackTrace(PrintWriter(writer))
                 }.toString()
                 val timestamp = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS Z", Locale.US).format(Date())
-                LunaDreamDiagnostics.record(
+                LunaNovaDiagnostics.record(
+                    this,
                     "APP_CRASH",
                     "thread=${thread.name}; threadId=${thread.id}; exception=${error.javaClass.name}",
                     error
@@ -56,8 +57,8 @@ class CrashCaptureApplication : Application() {
                     appendLine(stack)
                     if (BuildConfig.DEVELOPER_LOG_ENABLED) {
                         appendLine()
-                        appendLine("LUNADREAM WORKING LOG")
-                        appendLine(LunaDreamDiagnostics.read(this@CrashCaptureApplication))
+                        appendLine("LUNA NOVA WORKING LOG")
+                        appendLine(LunaNovaDiagnostics.read(this@CrashCaptureApplication))
                     }
                 }
                 reportFile.writeText(report, Charsets.UTF_8)

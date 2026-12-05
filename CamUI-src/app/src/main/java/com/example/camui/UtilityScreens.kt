@@ -3985,7 +3985,7 @@ fun applyCameraWatermark(
         nightShotMode = preferences.getString("nightshot_mode", "off"),
         storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
         cameraMode = preferences.getString("camera_mode", "Pro"),
-        lunaDreamMode = preferences.getString("lunanova_mode", "off")
+        lunaNovaMode = preferences.getString("lunanova_mode", "off")
     )
     val toneOnlyRequested = nightShotTonePadActive && run {
         val padIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)

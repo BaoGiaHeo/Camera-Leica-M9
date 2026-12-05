@@ -2252,6 +2252,23 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             source.contains("lastAfPoint = Offset(state.afX, state.afY)")
         ) { "CameraUi touch-focus reticle or fade/spring animation was not generated." }
 
+        // The reference archive predates Luna Nova. Rename its state/actions before writing
+        // CameraUi.kt so a clean build cannot regenerate the retired LunaDream selector.
+        source = source.replace("lunaSummary", "novaSummary")
+        source = source.replace("lunaLabel", "novaLabel")
+        source = source.replace("lunaMode", "novaMode")
+        source = source.replace("onLuna", "onNova")
+        source = source.replace("IconLuna", "IconNova")
+        source = source.replace("LunaDream", "Luna Nova 1")
+        source = source.replace("LUNADREAM", "LUNA NOVA 1")
+        source = source.replace("3.0", "1 · 60MP")
+        check(!source.contains("LUNADREAM") && !source.contains("LunaDream")) {
+            "Legacy LunaDream UI text remains in the generated camera interface."
+        }
+        check(source.contains("novaLabel") && source.contains("onNova")) {
+            "Luna Nova controls were not generated in CameraUi.kt."
+        }
+
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()
         target.writeText(source, Charsets.UTF_8)

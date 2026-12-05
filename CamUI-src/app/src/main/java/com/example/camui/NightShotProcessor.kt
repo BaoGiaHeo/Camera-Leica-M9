@@ -545,286 +545,180 @@ object NightShotProcessor {
             runCatching { onFailure?.invoke(reason, null) }
             return false
         }
-        val invalidFrameIndex = frames.indexOfFirst { !it.exists() || it.length() <= 0L }
-        if (frames.size < 2 || invalidFrameIndex >= 0) {
-            val reason = when {
-                frames.size < 2 -> "Need at least 2 valid frames; received ${frames.size}"
-                else -> "Frame ${invalidFrameIndex + 1} is missing or empty"
-            }
-            Log.e(TAG, "Merge rejected for $mode: $reason")
-            if (isLunaDreamStackMode(mode)) {
-                LunaDreamDiagnostics.record(
-                    context,
-                    "MERGE_REJECTED",
-                    "mode=$mode; suppliedFrames=${frames.size}; invalidFrameIndex=$invalidFrameIndex; reason=$reason"
-                )
-            }
+        if (mode !in setOf(
+                MergeMode.NIGHT_SHOT,
+                MergeMode.MILKY_WAY_STACK,
+                MergeMode.STAR_TRAILS,
+                MergeMode.FOCUS_STACK
+            )
+        ) {
+            val reason = "Unsupported multi-frame mode: $mode"
+            Log.e(TAG, reason)
             runCatching { onFailure?.invoke(reason, null) }
             return false
         }
+
+        val invalidIndex = frames.indexOfFirst { !it.isFile || it.length() <= 0L }
+        if (frames.size < 2 || invalidIndex >= 0) {
+            val reason = if (frames.size < 2) {
+                "Need at least 2 valid frames; received ${frames.size}"
+            } else {
+                "Frame ${invalidIndex + 1} is missing or empty"
+            }
+            Log.e(TAG, "Merge rejected for $mode: $reason")
+            runCatching { onFailure?.invoke(reason, null) }
+            return false
+        }
+
         val prefix = when (mode) {
             MergeMode.STAR_TRAILS -> "star-"
-            MergeMode.LUNA_DREAM_10 -> "lunadream-10-"
-            MergeMode.LUNA_DREAM_20 -> "lunadream-20-"
             MergeMode.NIGHT_SHOT -> "night-shot-"
             MergeMode.MILKY_WAY_STACK -> "milky-way-"
-            MergeMode.HDR_BRACKET -> "hdr-"
             MergeMode.FOCUS_STACK -> "focus-"
+            MergeMode.HDR_BRACKET -> "hdr-"
         }
-        val tempOutput = File(context.cacheDir, "fuji-" + prefix + System.nanoTime() + ".jpg")
-        val isLunaDreamMerge = isLunaDreamStackMode(mode)
-        val mergeStartedAt = SystemClock.elapsedRealtime()
-        var decodeMs = 0L
-        var alignmentMs = 0L
-        var fusionMs = 0L
-        var detailRecoveryMs = 0L
-        var encodeMs = 0L
-        var publishMs = 0L
+        val tempOutput = File(context.cacheDir, "fuji-$prefix${System.nanoTime()}.jpg")
+        val startMs = SystemClock.elapsedRealtime()
         var base: Bitmap? = null
         var alignmentReference: Bitmap? = null
         var alignmentReferenceState: AlignmentReferenceState? = null
         var publishing = false
-        var currentStage = "initializing merge"
-        var currentStageStartedAtMs = mergeStartedAt
-        val stageDurationsMs = linkedMapOf<String, Long>()
-        val stageWatchdog = if (mode == MergeMode.LUNA_DREAM_20) {
-            LunaDreamStageWatchdog(context, "LunaDream 2.0")
-        } else null
-        fun finishCurrentStage() {
-            if (currentStage == "initializing merge") return
-            val elapsed = (SystemClock.elapsedRealtime() - currentStageStartedAtMs).coerceAtLeast(0L)
-            stageDurationsMs[currentStage] = elapsed
-            if (isLunaDreamMerge) {
-                val details = "mode=$mode; stage=$currentStage; elapsedMs=$elapsed"
-                Log.i(TAG, "LUNADREAM_PIPELINE_STAGE_COMPLETE $details")
-                LunaDreamDiagnostics.record(context, "PIPELINE_STAGE_COMPLETE", details)
-            }
+        var stage = "initializing merge"
+        var stageStartedAt = startMs
+        var stageDeadlineMs = startMs
+        val durations = linkedMapOf<String, Long>()
+        var decodeMs = 0L
+        var alignmentMs = 0L
+        var fusionMs = 0L
+        var encodeMs = 0L
+        var publishMs = 0L
+
+        fun finishStage() {
+            if (stage == "initializing merge") return
+            durations[stage] = (SystemClock.elapsedRealtime() - stageStartedAt).coerceAtLeast(0L)
         }
         fun beginStage(name: String, budgetMs: Long) {
-            finishCurrentStage()
-            stageWatchdog?.beginStage(name, budgetMs)
-            currentStage = name
-            currentStageStartedAtMs = SystemClock.elapsedRealtime()
-            if (isLunaDreamMerge) {
-                val details = "mode=$mode; stage=$name; budgetMs=$budgetMs"
-                Log.i(TAG, "LUNADREAM_PIPELINE_STAGE_START $details")
-                LunaDreamDiagnostics.record(context, "PIPELINE_STAGE_START", details)
+            finishStage()
+            stage = name
+            stageStartedAt = SystemClock.elapsedRealtime()
+            stageDeadlineMs = stageStartedAt +
+                (budgetMs.coerceAtLeast(250L) * Tuning.CAPTURE_STAGE_WATCHDOG_FACTOR)
+        }
+        fun checkStage() {
+            val now = SystemClock.elapsedRealtime()
+            if (now > stageDeadlineMs) {
+                error("Capture stage '$stage' exceeded its bounded processing budget")
             }
         }
-        fun checkStageWatchdog() {
-            stageWatchdog?.checkpoint()
-        }
-        if (isLunaDreamMerge) {
-            LunaDreamDiagnostics.record(
-                context,
-                "MERGE_START",
-                "mode=$mode; frameCount=${frames.size}; frameBytes=${frames.sumOf { it.length().coerceAtLeast(0L) }}; " +
-                    "heapUsed=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}; " +
-                    "maxHeap=${Runtime.getRuntime().maxMemory()}"
-            )
-        }
-        val lunaFusionExecutor: ExecutorService? = if (
-            isLunaDreamStackMode(mode) || needsNightToneWorkers(mode)
-        ) {
-            val requested = if (isLunaDreamStackMode(mode)) {
-                requestedWorkers(mode)
-            } else {
-                minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1))
-            }
-            val available = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-            val actual = requested.coerceAtMost(available)
-            if (actual != requested) {
-                Log.w(TAG, "LunaDream $mode requested $requested workers; clamped to $actual because availableProcessors=$available")
-            }
-            Log.i(TAG, "Merge worker plan: mode=$mode requested=$requested active=$actual availableProcessors=$available")
-            Executors.newFixedThreadPool(actual) { runnable ->
-                Thread({
-                    // Merge is foreground user work. Background priority made the selected
-                    // LunaDream mode wait behind unrelated app activity even after capture ended.
-                    runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_DEFAULT) }
-                    runnable.run()
-                }, "LunaDream-${mode.name.lowercase()}").apply { isDaemon = true }
-            }
-        } else null
-        var processingFrames: List<File> = frames
+
         return try {
-            if (isLunaDreamMerge) {
-                beginStage("chấm điểm độ nét và chọn khung tham chiếu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
-                val ranking = rankFramesBySharpness(frames)
-                processingFrames = ranking.map { it.file }
-                val selected = ranking.firstOrNull()
-                val rankingSummary = ranking.mapIndexed { index, item ->
-                    (index + 1).toString() + ":" + item.file.name +
-                        "=" + "%.3f".format(Locale.US, item.score)
-                }.joinToString(",")
-                val details = "mode=$mode; selected=" +
-                    (selected?.file?.name ?: "original-first-frame") +
-                    "; score=" + (selected?.score ?: 0f) +
-                    "; candidates=$rankingSummary"
-                Log.i(TAG, "LUNADREAM_REFERENCE_FRAME_SELECTED $details")
-                LunaDreamDiagnostics.record(context, "REFERENCE_FRAME_SELECTED", details)
+            if (mode == MergeMode.NIGHT_SHOT || mode == MergeMode.MILKY_WAY_STACK) {
+                beginStage("verify same-exposure burst (NO HDR)", Tuning.CAPTURE_EXIF_BUDGET_MS)
+                ensureNoHdrExposureConsistency(frames.map(::readExif))
+                checkStage()
             }
-            if (requiresSameExposureCheck(mode)) {
-                beginStage("xác minh cùng phơi sáng — không HDR", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
-                val exposureCheck = checkLunaDreamSameExposure(processingFrames.map(::readExif))
-                when (exposureCheck) {
-                    LunaDreamExposureCheck.CONSISTENT -> Log.i(
-                        TAG, "NO_HDR_EXPOSURE_CHECK=PASS frames=${processingFrames.size} tolerance=12%"
-                    )
-                    LunaDreamExposureCheck.MISSING_METADATA -> error(
-                        "NO_HDR_REJECTED: không có EXIF ExposureTime/ISO để xác minh burst cùng phơi sáng."
-                    )
-                    LunaDreamExposureCheck.INCOMPLETE_METADATA -> error(
-                        "NO_HDR_REJECTED: EXIF phơi sáng thiếu ở một hoặc nhiều khung; không ghép mù."
-                    )
-                    LunaDreamExposureCheck.EXPOSURE_MISMATCH -> error(
-                        "NO_HDR_REJECTED: burst có mức phơi sáng khác nhau quá 12%; không cân sáng hoặc trộn HDR."
-                    )
-                }
-            }
-            beginStage("đọc EXIF khung tham chiếu", Tuning.LUNA_DREAM_EXIF_BUDGET_MS)
-            // Preserve metadata from the sharpest selected reference, not an unrelated first frame.
-            val firstExif = readExif(processingFrames.first())
-            val stackPixelLimit = when (mode) {
-                MergeMode.HDR_BRACKET, MergeMode.FOCUS_STACK -> 16_000_000L
+
+            beginStage("read reference EXIF", Tuning.CAPTURE_EXIF_BUDGET_MS)
+            val referenceExif = readExif(frames.first())
+            checkStage()
+
+            val maxPixels = when (mode) {
+                MergeMode.FOCUS_STACK -> 16_000_000L
                 MergeMode.MILKY_WAY_STACK -> 60_000_000L
-                // Both LunaDream versions keep a bounded RGB_565 working stack to protect heap.
-                MergeMode.LUNA_DREAM_10, MergeMode.LUNA_DREAM_20 -> Tuning.LUNA_DREAM_STACK_MAX_PIXELS
-                else -> MAX_OUTPUT_PIXELS
+                MergeMode.NIGHT_SHOT -> MAX_OUTPUT_PIXELS
+                MergeMode.STAR_TRAILS -> MAX_OUTPUT_PIXELS
+                MergeMode.HDR_BRACKET -> error("HDR is disabled")
             }
-            if (mode == MergeMode.LUNA_DREAM_20) {
-                Log.i(TAG, "LunaDream 2.0 stack memory policy: maxPixels=$stackPixelLimit; workers=${Tuning.LUNA_DREAM_WORKER_COUNT}")
-            }
-            beginStage("giải mã khung đầu", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
-            val firstDecodeStartedAt = SystemClock.elapsedRealtime()
+            beginStage("decode reference frame", Tuning.CAPTURE_DECODE_BUDGET_MS)
+            val decodeStarted = SystemClock.elapsedRealtime()
             base = decodeUpright(
-                processingFrames.first(),
+                frames.first(),
                 null,
                 null,
-                stackPixelLimit,
-                // Night Shot writes the running average back into the base bitmap.
-                // LunaDream's existing mutable decode path remains exactly as before.
-                mutable = isLunaDreamMerge || mode == MergeMode.NIGHT_SHOT
+                maxPixels,
+                mutable = true
             ) ?: error("Could not decode first frame")
-            decodeMs += SystemClock.elapsedRealtime() - firstDecodeStartedAt
-            checkStageWatchdog()
+            decodeMs += SystemClock.elapsedRealtime() - decodeStarted
+            checkStage()
+
             val width = base!!.width
             val height = base!!.height
+            require(width >= 3 && height >= 3) { "Reference frame is too small" }
             val oldRow = IntArray(width)
             val newRow = IntArray(width)
             val upperRow = IntArray(width)
             val lowerRow = IntArray(width)
-            // Focus stacking keeps the best local sharpness score. HDR bracketing instead
-            // keeps a running per-pixel exposure weight and blends all useful exposures;
-            // selecting only one "mid-tone winner" can create abrupt, noisy transitions.
             val bestScores = if (mode == MergeMode.FOCUS_STACK) ByteArray(width * height) else null
-            val exposureWeights = if (mode == MergeMode.HDR_BRACKET) ShortArray(width * height) else null
-            // Keep a small, immutable reference image for alignment. Using the changing
-            // accumulated output as a reference would allow drift to build up over a burst.
+
             if (mode != MergeMode.STAR_TRAILS) {
                 alignmentReference = makeAlignmentThumbnail(base!!)
-                // Reuse one feature pyramid for every computational stack. This provides
-                // software stabilization even when the phone has no OIS/EIS hardware.
                 alignmentReferenceState = preparePyramidalAlignmentReference(alignmentReference!!)
             }
-            if (bestScores != null || exposureWeights != null) {
+
+            if (bestScores != null) {
+                beginStage("initialize focus sharpness map", Tuning.CAPTURE_ALIGN_BUDGET_MS)
                 for (y in 0 until height) {
-                    if (y % 64 == 0) checkStageWatchdog()
+                    if (y % 64 == 0) checkStage()
                     base!!.getPixels(newRow, 0, width, 0, y, width, 1)
-                    if (bestScores != null) {
-                        base!!.getPixels(upperRow, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
-                        base!!.getPixels(lowerRow, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
-                    }
+                    base!!.getPixels(upperRow, 0, width, 0, (y - 1).coerceAtLeast(0), width, 1)
+                    base!!.getPixels(lowerRow, 0, width, 0, (y + 1).coerceAtMost(height - 1), width, 1)
                     for (x in 0 until width) {
-                        val index = y * width + x
-                        if (bestScores != null) {
-                            bestScores[index] = focusSharpnessScore(newRow, upperRow, lowerRow, x, width).toByte()
-                        }
-                        if (exposureWeights != null) {
-                            exposureWeights[index] = exposureMidtoneScore(luma(newRow[x]))
-                                .coerceAtLeast(1).toShort()
-                        }
+                        bestScores[y * width + x] =
+                            focusSharpnessScore(newRow, upperRow, lowerRow, x, width).toByte()
                     }
                 }
             }
 
-            val totalMergedFrames = (processingFrames.size - 1).coerceAtLeast(1)
-            for (frameIndex in 1 until processingFrames.size) {
-                beginStage("giải mã khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
-                val frameDecodeStartedAt = SystemClock.elapsedRealtime()
-                val current = decodeUpright(processingFrames[frameIndex], width, height, stackPixelLimit)
-                    ?: error("Could not decode frame " + (frameIndex + 1))
-                decodeMs += SystemClock.elapsedRealtime() - frameDecodeStartedAt
-                checkStageWatchdog()
+            val mergeCount = (frames.size - 1).coerceAtLeast(1)
+            for (frameIndex in 1 until frames.size) {
+                beginStage("decode frame ${frameIndex + 1}/${frames.size}", Tuning.CAPTURE_DECODE_BUDGET_MS)
+                val decodeFrameStarted = SystemClock.elapsedRealtime()
+                val current = decodeUpright(frames[frameIndex], width, height, maxPixels)
+                    ?: error("Could not decode frame ${frameIndex + 1}")
+                decodeMs += SystemClock.elapsedRealtime() - decodeFrameStarted
+                checkStage()
                 try {
-                    beginStage("căn chỉnh khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_ALIGN_BUDGET_MS)
-                    val alignmentStartedAt = SystemClock.elapsedRealtime()
-                    val alignment = if (mode == MergeMode.STAR_TRAILS) {
+                    beginStage("align frame ${frameIndex + 1}/${frames.size}", Tuning.CAPTURE_ALIGN_BUDGET_MS)
+                    val alignmentStarted = SystemClock.elapsedRealtime()
+                    val transform = if (mode == MergeMode.STAR_TRAILS) {
                         AlignmentTransform()
                     } else {
-                        // LK feature tracks fit a constrained affine transform, not translation only.
                         estimatePyramidalLucasKanade(alignmentReferenceState!!, current)
                     }
-                    alignmentMs += SystemClock.elapsedRealtime() - alignmentStartedAt
-                    checkStageWatchdog()
-                    val shiftX = alignment.c.roundToInt().coerceIn(-width / 12, width / 12)
-                    val shiftY = alignment.f.roundToInt().coerceIn(-height / 12, height / 12)
-                    val motionMask = if (isLunaDreamStackMode(mode)) {
-                        buildLunaDreamMotionMask(alignmentReference!!, current, alignment)
-                    } else null
-                    if (mode != MergeMode.STAR_TRAILS && (shiftX != 0 || shiftY != 0)) {
-                        Log.d(TAG, "Affine aligned frame ${frameIndex + 1} for $mode: dx=$shiftX dy=$shiftY")
-                    }
+                    alignmentMs += SystemClock.elapsedRealtime() - alignmentStarted
+                    checkStage()
+                    val shiftX = transform.c.roundToInt().coerceIn(-width / 12, width / 12)
+                    val shiftY = transform.f.roundToInt().coerceIn(-height / 12, height / 12)
 
-                    beginStage("ghép khung ${frameIndex + 1}/${processingFrames.size}", Tuning.LUNA_DREAM_FUSION_BUDGET_MS)
-                    val fusionStartedAt = SystemClock.elapsedRealtime()
-                    if (isLunaDreamStackMode(mode)) {
-                        fuseLunaDreamFrameParallel(
-                            base!!,
-                            current,
-                            width,
-                            height,
-                            alignment,
-                            motionMask,
-                            frameIndex,
-                            totalMergedFrames,
-                            lunaFusionExecutor ?: error("LunaDream fusion workers unavailable")
-                        ) { frameProgress ->
-                            checkStageWatchdog()
-                            runCatching { onProgress?.invoke(frameProgress) }
+                    beginStage("fuse frame ${frameIndex + 1}/${frames.size}", Tuning.CAPTURE_FUSION_BUDGET_MS)
+                    val fusionStarted = SystemClock.elapsedRealtime()
+                    val progressInterval = (height / 8).coerceAtLeast(1)
+                    for (y in 0 until height) {
+                        if (y % progressInterval == 0) {
+                            checkStage()
+                            val fraction = (frameIndex - 1 + y.toFloat() / height) / mergeCount
+                            runCatching { onProgress?.invoke((5 + fraction * 90f).toInt()) }
                         }
-                    } else {
-                        val progressRowInterval = (height / 8).coerceAtLeast(1)
-                        for (y in 0 until height) {
-                            if (y % progressRowInterval == 0) {
-                                checkStageWatchdog()
-                                val frameFraction = (frameIndex - 1 + y.toFloat() / height) /
-                                    totalMergedFrames.toFloat()
-                                runCatching { onProgress?.invoke((5 + frameFraction * 90f).toInt()) }
-                            }
-                            val sourceY = (y + shiftY).coerceIn(0, height - 1)
-                            base!!.getPixels(oldRow, 0, width, 0, y, width, 1)
-                            current.getPixels(newRow, 0, width, 0, sourceY, width, 1)
-                            if (mode == MergeMode.FOCUS_STACK) {
-                                current.getPixels(upperRow, 0, width, 0, (sourceY - 1).coerceAtLeast(0), width, 1)
-                                current.getPixels(lowerRow, 0, width, 0, (sourceY + 1).coerceAtMost(height - 1), width, 1)
-                            }
-                            for (x in 0 until width) {
-                                val sourceX = (x + shiftX).coerceIn(0, width - 1)
-                                val a = oldRow[x]
-                                val b = newRow[sourceX]
-                                // Large multi-frame stacks visit many millions of pixels.
-                                // Bit shifts preserve the same channel values without Color.* calls.
-                                val ar = (a ushr 16) and 0xFF
-                                val ag = (a ushr 8) and 0xFF
-                                val ab = a and 0xFF
-                                val br = (b ushr 16) and 0xFF
-                                val bg = (b ushr 8) and 0xFF
-                                val bb = b and 0xFF
-                                if (mode == MergeMode.STAR_TRAILS) {
-                                    // Max/lighten accumulation draws the path of stars, while a small
-                                    // luminance threshold prevents tiny sensor noise from winning every
-                                    // pixel simply because more frames were captured.
+                        val sourceY = (y + shiftY).coerceIn(0, height - 1)
+                        base!!.getPixels(oldRow, 0, width, 0, y, width, 1)
+                        current.getPixels(newRow, 0, width, 0, sourceY, width, 1)
+                        if (bestScores != null) {
+                            current.getPixels(upperRow, 0, width, 0, (sourceY - 1).coerceAtLeast(0), width, 1)
+                            current.getPixels(lowerRow, 0, width, 0, (sourceY + 1).coerceAtMost(height - 1), width, 1)
+                        }
+                        for (x in 0 until width) {
+                            val sourceX = (x + shiftX).coerceIn(0, width - 1)
+                            val old = oldRow[x]
+                            val fresh = newRow[sourceX]
+                            val ar = (old ushr 16) and 0xFF
+                            val ag = (old ushr 8) and 0xFF
+                            val ab = old and 0xFF
+                            val br = (fresh ushr 16) and 0xFF
+                            val bg = (fresh ushr 8) and 0xFF
+                            val bb = fresh and 0xFF
+
+                            when (mode) {
+                                MergeMode.STAR_TRAILS -> {
                                     val oldLuma = luma(ar, ag, ab)
                                     val newLuma = luma(br, bg, bb)
                                     if (newLuma >= STAR_TRAIL_MIN_LUMA &&
@@ -832,41 +726,8 @@ object NightShotProcessor {
                                     ) {
                                         oldRow[x] = packRgb(max(ar, br), max(ag, bg), max(ab, bb))
                                     }
-                                } else if (isLunaDreamStackMode(mode)) {
-                                    // Both LunaDream modes use motion-aware temporal fusion. 1.5
-                                    // uses five exposures and global translation; 2.0 keeps its
-                                    // existing eight-frame Lucas-Kanade path.
-                                    val oldLuma = luma(ar, ag, ab)
-                                    val newLuma = luma(br, bg, bb)
-                                    val lumaDelta = kotlin.math.abs(oldLuma - newLuma)
-                                    val colorDelta = max(
-                                        kotlin.math.abs(ar - br),
-                                        max(kotlin.math.abs(ag - bg), kotlin.math.abs(ab - bb))
-                                    )
-                                    val threshold = (16 + (oldLuma + newLuma) / 28).coerceIn(20, 38)
-                                    when {
-                                        lumaDelta <= threshold && colorDelta <= threshold * 2 -> {
-                                            val divisor = frameIndex + 1
-                                            oldRow[x] = packRgb(
-                                                (ar * frameIndex + br) / divisor,
-                                                (ag * frameIndex + bg) / divisor,
-                                                (ab * frameIndex + bb) / divisor
-                                            )
-                                        }
-                                        lumaDelta <= threshold * 2 && colorDelta <= threshold * 3 -> {
-                                            // Transitional motion gets only a small contribution.
-                                            oldRow[x] = packRgb(
-                                                (ar * 7 + br) / 8,
-                                                (ag * 7 + bg) / 8,
-                                                (ab * 7 + bb) / 8
-                                            )
-                                        }
-                                        // Large changes are treated as moving-object/ghost pixels.
-                                        else -> Unit
-                                    }
-                                } else if (mode == MergeMode.MILKY_WAY_STACK || mode == MergeMode.NIGHT_SHOT) {
-                                    // Motion-aware averaging prevents walking subjects, branches and lights
-                                    // from appearing twice when the device has no OIS/EIS hardware.
+                                }
+                                MergeMode.NIGHT_SHOT, MergeMode.MILKY_WAY_STACK -> {
                                     val oldLuma = luma(ar, ag, ab)
                                     val newLuma = luma(br, bg, bb)
                                     val lumaDelta = kotlin.math.abs(oldLuma - newLuma)
@@ -885,124 +746,73 @@ object NightShotProcessor {
                                             )
                                         }
                                         lumaDelta <= threshold * 2 && colorDelta <= threshold * 3 -> {
-                                            // Keep a dominant reference exposure for uncertain/moving pixels.
                                             oldRow[x] = packRgb(
                                                 (ar * 7 + br) / 8,
                                                 (ag * 7 + bg) / 8,
                                                 (ab * 7 + bb) / 8
                                             )
                                         }
-                                        // Strong temporal disagreement is treated as motion/ghosting.
                                         else -> Unit
                                     }
-                                } else if (mode == MergeMode.HDR_BRACKET) {
-                                    val scoreIndex = y * width + x
-                                    val currentWeight = exposureMidtoneScore(luma(b)).coerceAtLeast(1)
-                                    val previousWeight = exposureWeights!![scoreIndex].toInt().coerceAtLeast(1)
-                                    val combinedWeight = previousWeight + currentWeight
-                                    // Exposure-weighted fusion preserves information from more than
-                                    // one bracket frame instead of hard-switching each pixel to a
-                                    // single frame. The weight sum fits in Short for a 3-frame bracket.
-                                    oldRow[x] = packRgb(
-                                        (ar * previousWeight + br * currentWeight) / combinedWeight,
-                                        (ag * previousWeight + bg * currentWeight) / combinedWeight,
-                                        (ab * previousWeight + bb * currentWeight) / combinedWeight
-                                    )
-                                    exposureWeights[scoreIndex] = combinedWeight.toShort()
-                                } else {
-                                    val sourceXLeft = (sourceX - 1).coerceAtLeast(0)
-                                    val sourceXRight = (sourceX + 1).coerceAtMost(width - 1)
-                                    val left = luma(newRow[sourceXLeft])
-                                    val right = luma(newRow[sourceXRight])
-                                    val up = luma(upperRow[sourceX])
-                                    val down = luma(lowerRow[sourceX])
-                                    val score = (kotlin.math.abs(left - right) + kotlin.math.abs(up - down))
-                                        .coerceIn(0, 255)
-                                    val scoreIndex = y * width + x
-                                    val previousScore = bestScores!![scoreIndex].toInt() and 0xFF
-                                    if (score > previousScore) {
-                                        oldRow[x] = b
-                                        bestScores[scoreIndex] = score.toByte()
+                                }
+                                MergeMode.FOCUS_STACK -> {
+                                    val score = focusSharpnessScore(newRow, upperRow, lowerRow, sourceX, width)
+                                    val index = y * width + x
+                                    val previous = bestScores!![index].toInt() and 0xFF
+                                    if (score > previous) {
+                                        oldRow[x] = fresh
+                                        bestScores[index] = score.toByte()
                                     }
                                 }
+                                MergeMode.HDR_BRACKET -> error("HDR is disabled")
                             }
-                            base!!.setPixels(oldRow, 0, width, 0, y, width, 1)
                         }
+                        base!!.setPixels(oldRow, 0, width, 0, y, width, 1)
                     }
-                    fusionMs += SystemClock.elapsedRealtime() - fusionStartedAt
-                    checkStageWatchdog()
+                    fusionMs += SystemClock.elapsedRealtime() - fusionStarted
+                    checkStage()
                 } finally {
                     current.recycle()
                 }
             }
 
             if (mode == MergeMode.MILKY_WAY_STACK) {
-                beginStage("bảo toàn và tăng cường lõi sao", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+                beginStage("preserve existing star cores", Tuning.CAPTURE_DETAIL_BUDGET_MS)
                 enhanceNightStarPeaks(base!!)
-            } else if (mode == MergeMode.LUNA_DREAM_10 || mode == MergeMode.LUNA_DREAM_20) {
-                val detailStartedAt = SystemClock.elapsedRealtime()
-                val qualityMode = if (mode == MergeMode.LUNA_DREAM_10) "1.0" else "2.0"
-                beginStage("LunaDream 2.6.2 · khử nhiễu thích ứng + phục hồi nét ${qualityMode}", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
-                val qualityResult = LunaDream26BitmapProcessor.process(
-                    bitmap = base!!,
-                    workers = lunaFusionExecutor,
-                    onProgress = { stageProgress ->
-                        checkStageWatchdog()
-                        runCatching { onProgress?.invoke(90 + (stageProgress * 6 / 100)) }
-                    },
-                    checkpoint = { checkStageWatchdog() }
-                )
-                detailRecoveryMs = SystemClock.elapsedRealtime() - detailStartedAt
-                Log.i(
-                    TAG,
-                    "LUNADREAM_26_2_QUALITY mode=$mode workers=${qualityResult.workersUsed} " +
-                        "tiles=${qualityResult.tilesProcessed} medianNoiseSigma255=${qualityResult.medianNoiseSigma255}"
-                )
-                LunaDreamDiagnostics.record(
-                    context,
-                    "QUALITY_2_6_2_COMPLETE",
-                    "mode=$mode; workers=${qualityResult.workersUsed}; tiles=${qualityResult.tilesProcessed}; " +
-                        "medianNoiseSigma255=${qualityResult.medianNoiseSigma255}; noHdr=true"
-                )
             }
-            // LunaDream output is published directly after fusion, denoise and detail recovery.
-            // The former full-frame guided tone-map pass added a long serial/parallel stage
-            // after the model was already complete; film-look filtering remains in the shared
-            // finalizer at the capture-save boundary.
-            checkStageWatchdog()
 
             runCatching { onProgress?.invoke(96) }
-            beginStage("mã hóa JPEG ghép", Tuning.LUNA_DREAM_ENCODE_BUDGET_MS)
-            val encodeStartedAt = SystemClock.elapsedRealtime()
-// JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
+            beginStage("encode merged JPEG", Tuning.CAPTURE_ENCODE_BUDGET_MS)
+            val encodeStarted = SystemClock.elapsedRealtime()
             FileOutputStream(tempOutput).use { output ->
-// JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
                 check(base!!.compress(Bitmap.CompressFormat.JPEG, 96, output)) {
                     "Could not encode merged image"
                 }
                 output.flush()
+                output.fd.sync()
             }
-            writeExif(tempOutput, firstExif)
-            encodeMs = SystemClock.elapsedRealtime() - encodeStartedAt
-            checkStageWatchdog()
-            beginStage("ghi ảnh ghép vào MediaStore", Tuning.LUNA_DREAM_PUBLISH_BUDGET_MS)
-            val publishStartedAt = SystemClock.elapsedRealtime()
+            writeExif(tempOutput, referenceExif)
+            encodeMs = SystemClock.elapsedRealtime() - encodeStarted
+            checkStage()
+
+            beginStage("write merged JPEG to MediaStore", Tuning.CAPTURE_PUBLISH_BUDGET_MS)
+            val publishStarted = SystemClock.elapsedRealtime()
             publishing = true
-// JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
             context.contentResolver.openOutputStream(destinationUri, "wt")?.use { output ->
                 tempOutput.inputStream().use { input -> input.copyTo(output) }
                 output.flush()
             } ?: error("Could not write merged image to MediaStore")
-            beginStage("xác minh JPEG sau ghi", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
+
+            beginStage("verify merged JPEG", Tuning.CAPTURE_VERIFY_BUDGET_MS)
             val verification = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            val verificationReadable = context.contentResolver.openInputStream(destinationUri)?.use { input ->
+            val readable = context.contentResolver.openInputStream(destinationUri)?.use { input ->
                 BitmapFactory.decodeStream(input, null, verification)
                 true
             } ?: false
-            check(verificationReadable && verification.outWidth >= 3 && verification.outHeight >= 3) {
+            check(readable && verification.outWidth >= 3 && verification.outHeight >= 3) {
                 "Merged output could not be reopened as a valid JPEG"
             }
-            checkStageWatchdog()
+            checkStage()
             if (destinationUri.authority != context.packageName + ".fileprovider") {
                 context.contentResolver.update(
                     destinationUri,
@@ -1012,78 +822,70 @@ object NightShotProcessor {
                 )
             }
             publishing = false
-            publishMs = SystemClock.elapsedRealtime() - publishStartedAt
-            checkStageWatchdog()
+            publishMs = SystemClock.elapsedRealtime() - publishStarted
+            finishStage()
             runCatching { onProgress?.invoke(100) }
-            val totalMergeMs = SystemClock.elapsedRealtime() - mergeStartedAt
-            stageWatchdog?.finish()
-            finishCurrentStage()
+            val totalMs = SystemClock.elapsedRealtime() - startMs
             Log.i(
                 TAG,
-                "Merged " + frames.size + " frames as " + mode + " at " + width + "x" + height +
-                    "; decode=" + decodeMs + "ms align=" + alignmentMs +
-                    "ms fusion=" + fusionMs + "ms detail=" + detailRecoveryMs + "ms encode=" + encodeMs +
-                    "ms publish=" + publishMs + "ms total=" + totalMergeMs + "ms"
+                "Merged ${frames.size} frames as $mode at ${width}x${height}; " +
+                    "decode=${decodeMs}ms align=${alignmentMs}ms fusion=${fusionMs}ms " +
+                    "encode=${encodeMs}ms publish=${publishMs}ms total=${totalMs}ms; " +
+                    "stages=$durations"
             )
-            if (isLunaDreamMerge) {
-                LunaDreamDiagnostics.record(
-                    context,
-                    "MERGE_SUCCESS",
-                    "mode=$mode; frames=${frames.size}; output=${width}x$height; " +
-                        "decode=${decodeMs}ms; align=${alignmentMs}ms; fusion=${fusionMs}ms; " +
-                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; total=${totalMergeMs}ms; stages=$stageDurationsMs"
-                )
-            }
             true
         } catch (failure: Throwable) {
             if (publishing) {
                 runCatching {
-// JPEG_INTERMEDIATE_ALLOWLIST: frame/merge/backup/rollback JPEG is an internal processing stage; CameraScreen runs WatermarkFinalizer before publishing the final capture.
                     context.contentResolver.openOutputStream(destinationUri, "wt")?.use { output ->
                         frames.first().inputStream().use { it.copyTo(output) }
                         output.flush()
                     } ?: error("Could not restore the original first frame after merge failure")
                 }.onFailure { Log.e(TAG, "Could not restore original JPEG after merge publish failure", it) }
             }
-            val elapsedMs = SystemClock.elapsedRealtime() - mergeStartedAt
-            val rawReason = failure.message?.takeIf { it.isNotBlank() }
-                ?: failure.javaClass.simpleName
-            val reason = if (isLunaDreamMerge) {
-                "Lỗi ở bước $currentStage: $rawReason"
-            } else {
-                rawReason
-            }
-            runCatching { finishCurrentStage() }
+            runCatching { finishStage() }
+            val elapsed = SystemClock.elapsedRealtime() - startMs
+            val reason = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
             Log.e(
                 TAG,
-                "Multi-frame merge failed for $mode at stage=$currentStage after " +
-                    elapsedMs +
-                    "ms; decode=$decodeMs align=$alignmentMs fusion=$fusionMs " +
-                    "detail=$detailRecoveryMs encode=$encodeMs publish=$publishMs; " +
-                    "stageDurations=$stageDurationsMs; " +
-                    "heapUsed=" + (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) +
-                    "; reason=$reason; original capture remains available",
+                "Multi-frame merge failed for $mode at stage=$stage after ${elapsed}ms; " +
+                    "decode=$decodeMs align=$alignmentMs fusion=$fusionMs encode=$encodeMs publish=$publishMs; " +
+                    "stages=$durations; reason=$reason",
                 failure
             )
-            if (isLunaDreamMerge) {
-                LunaDreamDiagnostics.record(
-                    context,
-                    "MERGE_FAILED",
-                    "mode=$mode; stage=$currentStage; frames=${frames.size}; elapsed=${elapsedMs}ms; " +
-                        "decode=${decodeMs}ms; align=${alignmentMs}ms; fusion=${fusionMs}ms; " +
-                        "detail=${detailRecoveryMs}ms; encode=${encodeMs}ms; publish=${publishMs}ms; stages=$stageDurationsMs; " +
-                        "heapUsed=${Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()}; " +
-                        "maxHeap=${Runtime.getRuntime().maxMemory()}; reason=$reason",
-                    failure
-                )
-            }
             runCatching { onFailure?.invoke(reason, failure) }
             false
         } finally {
-            lunaFusionExecutor?.shutdown()
             alignmentReference?.recycle()
             base?.recycle()
             runCatching { tempOutput.delete() }
+        }
+    }
+
+    private fun ensureNoHdrExposureConsistency(frames: List<Map<String, String>>) {
+        require(frames.size >= 2) { "NO_HDR_REJECTED: at least two EXIF records are required." }
+        fun parseRational(value: String?): Double? {
+            val raw = value?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val parts = raw.split('/')
+            return runCatching {
+                if (parts.size == 2) {
+                    val numerator = parts[0].trim().toDouble()
+                    val denominator = parts[1].trim().toDouble()
+                    if (denominator == 0.0) null else numerator / denominator
+                } else raw.toDouble()
+            }.getOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+        }
+        val exposureIsoProducts = frames.map { tags ->
+            val exposure = parseRational(tags[ExifInterface.TAG_EXPOSURE_TIME])
+                ?: error("NO_HDR_REJECTED: EXIF ExposureTime is missing in one or more frames.")
+            val iso = parseRational(tags[ExifInterface.TAG_ISO_SPEED_RATINGS])
+                ?: error("NO_HDR_REJECTED: EXIF ISO is missing in one or more frames.")
+            exposure * iso
+        }
+        val minimum = exposureIsoProducts.minOrNull() ?: error("NO_HDR_REJECTED: missing exposure values.")
+        val maximum = exposureIsoProducts.maxOrNull() ?: error("NO_HDR_REJECTED: missing exposure values.")
+        require(minimum > 0.0 && maximum / minimum <= 1.12) {
+            "NO_HDR_REJECTED: burst exposure/ISO differs by more than 12%; no exposure compensation or HDR fusion is allowed."
         }
     }
 

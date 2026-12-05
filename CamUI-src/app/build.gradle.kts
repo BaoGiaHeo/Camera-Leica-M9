@@ -2262,7 +2262,83 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
         source = source.replace("LunaDream", "Luna Nova 1")
         source = source.replace("LUNADREAM", "LUNA NOVA 1")
         source = source.replace(
-            """Tx(if (state.novaLabel == null) "ORIGINAL" else "LUNA NOVA 1 ${state.novaLabel}", fs(20f))""",
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else "LUNA NOVA 1 ${'
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else state.novaLabel, fs(20f))"""
+        )
+        check(!source.contains("LUNADREAM") && !source.contains("LunaDream")) {
+            "Legacy LunaDream UI text remains in the generated camera interface."
+        }
+        check(source.contains("novaLabel") && source.contains("onNova")) {
+            "Luna Nova controls were not generated in CameraUi.kt."
+        }
+
+        val target = fuji320UiGeneratedSource.asFile
+        target.parentFile.mkdirs()
+        target.writeText(source, Charsets.UTF_8)
+    }
+}
+// The generated CameraUi.kt is written into the regular main/java source tree before preBuild.
+
+val shutterAudioBase64 = layout.projectDirectory.file("src/main/assets/fuji_mechanical_shutter_31.mp3.b64")
+val shutterAudioResourceDirectory = layout.projectDirectory.dir("src/main/res/raw")
+val shutterAudioResource = shutterAudioResourceDirectory.file("fuji_mechanical_shutter_31.mp3")
+
+val generateFuji310ShutterAudio = tasks.register("generateFuji310ShutterAudio") {
+    inputs.file(shutterAudioBase64)
+    outputs.file(shutterAudioResource)
+    doLast {
+        val encoded = shutterAudioBase64.asFile.readText(Charsets.US_ASCII)
+        val audioBytes = Base64.getMimeDecoder().decode(encoded)
+        check(audioBytes.size > 2_000 && audioBytes.copyOfRange(0, 3).contentEquals("ID3".toByteArray())) {
+            "Âm thanh màn trập 3.1.0 không phải MP3 hợp lệ."
+        }
+        shutterAudioResource.asFile.parentFile.mkdirs()
+        shutterAudioResource.asFile.writeBytes(audioBytes)
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(generateKk7FontResource, downloadSairaFontResources, generateFuji310ShutterAudio, generateFuji320ReferenceUi)
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+        optIn.add("androidx.camera.camera2.interop.ExperimentalCamera2Interop")
+    }
+}
+
+dependencies {
+    implementation("org.opencv:opencv:4.10.0")
+    implementation("com.google.mlkit:face-detection:16.1.7")
+    testImplementation("junit:junit:4.13.2")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test:rules:1.6.1")
+    androidTestImplementation("androidx.test.uiautomator:uiautomator:2.3.0")
+    val camerax = "1.6.2"
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.window:window:1.4.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation("androidx.appcompat:appcompat:1.7.1")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    implementation(platform("androidx.compose:compose-bom:2026.09.00"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.material:material-icons-extended")
+    implementation("androidx.camera:camera-core:$camerax")
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("androidx.camera:camera-video:$camerax")
+    implementation("androidx.camera:camera-extensions:$camerax")
+}
+}{state.novaLabel}", fs(20f))""",
             """Tx(if (state.novaLabel == null) "ORIGINAL" else state.novaLabel, fs(20f))"""
         )
         check(!source.contains("LUNADREAM") && !source.contains("LunaDream")) {

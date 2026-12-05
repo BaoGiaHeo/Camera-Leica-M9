@@ -6650,15 +6650,9 @@ withContext(Dispatchers.Main.immediate) {
                                     error(reason)
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
-                                // A Luna Nova 1 capture is successful only after its native eight-frame stack merges.
-                                val rawNovaProcessed = captureUseLunaNova && nightShotMerged
-                                val lunaNovaProcessed = captureUseLunaNova && nightShotMerged
-                                val multiFrameMerged = when {
-                                    captureUseLunaNova -> lunaNovaProcessed
-                                    captureUseLunaNova -> rawNovaProcessed
-                                    captureUseLunaNova || captureUseNightShot -> nightShotMerged
-                                    else -> false
-                                }
+                                // Luna Nova 1 succeeds only after its native eight-frame processor returns a valid JPEG.
+                                val multiFrameMerged =
+                                    (captureUseLunaNova || captureUseNightShot) && nightShotMerged
                                 val strictHighResolutionModelSelected =
                                     captureUseLunaNova || captureUseNightShot
                                 if (strictHighResolutionModelSelected &&

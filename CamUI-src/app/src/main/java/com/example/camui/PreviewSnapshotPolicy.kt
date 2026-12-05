@@ -17,7 +17,7 @@ internal fun isUsablePreviewSnapshot(sampledArgbPixels: IntArray): Boolean {
 
 /**
  * Keep the last verified camera frame visible whenever PreviewView has no live stream.
- * During LunaDream/NightShot processing, keep the intentional frozen treatment visible
+ * During Nova 1/Night Shot processing, keep the intentional frozen treatment visible
  * even while CameraX still reports STREAMING. An ordinary still capture does not freeze
  * a live stream, but it must not expose a black gap if the HAL pauses preview temporarily.
  */

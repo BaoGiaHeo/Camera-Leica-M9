@@ -51,7 +51,7 @@ internal object PhotoOutputGeometry {
         var outputWidth = alignDown((outputHeight * requestedWidthOverHeight).roundToInt())
 
         // Keep the requested pixel budget and preserve the requested block alignment.
-        // LunaDream 3.0 requests 16-pixel dimensions for block/tile-friendly processing.
+        // Nova 1 requests 16-pixel dimensions for block/tile-friendly processing.
         while (outputWidth.toLong() * outputHeight.toLong() > targetPixels) {
             val canReduceWidth = outputWidth > dimensionAlignment
             val canReduceHeight = outputHeight > dimensionAlignment

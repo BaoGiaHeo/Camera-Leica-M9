@@ -54,3 +54,26 @@ add_dependencies(fuji_jpeg_tile fuji_libjpeg_turbo)
 target_include_directories(fuji_jpeg_tile PRIVATE "${LIBJPEG_INSTALL_DIR}/include")
 target_compile_options(fuji_jpeg_tile PRIVATE -O3 -fno-exceptions)
 target_link_libraries(fuji_jpeg_tile PRIVATE fuji_libjpeg_static android log m)
+
+
+# Luna Nova — isolated native image-processing engine.
+# Gradle extracts the exact C++ sources from the versioned source archive before
+# the Android Gradle Plugin invokes CMake.
+find_package(OpenCV REQUIRED COMPONENTS OpenCV::opencv_java4)
+
+set(LUNA_NOVA_SOURCE_DIR
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../../build/generated/lunanova-native/cpp"
+)
+foreach(source IN ITEMS luna_nova.cpp luna_nova.h jni_bridge.cpp)
+    if(NOT EXISTS "${LUNA_NOVA_SOURCE_DIR}/${source}")
+        message(FATAL_ERROR "Luna Nova source is missing: ${LUNA_NOVA_SOURCE_DIR}/${source}")
+    endif()
+endforeach()
+
+add_library(luna_nova SHARED
+    "${LUNA_NOVA_SOURCE_DIR}/luna_nova.cpp"
+    "${LUNA_NOVA_SOURCE_DIR}/jni_bridge.cpp"
+)
+target_include_directories(luna_nova PRIVATE "${LUNA_NOVA_SOURCE_DIR}")
+target_compile_options(luna_nova PRIVATE -O3 -DNDEBUG -fexceptions)
+target_link_libraries(luna_nova PRIVATE OpenCV::opencv_java4 jnigraphics log)

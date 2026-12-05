@@ -100,6 +100,7 @@ object NightShotProcessor {
     enum class MergeMode {
         LUNA_DREAM_10,
         LUNA_DREAM_20,
+        NIGHT_SHOT,
         MILKY_WAY_STACK,
         STAR_TRAILS,
         HDR_BRACKET,
@@ -110,7 +111,7 @@ object NightShotProcessor {
         mode == MergeMode.LUNA_DREAM_10 || mode == MergeMode.LUNA_DREAM_20
 
     private fun requiresSameExposureCheck(mode: MergeMode): Boolean =
-        isLunaDreamStackMode(mode) || mode == MergeMode.MILKY_WAY_STACK
+        isLunaDreamStackMode(mode) || mode == MergeMode.MILKY_WAY_STACK || mode == MergeMode.NIGHT_SHOT
 
     private fun needsNightToneWorkers(mode: MergeMode): Boolean =
         mode == MergeMode.MILKY_WAY_STACK
@@ -565,6 +566,7 @@ object NightShotProcessor {
             MergeMode.STAR_TRAILS -> "star-"
             MergeMode.LUNA_DREAM_10 -> "lunadream-10-"
             MergeMode.LUNA_DREAM_20 -> "lunadream-20-"
+            MergeMode.NIGHT_SHOT -> "night-shot-"
             MergeMode.MILKY_WAY_STACK -> "milky-way-"
             MergeMode.HDR_BRACKET -> "hdr-"
             MergeMode.FOCUS_STACK -> "focus-"
@@ -702,7 +704,7 @@ object NightShotProcessor {
                 stackPixelLimit,
                 // Night Shot writes the running average back into the base bitmap.
                 // LunaDream's existing mutable decode path remains exactly as before.
-                mutable = isLunaDreamMerge
+                mutable = isLunaDreamMerge || mode == MergeMode.NIGHT_SHOT
             ) ?: error("Could not decode first frame")
             decodeMs += SystemClock.elapsedRealtime() - firstDecodeStartedAt
             checkStageWatchdog()
@@ -862,7 +864,7 @@ object NightShotProcessor {
                                         // Large changes are treated as moving-object/ghost pixels.
                                         else -> Unit
                                     }
-                                } else if (mode == MergeMode.MILKY_WAY_STACK) {
+                                } else if (mode == MergeMode.MILKY_WAY_STACK || mode == MergeMode.NIGHT_SHOT) {
                                     // Motion-aware averaging prevents walking subjects, branches and lights
                                     // from appearing twice when the device has no OIS/EIS hardware.
                                     val oldLuma = luma(ar, ag, ab)

@@ -6506,9 +6506,11 @@ withContext(Dispatchers.Main.immediate) {
                                                                 NightShotProcessor.MergeMode.LUNA_DREAM_10
                                                             captureUseMilkyWayStack ->
                                                                 NightShotProcessor.MergeMode.MILKY_WAY_STACK
-                                                            captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot ->
+                                                            captureUseNightShot ->
+                                                                NightShotProcessor.MergeMode.NIGHT_SHOT
+                                                            captureUseRawDream20 || captureUseLunaDream20 ->
                                                                 NightShotProcessor.MergeMode.LUNA_DREAM_20
-                                                            else -> NightShotProcessor.MergeMode.LUNA_DREAM_20
+                                                            else -> NightShotProcessor.MergeMode.NIGHT_SHOT
                                                         },
                                                         onFailure = { reason, failure ->
                                                             // The merge now runs off-main; defer Compose state writes until

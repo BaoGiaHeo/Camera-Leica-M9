@@ -2930,7 +2930,6 @@ fun CameraScreen(
                 rawCaptureMode == "raw"
             val requestedRawFormat = when (rawCaptureMode) {
                 "raw" -> ImageCapture.OUTPUT_FORMAT_RAW
-                "raw_dream" -> ImageCapture.OUTPUT_FORMAT_RAW
                 else -> ImageCapture.OUTPUT_FORMAT_JPEG
             }
             val rawCaptureFormat = if (
@@ -6651,9 +6650,7 @@ withContext(Dispatchers.Main.immediate) {
                                     error(reason)
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
-                                // RawDream preserves the first sensor DNG as the true RAW master. Its JPEG
-                                // companion is fused from eight JPEG frames using Luna Nova 1.
-                                // Luna Nova 1 is successful only after its bounded stack merges.
+                                // A Luna Nova 1 capture is successful only after its native eight-frame stack merges.
                                 val rawNovaProcessed = captureUseLunaNova && nightShotMerged
                                 val lunaNovaProcessed = captureUseLunaNova && nightShotMerged
                                 val multiFrameMerged = when {
@@ -6919,7 +6916,7 @@ withContext(Dispatchers.Main.immediate) {
                                         var outputFailureReason: String? = null
                                         val result = runCatching {
                                             val tilePreflightRequired = captureUseLunaNova || (captureUseNightShot && nightShotMerged)
-                                            if (!shouldProceedWithLunaNovaTileExport(
+                                            if (!shouldProceedWithTileExport(
                                                     tilePreflightRequired = tilePreflightRequired,
                                                     preflightVerified = novaTilePreflightReady
                                                 )

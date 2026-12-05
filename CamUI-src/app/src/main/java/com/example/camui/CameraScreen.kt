@@ -5598,11 +5598,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 capture.outputFormat != ImageCapture.OUTPUT_FORMAT_RAW_JPEG
             val captureUseLivePhoto = livePhotoEnabled
             val captureRawOnly = capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW
-            val captureUseLunaNova = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                mode == "Pro" && rawCaptureMode == "raw"
             val lunaNovaSelected = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode in setOf("Photo", "Pro") &&
-                (lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1 || captureUseLunaNova)
+                lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1
             val novaJpegCaptureAllowed = LunaNovaCapturePolicy.supportsStackedJpegCapture(
                 cameraMode = mode,
                 imageCaptureUsesRaw = captureRawOnly,
@@ -5613,42 +5611,26 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nativeProcessingEnabled = nativeImageProcessingEnabled,
                 livePhotoEnabled = livePhotoEnabled
             )
-            val captureUseLunaNova = lunaNovaSelected && novaJpegCaptureAllowed &&
-                (!captureUseLunaNova || captureRawPlus)
-            val captureUseLunaNova = captureUseLunaNova
-            val captureLunaNovaModeLabel = if (captureUseLunaNova) "RAW + Luna Nova 1" else "Luna Nova 1"
+            val captureUseLunaNova = lunaNovaSelected && novaJpegCaptureAllowed
+            val captureLunaNovaModeLabel = "Luna Nova 1"
             if (lunaNovaSelected && !captureUseLunaNova) {
-                LunaNovaDiagnostics.record(
-                    context,
-                    "CAPTURE_REJECTED",
-                    "selectedMode=$lunaNovaMode; rawMode=$rawCaptureMode; photoMode=$mode; " +
-                        "rawPlusSupported=$captureRawPlus; rawOnly=$captureRawOnly; " +
-                        "burst=$burstMode; hdrBracket=$hdrBracketMode; focusBracket=$focusBracketMode"
-                )
-                localizedToast(
-                    context,
-                    if (captureUseLunaNova && !captureRawPlus) {
-                        "RAW + JPEG không được camera hỗ trợ đồng thời. Nova 1 chưa chạy; không xuất ảnh JPEG thường thay thế."
-                    } else {
-                        "Luna Nova 1 cần Photo/Pro và JPEG; tắt Burst/Bracketing trước khi chụp."
-                    },
-                    Toast.LENGTH_LONG
-                ).show()
+                val reason = "Luna Nova 1 cần Photo/Pro, JPEG thường, không RAW, không Burst hoặc Bracketing."
+                LunaNovaDiagnostics.record(context, "CAPTURE_REJECTED", reason)
+                localizedToast(context, reason, Toast.LENGTH_LONG).show()
                 return@launch
             }
             if (captureUseLunaNova) {
                 LunaNovaDiagnostics.record(
                     context,
                     "CAPTURE_REQUESTED",
-                    "mode=$captureLunaNovaModeLabel; cameraMode=$mode; frames=8; output=60MP; " +
-                        "zoom=$zoomSel; rawMode=$rawCaptureMode; outputFormat=${capture.outputFormat}"
+                    "mode=Luna Nova 1; cameraMode=$mode; frames=8; output=60MP; zoom=$zoomSel"
                 )
             }
             val captureUseNightShot = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && nightShotMode == "night" && !captureUseLunaNova
             val captureUseMilkyWayStack = captureUseNightShot && !front &&
                 kotlin.math.abs(zoomSel - 1f) < 0.08f && milkyWayStackEnabled &&
-                rawCaptureMode == "jpeg" && !captureRawPlus && !captureRawOnly &&
+                rawCaptureMode == "jpeg" && !captureRawOnly &&
                 !burstMode && !hdrBracketMode && !focusBracketMode
             if (milkyWayStackEnabled && captureUseNightShot && !captureUseMilkyWayStack) {
                 localizedToast(
@@ -6928,7 +6910,7 @@ withContext(Dispatchers.Main.immediate) {
                                 val outputResolutionStartedAtMs = SystemClock.elapsedRealtime()
                                 val outputResolutionResult = if (
                                     !captureIsUltraHdr &&
-                                    !captureRawOnly && (!captureRawPlus || captureUseLunaNova)
+                                    !captureRawOnly
                                 ) {
                                                             val requestedMp = when {
                                         captureUseLunaNova && multiFrameMerged -> LunaNovaCapturePolicy.OUTPUT_PIXELS

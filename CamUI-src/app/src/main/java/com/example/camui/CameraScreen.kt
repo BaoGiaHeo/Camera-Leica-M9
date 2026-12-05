@@ -5819,8 +5819,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 processingEtaSeconds = -1
                 processingLabel = when {
                     captureUseLunaNova -> "Luna Nova 1 · đang chụp khung đầu tiên"
-                    captureUseLunaNova -> "Luna Nova 1 · đang chụp khung đầu tiên"
-                    captureUseLunaNova -> "Luna Nova 1 · đang chụp khung đầu tiên"
                     else -> "Night Shot · đang chụp khung đầu tiên"
                 }
             }
@@ -6036,7 +6034,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // which caused gray blocks and intermittent camera loss.
                                             val deepBurstEligible = false
                                             if (captureUseNightShot || captureUseLunaNova ||
-                                                captureUseLunaNova || captureUseLunaNova
+                                                captureUseLunaNova
                                             ) {
                                                 android.util.Log.i(
                                                     "FUJI_DEEP_BURST",
@@ -6687,7 +6685,7 @@ withContext(Dispatchers.Main.immediate) {
                                     else -> false
                                 }
                                 val strictHighResolutionModelSelected =
-                                    captureUseLunaNova || captureUseLunaNova || captureUseNightShot
+                                    captureUseLunaNova || captureUseNightShot
                                 if (strictHighResolutionModelSelected &&
                                     (!multiFrameMerged || false)
                                 ) {
@@ -6810,7 +6808,7 @@ withContext(Dispatchers.Main.immediate) {
                                 // The resize path remaps the verification rectangle so the finalizer can
                                 // verify the stored watermark without decoding another huge output bitmap.
                                 val highResolutionNova = captureUseLunaNova
-                                val novaTilePreflightNeeded = captureUseLunaNova && lunaNovaApplied && !captureIsUltraHdr
+                                val novaTilePreflightNeeded = captureUseLunaNova && multiFrameMerged && !captureIsUltraHdr
                                 val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
                                 val finalCanvasPreflightNeeded = novaTilePreflightNeeded || nightShotTilePreflightNeeded
                                 val selectedFramePreflightCropRequired =
@@ -6933,7 +6931,7 @@ withContext(Dispatchers.Main.immediate) {
                                     !captureRawOnly && (!captureRawPlus || captureUseLunaNova)
                                 ) {
                                                             val requestedMp = when {
-                                        captureUseLunaNova && lunaNovaApplied -> LunaNovaCapturePolicy.OUTPUT_PIXELS
+                                        captureUseLunaNova && multiFrameMerged -> LunaNovaCapturePolicy.OUTPUT_PIXELS
                                         captureUseNightShot && nightShotMerged -> Tuning.NIGHT_SHOT_OUTPUT_PIXELS
                                         else -> null
                                     }
@@ -7185,8 +7183,8 @@ withContext(Dispatchers.Main.immediate) {
                                 val finalPhotoPixels =
                                     finalPhotoContentPixelsFromExif ?: finalJpegPixelsFromHeader
                                 val requestedNovaPixels = when {
-                                    captureUseLunaNova && lunaNovaApplied -> LunaNovaCapturePolicy.OUTPUT_PIXELS
-                                    captureUseNightShot && lunaNovaApplied -> Tuning.NIGHT_SHOT_OUTPUT_PIXELS
+                                    captureUseLunaNova && multiFrameMerged -> LunaNovaCapturePolicy.OUTPUT_PIXELS
+                                    captureUseNightShot && multiFrameMerged -> Tuning.NIGHT_SHOT_OUTPUT_PIXELS
                                     else -> null
                                 }
                                 if (requestedNovaPixels != null && multiFrameMerged) {

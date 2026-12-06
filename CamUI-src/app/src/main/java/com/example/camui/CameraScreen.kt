@@ -5761,6 +5761,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         val captureUsesMultiFrameStack = captureUseLunaNova ||
                 (captureUseNightShot && !captureNightShotExtension)
             var temporaryAeLockApplied = false
+            var temporaryAeManualFallbackApplied = false
             var temporaryAwbLockApplied = false
             var temporaryAfLockApplied = false
             var stackLocksReleased = false
@@ -5768,10 +5769,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 if (stackLocksReleased) return
                 stackLocksReleased = true
                 if (temporaryAeLockApplied) runCatching { applyCameraAeLock(activeCamera, false) }
+                if (temporaryAeManualFallbackApplied) runCatching { applyAutoExposure(activeCamera) }
                 if (temporaryAwbLockApplied) runCatching { applyCameraAwbLock(activeCamera, false) }
                 if (temporaryAfLockApplied) runCatching { applyAutoFocus(activeCamera) }
                 CrashContextDiagnostics.recordUiEvent(
-                    "MULTIFRAME_LOCKS_RELEASED AE=$temporaryAeLockApplied AWB=$temporaryAwbLockApplied AF=$temporaryAfLockApplied"
+                    "MULTIFRAME_LOCKS_RELEASED AE=$temporaryAeLockApplied AE_MANUAL_FALLBACK=$temporaryAeManualFallbackApplied " +
+                        "AWB=$temporaryAwbLockApplied AF=$temporaryAfLockApplied"
                 )
             }
             if (captureUsesMultiFrameStack) {
@@ -6087,6 +6090,105 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     val firstFrame = File(context.cacheDir, "fuji-stack-first-" + System.nanoTime() + ".jpg")
                                     try {
                                         if (NightShotProcessor.copyUriToFile(context, saved, firstFrame)) {
+                                            var lunaNovaExposureReady = true
+                                            if (captureUseLunaNova && !aeLocked && !manualExposure && !temporaryAeLockApplied) {
+                                                // Some Camera2 devices do not implement CONTROL_AE_LOCK even in
+                                                // standard Auto mode. Pin the exact exposure recorded in the first
+                                                // JPEG before requesting the remaining stack frames. This keeps
+                                                // the existing same-exposure/no-HDR Nova contract rather than
+                                                // collecting auto-exposure brackets that the native model rejects.
+                                                val firstExposure = withContext(Dispatchers.IO) {
+                                                    runCatching {
+                                                        val exif = androidx.exifinterface.media.ExifInterface(firstFrame.absolutePath)
+                                                        val seconds = exif.getAttributeDouble(
+                                                            androidx.exifinterface.media.ExifInterface.TAG_EXPOSURE_TIME,
+                                                            Double.NaN
+                                                        )
+                                                        val isoValue = exif.getAttributeInt(
+                                                            androidx.exifinterface.media.ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                                                            exif.getAttributeInt(
+                                                                androidx.exifinterface.media.ExifInterface.TAG_ISO_SPEED_RATINGS,
+                                                                -1
+                                                            )
+                                                        )
+                                                        seconds to isoValue
+                                                    }.onFailure {
+                                                        android.util.Log.w("FUJI_LUNANOVA", "Could not read first-frame exposure metadata", it)
+                                                    }.getOrNull()
+                                                }
+                                                val cameraInfo = runCatching {
+                                                    Camera2CameraInfo.from(activeCamera.cameraInfo)
+                                                }.getOrNull()
+                                                val capabilities = cameraInfo?.let {
+                                                    runCatching {
+                                                        it.getCameraCharacteristic(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
+                                                    }.getOrNull()
+                                                }
+                                                val exposureRange = cameraInfo?.let {
+                                                    runCatching {
+                                                        it.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+                                                    }.getOrNull()
+                                                }
+                                                val sensitivityRange = cameraInfo?.let {
+                                                    runCatching {
+                                                        it.getCameraCharacteristic(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+                                                    }.getOrNull()
+                                                }
+                                                val exposureNs = firstExposure?.first
+                                                    ?.takeIf { it.isFinite() && it > 0.0 }
+                                                    ?.let { (it * 1_000_000_000.0).toLong() }
+                                                val isoValue = firstExposure?.second
+                                                val canPinExactExposure =
+                                                    capabilities?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) == true &&
+                                                    exposureRange != null &&
+                                                    sensitivityRange != null &&
+                                                    exposureNs != null &&
+                                                    isoValue != null &&
+                                                    exposureNs in exposureRange &&
+                                                    isoValue in sensitivityRange
+                                                if (canPinExactExposure) {
+                                                    val applied = runCatching {
+                                                        applyManualExposure(activeCamera, isoValue!!, exposureNs!!)
+                                                        true
+                                                    }.onFailure {
+                                                        android.util.Log.e("FUJI_LUNANOVA", "Could not pin first-frame exposure for the Nova stack", it)
+                                                    }.getOrDefault(false)
+                                                    if (applied) {
+                                                        temporaryAeManualFallbackApplied = true
+                                                        delay(70L)
+                                                        android.util.Log.i(
+                                                            "FUJI_LUNANOVA",
+                                                            "AE_LOCK_UNAVAILABLE_MANUAL_EXPOSURE_PINNED exposureNs=$exposureNs iso=$isoValue"
+                                                        )
+                                                        LunaNovaDiagnostics.record(
+                                                            context,
+                                                            "AE_MANUAL_FALLBACK_APPLIED",
+                                                            "exposureNs=$exposureNs; iso=$isoValue; source=firstFrameExif"
+                                                        )
+                                                    } else {
+                                                        lunaNovaExposureReady = false
+                                                    }
+                                                } else {
+                                                    lunaNovaExposureReady = false
+                                                    val reason = when {
+                                                        firstExposure == null || exposureNs == null || isoValue == null ->
+                                                            "Không đọc được ISO/tốc độ màn trập EXIF của khung đầu tiên."
+                                                        capabilities?.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) != true ->
+                                                            "Thiết bị không hỗ trợ manual sensor và AE lock cũng không khả dụng."
+                                                        exposureRange == null || sensitivityRange == null ->
+                                                            "Thiết bị không công bố dải phơi sáng/ISO manual sensor."
+                                                        else ->
+                                                            "Thông số phơi sáng khung đầu tiên nằm ngoài dải manual sensor của camera."
+                                                    }
+                                                    LunaNovaDiagnostics.record(
+                                                        context,
+                                                        "EXPOSURE_STABILIZATION_UNAVAILABLE",
+                                                        reason
+                                                    )
+                                                    android.util.Log.e("FUJI_LUNANOVA", "Cannot stabilize same-exposure stack: $reason")
+                                                    lunaNovaFailureReason = reason
+                                                }
+                                            }
                                             if (flashPulseEnabled) {
                                                 runCatching { capture.flashMode = ImageCapture.FLASH_MODE_OFF }
                                             }
@@ -6118,7 +6220,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var stoppedForDuration = false
                                             val captureNightDeadlineNanos = captureNightStartedAtNanos +
                                                 captureNightDurationSeconds.coerceIn(3, 10) * 1_000_000_000L
-                                            var stopSubmitting = false
+                                            var stopSubmitting = captureUseLunaNova && !lunaNovaExposureReady
                                             var nextFrameNumber = acceptedFrameCount + 1
                                             val pendingCaptures = ArrayDeque<Deferred<Triple<Int, File, NightShotFrameCaptureResult>>>()
                                             val frameSensorTimestamps = ArrayList<Long>(maxFrames)

@@ -2433,7 +2433,7 @@ fun CameraScreen(
     // Fill the selected viewfinder ratio without stretching or changing the camera zoom.
     // PreviewView crops only the displayed preview bounds when the selected ratio differs
     // from the sensor stream, so 16:9, 1:1 and 21:9 do not remain visibly 4:3.
-    val previewView = remember(context, renderEngine) {
+    val previewView = remember(context) {
         PreviewView(context).apply {
             // The 3.2.0 reference viewfinder is a full-bleed LCD window. FIT_CENTER
             // letterboxed the live image and made the overlay/HUD geometry visibly drift.
@@ -8981,7 +8981,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     )
                                 }
                         ) {
-                            key(renderEngine) {
+                            key(Unit) {
                                 AndroidView(
                                     factory = { previewView },
                                     modifier = Modifier.fillMaxSize().onGloballyPositioned { coordinates ->

@@ -1045,7 +1045,14 @@ internal object LicensedWatermarkRenderer {
         }
         if (type == "ImageView") {
             val path = parsePath(node.optString("path")) ?: return null
-            if (path.path == "__fuji_logo__" || path.path == "__separator__") {
+            if (path.path == "__fuji_logo__") {
+                // Do not treat an intentionally removed generic vendor logo as visible
+                // watermark content during pixel-proof bounds calculation.
+                return if (isFujifilmWatermarkGroup(document.template.group)) {
+                    DrawBounds(x, y, x + size.width, y + size.height)
+                } else null
+            }
+            if (path.path == "__separator__") {
                 return DrawBounds(x, y, x + size.width, y + size.height)
             }
             val asset = resolveAssetFile(document.template.configFile.parentFile, path.path)

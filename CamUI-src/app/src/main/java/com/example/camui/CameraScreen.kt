@@ -10421,9 +10421,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
-                if (target == CameraInterfaceMode.X_HALF ||
-                    target == CameraInterfaceMode.X_HALF_FILM
-                ) {
+                if (xHalfModeEnabled) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
                     zoomSel = lockedZoom
                     zoomBarDrawRatio.floatValue = lockedZoom
@@ -10451,7 +10449,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val continuousZoomFilteredLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
 
             fun applyContinuousZoomDelta(delta: Float) {
-                if (target == CameraInterfaceMode.X_HALF || target == CameraInterfaceMode.X_HALF_FILM) {
+                if (xHalfModeEnabled) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
                     zoomSel = lockedZoom
                     zoomBarDrawRatio.floatValue = lockedZoom
@@ -10538,7 +10536,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
             val cameraUiState = CameraUiState(
-                ss = if (xHalfFilmModeEnabled) "AUTO" else cameraUiShutterText,
+                ss = rememberUpdatedState(if (xHalfFilmModeEnabled) "AUTO" else cameraUiShutterText.value),
                 activeFilterId = activeFilter,
                 filterExpanded = filterDialogVisible,
                 filterRows = camera310FilterPresets,
@@ -10555,7 +10553,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 cameraSummary = cameraStatusLines,
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
-                iso = if (xHalfFilmModeEnabled) "AUTO" else cameraUiIsoText,
+                iso = rememberUpdatedState(if (xHalfFilmModeEnabled) "AUTO" else cameraUiIsoText.value),
                 kelvin = if (xHalfFilmModeEnabled || !manualColorTempEnabled) "AUTO" else "${manualColorTemp}K",
                 ev = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                 evMin = uiEvMin,

@@ -10073,7 +10073,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "LUNANOVA 1.0 / 2.0",
+                        "LUNA NOVA 1 · 60MP",
                         color = if (lightUi) Color(0xFF161616) else Color.White,
                         fontFamily = Fuji310Font,
                         fontWeight = FontWeight.Bold,

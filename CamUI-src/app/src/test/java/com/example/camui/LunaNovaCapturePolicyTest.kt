@@ -19,6 +19,53 @@ class LunaNovaCapturePolicyTest {
     }
 
     @Test
+    fun novaOneAcceptsStableSameExposureStack() {
+        val stack = List(LunaNovaCapturePolicy.MINIMUM_FRAMES) {
+            (1.0 / 60.0) to 100
+        }
+        assertTrue(LunaNovaCapturePolicy.hasConsistentExposure(stack))
+    }
+
+    @Test
+    fun novaOneRejectsExposureBracketOrChangingIso() {
+        val exposureBracket = listOf(
+            (1.0 / 60.0) to 100,
+            (1.0 / 60.0) to 100,
+            (1.0 / 30.0) to 100,
+            (1.0 / 60.0) to 100,
+            (1.0 / 60.0) to 100
+        )
+        val changingIso = listOf(
+            (1.0 / 60.0) to 100,
+            (1.0 / 60.0) to 100,
+            (1.0 / 60.0) to 200,
+            (1.0 / 60.0) to 100,
+            (1.0 / 60.0) to 100
+        )
+        assertFalse(LunaNovaCapturePolicy.hasConsistentExposure(exposureBracket))
+        assertFalse(LunaNovaCapturePolicy.hasConsistentExposure(changingIso))
+    }
+
+    @Test
+    fun novaOneRejectsIncompleteOrMissingExposureMetadata() {
+        assertFalse(
+            LunaNovaCapturePolicy.hasConsistentExposure(
+                listOf((1.0 / 60.0) to 100, (1.0 / 60.0) to 100)
+            )
+        )
+        assertFalse(
+            LunaNovaCapturePolicy.hasConsistentExposure(
+                List(LunaNovaCapturePolicy.MINIMUM_FRAMES) { Double.NaN to 100 }
+            )
+        )
+        assertFalse(
+            LunaNovaCapturePolicy.hasConsistentExposure(
+                List(LunaNovaCapturePolicy.MINIMUM_FRAMES) { (1.0 / 60.0) to -1 }
+            )
+        )
+    }
+
+    @Test
     fun novaOneHasSingleSixtyMegapixelOutputTarget() {
         assertEquals(60_000_000L, LunaNovaCapturePolicy.OUTPUT_PIXELS)
         assertEquals(60_000_000L, LunaNovaCapturePolicy.outputTargetPixels(LunaNovaCapturePolicy.MODE_NOVA_1))

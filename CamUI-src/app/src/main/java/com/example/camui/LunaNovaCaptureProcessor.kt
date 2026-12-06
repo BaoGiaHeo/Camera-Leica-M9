@@ -53,6 +53,30 @@ internal object LunaNovaCaptureProcessor {
             require(width >= 64 && height >= 64) { "Kích thước ảnh đầu vào Luna Nova không hợp lệ." }
             val firstRotation = readExifRotation(frames.first())
 
+            // Do not let a failed AE lock silently turn Nova into a bracketed stack.
+            // Missing or materially different EXIF exposure metadata is a hard rejection.
+            val exposureMetadata = frames.map { file ->
+                val exif = ExifInterface(file.absolutePath)
+                val exposureTime = exif.getAttributeDouble(
+                    ExifInterface.TAG_EXPOSURE_TIME,
+                    Double.NaN
+                )
+                val iso = exif.getAttributeInt(
+                    ExifInterface.TAG_PHOTOGRAPHIC_SENSITIVITY,
+                    exif.getAttributeInt(ExifInterface.TAG_ISO_SPEED_RATINGS, -1)
+                )
+                exposureTime to iso
+            }
+            check(LunaNovaCapturePolicy.hasConsistentExposure(exposureMetadata)) {
+                "NO_HDR_REJECTED: shutter time or ISO differs between Nova 1 frames by more than 12%, or EXIF exposure metadata is missing."
+            }
+            Log.i(
+                TAG,
+                "SAME_EXPOSURE_VERIFIED frames=${exposureMetadata.size} " +
+                    "shutterRange=${exposureMetadata.minOf { it.first }}..${exposureMetadata.maxOf { it.first }} " +
+                    "isoRange=${exposureMetadata.minOf { it.second }}..${exposureMetadata.maxOf { it.second }}"
+            )
+
             val yBytes = ByteArray(width * height)
             val uBytes = ByteArray((width / 2) * (height / 2))
             val vBytes = ByteArray(uBytes.size)

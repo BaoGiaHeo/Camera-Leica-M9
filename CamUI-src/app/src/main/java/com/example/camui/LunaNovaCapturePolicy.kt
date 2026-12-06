@@ -23,6 +23,33 @@ internal object LunaNovaCapturePolicy {
     fun outputTargetPixels(mode: String): Long? =
         if (mode == MODE_NOVA_1) OUTPUT_PIXELS else null
 
+    /**
+     * Nova 1 is a same-exposure stack, not an exposure bracket. Require the shutter
+     * time and ISO of every saved source frame to stay within a narrow tolerance.
+     */
+    fun hasConsistentExposure(
+        frames: List<Pair<Double, Int>>,
+        toleranceFraction: Double = 0.12
+    ): Boolean {
+        if (frames.size !in MINIMUM_FRAMES..FRAME_COUNT) return false
+        if (!toleranceFraction.isFinite() || toleranceFraction !in 0.0..0.5) return false
+
+        val exposureTimes = frames.map { it.first }
+        val isoValues = frames.map { it.second }
+        if (exposureTimes.any { !it.isFinite() || it <= 0.0 } ||
+            isoValues.any { it <= 0 }
+        ) return false
+
+        fun withinTolerance(values: List<Double>): Boolean {
+            val minimum = values.minOrNull() ?: return false
+            val maximum = values.maxOrNull() ?: return false
+            return minimum > 0.0 && maximum <= minimum * (1.0 + toleranceFraction)
+        }
+
+        return withinTolerance(exposureTimes) &&
+            withinTolerance(isoValues.map(Int::toDouble))
+    }
+
     fun supportsStackedJpegCapture(
         cameraMode: String,
         imageCaptureUsesRaw: Boolean,

@@ -2024,6 +2024,29 @@ fun CameraScreen(
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
+    var lunaNovaAiModelStatus by remember { mutableStateOf(LunaNovaAiRuntime.status()) }
+
+    // Load the same ONNX model before capture whenever Nova 1 or Night Shot is selected.
+    // CameraX remains live; model warm-up runs off the UI thread and never falls back to
+    // an unprocessed JPEG if the selected model is unavailable.
+    LaunchedEffect(lunaNovaMode, nightShotMode) {
+        val aiRequired = lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1 ||
+            nightShotMode == "night"
+        if (!aiRequired) {
+            lunaNovaAiModelStatus = LunaNovaAiRuntime.status()
+            return@LaunchedEffect
+        }
+        lunaNovaAiModelStatus = "LOADING · lunanova.onnx"
+        val loaded = runCatching {
+            withContext(Dispatchers.IO) { LunaNovaAiRuntime.warmUp(context) }
+        }
+        lunaNovaAiModelStatus = loaded.fold(
+            onSuccess = { backend -> "READY · $backend" },
+            onFailure = { failure ->
+                "ERROR · " + (failure.message ?: failure.javaClass.simpleName).take(90)
+            }
+        )
+    }
 
     LaunchedEffect(xHalfModeEnabled, lunaNovaMode, nightShotMode) {
         if (!xHalfModeEnabled) return@LaunchedEffect
@@ -6686,11 +6709,17 @@ withContext(Dispatchers.Main.immediate) {
                                                         mainExecutor.execute {
                                                             processingLabel = when {
                                                                 captureUseLunaNova && boundedProgress >= 90 ->
-                                                                    "Luna Nova 1 · khử nhiễu và phục hồi chi tiết"
+                                                                    "Luna Nova 1 · ONNX tái tạo chi tiết và khử nhiễu"
                                                                 captureUseLunaNova ->
                                                                     "Luna Nova 1 · căn chỉnh và ghép ${stackedFrames.size}/8 khung"
-                                                                captureUseNightShot -> "Night Shot · căn khung và giảm nhiễu"
-                                                                captureUseMilkyWayStack -> "Milky Way · căn chỉnh sao và giảm nhiễu"
+                                                                captureUseNightShot && boundedProgress >= 90 ->
+                                                                    "Night Shot · ONNX tái tạo chi tiết và khử nhiễu"
+                                                                captureUseNightShot ->
+                                                                    "Night Shot · căn khung và fusion nhiều ảnh"
+                                                                captureUseMilkyWayStack && boundedProgress >= 90 ->
+                                                                    "Milky Way · ONNX tái tạo chi tiết và khử nhiễu"
+                                                                captureUseMilkyWayStack ->
+                                                                    "Milky Way · căn chỉnh sao và fusion"
                                                                 else -> "Multi-frame · đang ghép"
                                                             }
                                                             processingProgress = maxOf(
@@ -11493,6 +11522,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     modeActivationMessage = null
                 },
                 selectedMode = lunaNovaMode,
+                modelStatus = lunaNovaAiModelStatus,
                 onSelectedModeChange = { selected ->
                     if (selected != LunaNovaCapturePolicy.MODE_OFF && nightShotMode != "off") {
                         modeActivationMessage = "NIGHT SHOT ĐANG HOẠT ĐỘNG\\nTắt Night Shot để sử dụng Nova 1."

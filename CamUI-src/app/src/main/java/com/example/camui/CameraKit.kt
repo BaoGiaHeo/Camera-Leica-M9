@@ -208,6 +208,10 @@ object CameraEnumerator {
             ?.also { characteristicsCache[id] = it }
     }
 
+    fun requireCharacteristics(context: Context, id: String): CameraCharacteristics =
+        characteristics(context, id)
+            ?: throw IllegalStateException("Không đọc được CameraCharacteristics của ID $id")
+
     fun <T> characteristic(
         context: Context,
         id: String?,

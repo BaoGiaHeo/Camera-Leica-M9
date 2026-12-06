@@ -112,8 +112,11 @@ internal fun XHalfFilmModeUi(
                 )
             )
     ) {
-        // X Half Film reference replaces the live finder image with its recessed LCD film UI.
-        // The CameraX preview remains bound underneath; capture and processing are unchanged.
+        // Keep the CameraX PreviewView composed and attached for autofocus/exposure,
+        // while the film interface hides its live pixels beneath the opaque LCD HUD.
+        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0f }) {
+            preview()
+        }
         Box(
             Modifier.fillMaxSize()
                 .background(

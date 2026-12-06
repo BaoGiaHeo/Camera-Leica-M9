@@ -129,7 +129,7 @@ internal fun LunaNovaBottomSheet(
                                 )
                                 Spacer(Modifier.weight(1f))
                                 Text(
-                                    "60MP là kích thước pixel JPEG đầu ra sau xử lý tile. Engine ghép ở độ phân giải khung nguồn; resampling không tạo thêm chi tiết cảm biến.",
+                                    "Chỉ chấp nhận đầu ra 60MP khi JPEG nguồn có tối thiểu 60MP thật. Nếu camera không cấp đủ pixel, ảnh bị từ chối và không lưu bản upscale giả.",
                                     color = Color(0xFF9FB2B6), fontSize = 10.sp, lineHeight = 15.sp
                                 )
                                 Box(

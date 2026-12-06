@@ -6992,6 +6992,7 @@ withContext(Dispatchers.Main.immediate) {
                                                     useNativeTileEncoder = captureUseNightShot || captureUseLunaNova,
                                                     tileModeLabel = tileModeLabel,
                                                     tileResampler = tileResampler,
+                                                    requireNativePhotoPixels = captureUseLunaNova,
                                                 onStageDuration = { stage, duration ->
                                                     recordStageDuration(stage, duration)
                                                 }

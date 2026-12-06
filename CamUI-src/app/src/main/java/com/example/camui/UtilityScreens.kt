@@ -2422,6 +2422,16 @@ internal fun installLicensedCameraAssetPack(
     context: Context,
     uri: Uri
 ): LicensedCameraAssetPackImportResult {
+    val input = context.contentResolver.openInputStream(uri)
+        ?: error("Cannot open licensed resource ZIP.")
+    return installLicensedCameraAssetPack(context, input)
+}
+
+/** Shared hardened installer entry point for app-bundled and document-provider ZIP streams. */
+internal fun installLicensedCameraAssetPack(
+    context: Context,
+    rawInput: InputStream
+): LicensedCameraAssetPackImportResult {
     val allowedRoots = setOf("1_LUT", "2_BO_LOC", "3_XU_LY_BO_LOC", "4_WATERMARK")
     val staging = File(context.filesDir, "licensed_camera_assets.staging-${UUID.randomUUID()}")
     val active = File(context.filesDir, "licensed_camera_assets")
@@ -2440,8 +2450,6 @@ internal fun installLicensedCameraAssetPack(
     check(staging.mkdirs()) { "Cannot create licensed asset staging directory." }
 
     return try {
-        val rawInput = context.contentResolver.openInputStream(uri)
-            ?: error("Cannot open licensed resource ZIP.")
         rawInput.use { source ->
             ZipInputStream(source.buffered()).use { zip ->
                 while (true) {

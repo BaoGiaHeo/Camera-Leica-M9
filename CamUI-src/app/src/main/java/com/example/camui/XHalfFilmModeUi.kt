@@ -260,17 +260,12 @@ private fun XHalfFilmLcdPanel(
                         horizontalAlignment = Alignment.End
                     ) {
                         Text("REMAIN", color = XHalfPalette.lcdInk.copy(alpha = 0.70f), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                        Text(
-                            remainingText,
+                        LcdSevenSegmentText(
+                            value = remainingText,
                             color = XHalfPalette.lcdInk,
-                            fontSize = if (remainingText.length >= 4) 20.sp else 26.sp,
-                            fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace,
-                            letterSpacing = 1.1.sp,
-                            maxLines = 1,
-                            softWrap = false,
-                            textAlign = TextAlign.End,
-                            overflow = TextOverflow.Clip
+                            digitWidth = if (remainingText.length >= 4) 16.dp else 19.dp,
+                            digitHeight = if (remainingText.length >= 4) 26.dp else 31.dp,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
@@ -307,14 +302,11 @@ private fun XHalfFilmLcdPanel(
                             },
                             label = "film-frame-flip"
                         ) { target ->
-                            Text(
-                                target,
+                            LcdSevenSegmentText(
+                                value = target,
                                 color = XHalfPalette.lcdInk,
-                                fontSize = 34.sp,
-                                fontWeight = FontWeight.Black,
-                                letterSpacing = 1.sp,
-                                maxLines = 1,
-                                softWrap = false
+                                digitWidth = 27.dp,
+                                digitHeight = 41.dp
                             )
                         }
                     }
@@ -327,6 +319,85 @@ private fun XHalfFilmLcdPanel(
                     )
                 )
             )
+        }
+    }
+}
+
+@Composable
+private fun LcdSevenSegmentText(
+    value: String,
+    color: Color,
+    digitWidth: androidx.compose.ui.unit.Dp,
+    digitHeight: androidx.compose.ui.unit.Dp,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier,
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        value.forEach { character ->
+            when {
+                character in '0'..'9' -> {
+                    Canvas(Modifier.width(digitWidth).height(digitHeight)) {
+                        val bar = (size.width * 0.13f).coerceAtLeast(1.dp.toPx())
+                        val left = bar
+                        val right = size.width - bar
+                        val top = bar
+                        val middle = size.height / 2f
+                        val bottom = size.height - bar
+                        val segments = listOf(
+                            Offset(left, top) to Offset(right, top),        // A
+                            Offset(right, top) to Offset(right, middle),    // B
+                            Offset(right, middle) to Offset(right, bottom),  // C
+                            Offset(left, bottom) to Offset(right, bottom),  // D
+                            Offset(left, middle) to Offset(left, bottom),   // E
+                            Offset(left, top) to Offset(left, middle),      // F
+                            Offset(left, middle) to Offset(right, middle)   // G
+                        )
+                        val active = when (character) {
+                            '0' -> setOf(0, 1, 2, 3, 4, 5)
+                            '1' -> setOf(1, 2)
+                            '2' -> setOf(0, 1, 6, 4, 3)
+                            '3' -> setOf(0, 1, 6, 2, 3)
+                            '4' -> setOf(5, 6, 1, 2)
+                            '5' -> setOf(0, 5, 6, 2, 3)
+                            '6' -> setOf(0, 5, 6, 4, 3, 2)
+                            '7' -> setOf(0, 1, 2)
+                            '8' -> setOf(0, 1, 2, 3, 4, 5, 6)
+                            else -> setOf(0, 1, 2, 3, 5, 6)
+                        }
+                        segments.forEachIndexed { segmentIndex, segment ->
+                            drawLine(
+                                color = color.copy(alpha = if (segmentIndex in active) 0.88f else 0.08f),
+                                start = segment.first,
+                                end = segment.second,
+                                strokeWidth = bar,
+                                cap = StrokeCap.Round
+                            )
+                        }
+                    }
+                }
+                character == '.' -> {
+                    Box(
+                        Modifier.width(5.dp).height(6.dp),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(Modifier.size(4.dp).background(color.copy(alpha = 0.9f), CircleShape))
+                    }
+                }
+                else -> {
+                    Text(
+                        character.toString(),
+                        color = color,
+                        fontSize = (digitHeight.value * 0.62f).sp,
+                        fontWeight = FontWeight.Black,
+                        fontFamily = FontFamily.Monospace,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
         }
     }
 }

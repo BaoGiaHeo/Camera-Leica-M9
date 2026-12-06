@@ -1,4 +1,4 @@
-name: Build Fujifilm Mode 6.6.9 FULL ASSETS
+name: Build Fujifilm Mode 7.0.0 FULL ASSETS
 
 on:
   push:
@@ -7,13 +7,13 @@ on:
     paths:
       - 'CamUI-src/app/build.gradle.kts'
       - 'CamUI-src/app/src/main/java/com/example/camui/**'
-      - '.github/workflows/build-fuji-6.6.9-full-assets.yml'
+      - '.github/workflows/build-fuji-7.0.0-full-assets.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: fuji-6.6.9-full-assets
+  group: fuji-7.0.0-full-assets
   cancel-in-progress: true
 
 jobs:
@@ -25,7 +25,7 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout isolated 6.6.9 staging branch
+      - name: Checkout isolated 7.0.0 staging branch
         uses: actions/checkout@v4
         with:
           ref: fuji-6.6.9-staged-work
@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           mkdir -p CamUI-src/app/src/main/assets
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-6.6.9-full-assets/loc_lut_watermark.zip" \
+            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-7.0.0-full-assets/loc_lut_watermark.zip" \
             --output CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip
           test "$(stat -c %s CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip)" = "327959186"
           echo "Original licensed asset archive:"
@@ -84,7 +84,7 @@ jobs:
           APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
-          grep -F "versionCode='69' versionName='6.6.9 HOTFIX'" apk-badging.txt
+          grep -F "versionCode='70' versionName='7.0.0'" apk-badging.txt
           python - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_STORED
@@ -121,7 +121,7 @@ jobs:
       - name: Upload installable full-asset APK and verification reports
         uses: actions/upload-artifact@v4
         with:
-          name: FujiFilm-Mode-6.6.9-FULL-ASSETS
+          name: FujiFilm-Mode-7.0.0-FULL-ASSETS
           path: |
             CamUI-src/app/build/outputs/apk/debug/app-debug.apk
             apk-badging.txt

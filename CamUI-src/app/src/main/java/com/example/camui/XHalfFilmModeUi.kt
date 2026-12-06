@@ -33,7 +33,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -103,7 +105,10 @@ internal fun XHalfFilmModeUi(
     val distanceIcons = listOf("●", "◉", "●●", "⌁")
     val distanceLabels = listOf("NEAR", "PORTRAIT", "GROUP", "LAND")
 
-    Box(
+    CompositionLocalProvider(
+        LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
+    ) {
+        Box(
         modifier.fillMaxSize()
             .clip(RoundedCornerShape(3.dp))
             .background(
@@ -248,6 +253,7 @@ internal fun XHalfFilmModeUi(
             Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.30f)))
         }
     }
+    }
 }
 
 @Composable
@@ -286,7 +292,7 @@ private fun XHalfFilmLcdPanel(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LcdBatteryBars(battery)
-                            Text("ISO ${isoValue.takeIf { it > 0 } ?: 100}", color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
+                            Text("ISO ${isoValue.takeIf { it > 0 } ?: 100}", color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FujiHtmlTypography.mono)
                         }
                         Text("BATTERY", color = XHalfPalette.lcdInk.copy(alpha = 0.66f), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
@@ -318,10 +324,10 @@ private fun XHalfFilmLcdPanel(
                             color = XHalfPalette.lcdInk,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Black,
-                            fontFamily = FontFamily.Monospace
+                            fontFamily = FujiHtmlTypography.mono
                         )
-                        Text(timeText, color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
-                        Text(dateText, color = XHalfPalette.lcdInk.copy(alpha = 0.82f), fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text(timeText, color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FujiHtmlTypography.mono)
+                        Text(dateText, color = XHalfPalette.lcdInk.copy(alpha = 0.82f), fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FujiHtmlTypography.mono)
                     }
                     Box(
                         Modifier.size(76.dp).shadow(2.dp, RoundedCornerShape(8.dp))
@@ -428,7 +434,7 @@ private fun LcdSevenSegmentText(
                         color = color,
                         fontSize = (digitHeight.value * 0.62f).sp,
                         fontWeight = FontWeight.Black,
-                        fontFamily = FontFamily.Monospace,
+                        fontFamily = FujiHtmlTypography.mono,
                         maxLines = 1,
                         softWrap = false
                     )

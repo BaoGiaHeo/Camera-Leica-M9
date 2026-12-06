@@ -401,8 +401,9 @@ internal fun XPro3ModeUi(
         )
         XProRoundIconButton(
             "frame",
-            Modifier.offset(px(20f), py(176f)).size(leftKeySize, 44.dp)
-        ) { hudHidden = !hudHidden }
+            Modifier.offset(px(20f), py(176f)).size(leftKeySize, 44.dp),
+            onClick = { hudHidden = !hudHidden }
+        )
         XProRoundIconButton(
             "night",
             Modifier.offset(px(20f), py(239f)).size(leftKeySize, 44.dp),

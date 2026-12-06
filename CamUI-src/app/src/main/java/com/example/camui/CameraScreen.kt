@@ -6321,8 +6321,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // buffers are copied and closed immediately; limiting queued still requests
                                             // reduces HAL/ImageReader pressure without changing resolution or JPEG quality.
                                             // CameraX/HAL still controls actual sensor exposure cadence.
+                                            // Nova uses a single in-flight CameraX still request. On
+                                            // vendor CameraGraphs this avoids queueing a second request
+                                            // against a session that may be closing; Night Shot keeps
+                                            // its bounded two-request queue.
                                             val maxInFlightCaptures = if (
-                                                captureUseLunaNova || captureUseNightShot || captureUseMilkyWayStack
+                                                captureUseNightShot || captureUseMilkyWayStack
                                             ) 2 else 1
                                             android.util.Log.i(
                                                 "FUJI_BURST_PIPELINE",
@@ -6340,6 +6344,28 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     pendingCaptures.size < maxInFlightCaptures &&
                                                     acceptedFrameCount + pendingCaptures.size < maxFrames
                                                 ) {
+                                                    // Never submit a stacked frame through a stale ImageCapture
+                                                    // after a camera graph transition or lifecycle shutdown.
+                                                    if (!captureSetupReady ||
+                                                        cameraBindGeneration != captureBindGeneration ||
+                                                        camera !== activeCamera || imageCapture !== capture
+                                                    ) {
+                                                        stopSubmitting = true
+                                                        val graphFailure = "CameraGraph changed during multi-frame capture; stopped before submitting another frame."
+                                                        if (captureUseLunaNova) {
+                                                            lunaNovaFailureReason = graphFailure
+                                                            LunaNovaDiagnostics.record(
+                                                                context,
+                                                                "CAMERA_GRAPH_CHANGED_DURING_CAPTURE",
+                                                                "frameAttempt=$nextFrameNumber; accepted=$acceptedFrameCount; generation=$captureBindGeneration->$cameraBindGeneration"
+                                                            )
+                                                        }
+                                                        android.util.Log.e(
+                                                            "FUJI_BURST_PIPELINE",
+                                                            "$graphFailure generation=$captureBindGeneration current=$cameraBindGeneration"
+                                                        )
+                                                        break
+                                                    }
                                                     if (captureUseNightShot &&
                                                         SystemClock.elapsedRealtimeNanos() >= captureNightDeadlineNanos
                                                     ) {
@@ -10740,11 +10766,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             )
             fun requestInterfaceSelection(target: CameraInterfaceMode) {
                 when {
-                    isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress -> {
+                    captureSubmissionInFlight || capturePipelineInFlight || multiFrameHoldActive ||
+                        isProcessing || burstMode || bracketCaptureActive ||
+                        zoomBarInteractionActive || zoomAnimationActive ||
+                        livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress -> {
                         showInterfaceMenu = false
                         localizedToast(
                             context,
-                            "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.",
+                            "Không thể đổi giao diện khi camera đang chụp, zoom hoặc xử lý ảnh.",
                             Toast.LENGTH_SHORT
                         ).show()
                     }

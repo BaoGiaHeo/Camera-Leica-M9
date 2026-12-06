@@ -158,8 +158,7 @@ internal fun LunaNovaBottomSheet(
                 Modifier.fillMaxSize()
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(Color(0xFF173038), Color(0xFF0C171C), Color(0xFF070D11)),
-                            radius = maxWidth.value.dp.value * 1.4f
+                            colors = listOf(Color(0xFF173038), Color(0xFF0C171C), Color(0xFF070D11))
                         )
                     )
                     .padding(18.dp),

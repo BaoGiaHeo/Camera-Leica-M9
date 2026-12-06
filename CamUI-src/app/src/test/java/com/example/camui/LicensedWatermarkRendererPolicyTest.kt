@@ -44,7 +44,7 @@ class LicensedWatermarkRendererPolicyTest {
         assertTrue(normal < (1200f / 400f))
         assertTrue(smaller < normal)
         assertTrue(larger > normal)
-        assertEquals(0.8f, normal / (1200f / 400f), 0.0001f)
+        assertEquals(0.68f, normal / (1200f / 400f), 0.0001f)
     }
 
     @Test

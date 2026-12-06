@@ -122,15 +122,15 @@ class PhotoOutputResolutionWatermarkTest {
 
     @Test
     fun anUnverifiedWatermarkPreflightCannotEnterTheTileExporter() {
-        assertTrue(shouldProceedWithLunaDreamTileExport(
+        assertTrue(shouldProceedWithTileExport(
             tilePreflightRequired = false,
             preflightVerified = false
         ))
-        assertTrue(shouldProceedWithLunaDreamTileExport(
+        assertTrue(shouldProceedWithTileExport(
             tilePreflightRequired = true,
             preflightVerified = true
         ))
-        assertFalse(shouldProceedWithLunaDreamTileExport(
+        assertFalse(shouldProceedWithTileExport(
             tilePreflightRequired = true,
             preflightVerified = false
         ))

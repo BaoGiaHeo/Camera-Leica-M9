@@ -566,6 +566,9 @@ object NightShotProcessor {
                     input = fusedNightBitmap,
                     recycleInput = true
                 ) { done, total ->
+                    // Enforce the existing bounded detail-stage budget during inference,
+                    // not only after the complete ONNX image has finished.
+                    checkStage()
                     val aiProgress = 82 + (done * 13 / total.coerceAtLeast(1))
                     runCatching { onProgress?.invoke(aiProgress.coerceIn(82, 95)) }
                 }

@@ -1963,8 +1963,22 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
         }
         source = source.replace(
             xPro3ActionAnchor,
-            xPro3ActionAnchor + "\n    val onXPro3Mode: () -> Unit = {},\n    val onHalfMode: () -> Unit = {},"
+            xPro3ActionAnchor +
+                "\n    val onXPro3Mode: () -> Unit = {}," +
+                "\n    val onHalfMode: () -> Unit = {}," +
+                "\n    val onInterfaceToggle: () -> Unit = {}," +
+                "\n    val onInterfaceSelect: (CameraInterfaceMode) -> Unit = {} ,"
         )
+        // One state object drives the same four-item menu from both camera columns.
+        val interfaceStateAnchor = "val filterExpanded:"
+        val interfaceStateIndex = source.indexOf(interfaceStateAnchor)
+        check(interfaceStateIndex >= 0) { "CameraUiState filterExpanded property anchor missing." }
+        val interfaceStateLineEnd = source.indexOf('\n', interfaceStateIndex)
+        check(interfaceStateLineEnd > interfaceStateIndex) { "CameraUiState property line terminator missing." }
+        source = source.substring(0, interfaceStateLineEnd + 1) +
+            "    val selectedInterface: CameraInterfaceMode = CameraInterfaceMode.STANDARD,\n" +
+            "    val interfaceMenuExpanded: Boolean = false,\n" +
+            source.substring(interfaceStateLineEnd + 1)
         val xPro3ButtonAnchor = """        MetalButton(
             r(18f, 294f, 52f, 48f),
             d(24f),
@@ -2070,16 +2084,22 @@ private fun BoxWithConstraintsScope.Leather(leather: Painter?, lightUi: Boolean)
                 IconMenu(Modifier.size(d(47f)), C.White)
             }
         }
-        MetalButton(r(1058f, 620f, 90f, 78f), d(18f), onClick = actions.onXPro3Mode) {
-            Tx("X-PRO 3", fs(15f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
-        }
-        MetalButton(r(1058f, 702f, 90f, 78f), d(18f), onClick = actions.onHalfMode) {
-            Tx("HALF", fs(16f), modifier = Modifier.graphicsLayer { rotationZ = 90f })
-        }"""
+        CameraInterfaceSwitcher(
+            selected = state.selectedInterface,
+            expanded = state.interfaceMenuExpanded,
+            onToggle = actions.onInterfaceToggle,
+            onSelect = actions.onInterfaceSelect,
+            layout = CameraInterfaceSwitcherLayout.STANDARD_COLUMN,
+            modifier = r(1058f, 620f, 90f, 160f)
+        )"""
         check(source.contains(oldMenu)) { "6.4.1 hamburger/X-Pro 3 placement anchor missing" }
         source = source.replace(oldMenu, newMenu)
-        check(source.contains("onClick = actions.onHalfMode")) {
-            "Native Half Mode hardware key was not generated."
+        check(source.contains("CameraInterfaceSwitcher(") &&
+            source.contains("state.selectedInterface") &&
+            source.contains("state.interfaceMenuExpanded") &&
+            source.contains("actions.onInterfaceSelect")
+        ) {
+            "Shared four-mode INTERFACE key was not generated in the standard camera column."
         }
 
         val oldShutter = """@Composable

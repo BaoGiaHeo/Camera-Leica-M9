@@ -24,7 +24,7 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Deterministic preview-only LunaDream aurora and NightShot star renderer.
+ * Deterministic preview-only Luna Nova 1 aurora and NightShot star renderer.
  * API 33+ uses one AGSL pass for aurora mesh, prism sweep and rainbow edge;
  * older devices use soft Canvas gradients. The captured bitmap is never modified.
  */
@@ -205,7 +205,7 @@ internal object CameraPreviewProcessingEffect {
         reducedMotion: Boolean,
         simpleMode: Boolean,
         holdSteady: Boolean,
-        idleLunaBorder: Boolean = false,
+        idleNovaBorder: Boolean = false,
         activationProgress: Float = 1f,
         completionBloom: Boolean = false,
         density: Float = 1f
@@ -214,10 +214,10 @@ internal object CameraPreviewProcessingEffect {
         val time = if (reducedMotion || simpleMode) 0f else timeSeconds.takeIf { it.isFinite() } ?: 0f
         val started = SystemClock.elapsedRealtimeNanos()
         when (mode) {
-            "luna" -> {
-                if (idleLunaBorder && progressPercent <= 0) {
+            "nova" -> {
+                if (idleNovaBorder && progressPercent <= 0) {
                     // Do not draw a static frame around the live preview merely because a
-                    // LunaDream mode is selected. Processing overlays remain unchanged.
+                    // Luna Nova 1 mode is selected. Processing overlays remain unchanged.
                 } else if (simpleMode) {
                     // Thermal/performance mode keeps progress/status visible but skips
                     // the full-screen aurora animation; captured pixels are unaffected.

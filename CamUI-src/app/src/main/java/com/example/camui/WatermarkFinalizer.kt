@@ -2,6 +2,7 @@ package com.example.camui
 
 import android.content.Context
 import android.net.Uri
+import android.os.SystemClock
 import android.util.Log
 
 /**
@@ -28,6 +29,11 @@ internal object WatermarkFinalizer {
         requirePhotoContentRect: Boolean = false,
         filterPresetOverride: String? = null
     ): Boolean {
+        val startedAtMs = SystemClock.elapsedRealtime()
+        val stageTimingCallback: (String, Long) -> Unit = { stage, durationMs ->
+            Log.i(TAG, "STAGE stage=$stage durationMs=$durationMs uri=$uri")
+            onStageDuration?.invoke(stage, durationMs)
+        }
         val enabled = !forceSkipWatermark && WatermarkPreferences.isEnabled(context)
         val expected = if (enabled) "FM-WM=1" else "FM-WM=0"
         val preferences = context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
@@ -38,7 +44,7 @@ internal object WatermarkFinalizer {
             nightShotMode = preferences.getString("nightshot_mode", "off"),
             storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
             cameraMode = preferences.getString("camera_mode", "Pro"),
-            lunaDreamMode = preferences.getString("lunadream_mode", "off")
+            lunaNovaMode = preferences.getString("lunanova_mode", "off")
         )
         val toneIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
         val tonePadHasAdjustment = tonePadActive && (
@@ -76,8 +82,8 @@ internal object WatermarkFinalizer {
         ) {
             Log.i(
                 TAG,
-                "FINALIZER_OK uri=$uri marker=$existing pixelRegionVerified=$existingWatermarkPixelsVerified " +
-                    "photoContentPixels=$existingPhotoContentPixels filterRequested=$filterRequested"
+                "FINALIZER_REUSE uri=$uri marker=$existing filterRequested=$filterRequested " +
+                    "preflightMs=${SystemClock.elapsedRealtime() - startedAtMs}"
             )
             return true
         }
@@ -95,6 +101,7 @@ internal object WatermarkFinalizer {
         }
 
         val markerBeforeRender = existing
+        val renderStartedAtMs = SystemClock.elapsedRealtime()
         var rendered = runCatching {
             applyCameraWatermark(
                 context = context,
@@ -106,7 +113,7 @@ internal object WatermarkFinalizer {
                 preservePhotoAspectRatio = true,
                 applyFilter = applyFilter,
                 captureTimestampMillis = captureTimestampMillis,
-                onStageDuration = onStageDuration,
+                onStageDuration = stageTimingCallback,
                 onFilterCommitted = filterCommitCallback,
                 forceSkipWatermark = forceSkipWatermark,
                 filterPresetOverride = selectedFilter
@@ -131,7 +138,7 @@ internal object WatermarkFinalizer {
                     preservePhotoAspectRatio = true,
                     applyFilter = false,
                     captureTimestampMillis = captureTimestampMillis,
-                    onStageDuration = onStageDuration,
+                    onStageDuration = stageTimingCallback,
                     onFilterCommitted = filterCommitCallback,
                     forceSkipWatermark = false,
                     filterPresetOverride = selectedFilter
@@ -141,6 +148,15 @@ internal object WatermarkFinalizer {
             }.getOrDefault(false)
             actual = ImageSink.readWatermarkMarker(context, uri)
         }
+        // Include the watermark-only retry in the render duration so diagnostics
+        // reflect the full work done before final marker/pixel verification.
+        val renderFinishedAtMs = SystemClock.elapsedRealtime()
+        Log.i(
+            TAG,
+            "TIMING preflightMs=${renderStartedAtMs - startedAtMs} " +
+                "renderMs=${renderFinishedAtMs - renderStartedAtMs} " +
+                "filterRequested=$filterRequested rendered=$rendered"
+        )
         // A successful applyCameraWatermark() means ImageSink.write() has already
         // reopened the just-published JPEG and verified its watermark pixel region
         // before writing FM-WM=1. Avoid decoding and sampling that same region again.
@@ -173,7 +189,9 @@ internal object WatermarkFinalizer {
         Log.i(
             TAG,
             "FINALIZER_OK uri=$uri marker=$actual rendered=$rendered pixelVerified=$pixelVerified " +
-                "photoContentPixels=${finalPhotoContentPixels ?: -1L}"
+                "photoContentPixels=${finalPhotoContentPixels ?: -1L} " +
+                "verifyMs=${SystemClock.elapsedRealtime() - renderFinishedAtMs} " +
+                "totalMs=${SystemClock.elapsedRealtime() - startedAtMs}"
         )
         if (!isFinalPhotoOutputAccepted(
                 watermarkVerified = verified,

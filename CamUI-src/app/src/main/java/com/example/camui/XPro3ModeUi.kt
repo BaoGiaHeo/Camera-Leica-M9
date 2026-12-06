@@ -103,7 +103,7 @@ internal fun XPro3ModeUi(
     horizonRollDegrees: State<Float>,
     batteryPercent: Int,
     statsLines: List<String>,
-    lunaMode: String,
+    novaMode: String,
     focusReticleX: Float,
     focusReticleY: Float,
     focusReticleVisible: Boolean,
@@ -123,11 +123,10 @@ internal fun XPro3ModeUi(
     onFocusChange: (Float) -> Unit,
     onFocusFinished: () -> Unit,
     onTapFocus: (Float, Float) -> Unit,
-    onLunaModeSelect: (String) -> Unit,
+    onNovaModeSelect: (String) -> Unit,
     onZoomFrame: (Int) -> Unit,
     onZoomFinished: () -> Unit,
-    onFilterSelect: (String) -> Unit,
-    halfMode: Boolean = false
+    onFilterSelect: (String) -> Unit
 ) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Fit the fixed camera-body design canvas uniformly to the available landscape bounds.
@@ -426,9 +425,8 @@ internal fun XPro3ModeUi(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        val modeLabel = if (halfMode) "HALF MODE" else when (lunaMode) {
-                            "luna20" -> "LUNADREAM 2.0"
-                            "luna10" -> "LUNADREAM 1.0"
+                        val modeLabel = when (novaMode) {
+                            "nova1" -> "LUNA NOVA 1 · 60MP"
                             "raw" -> "RAW"
                             else -> "MẶC ĐỊNH"
                         }
@@ -621,25 +619,13 @@ internal fun XPro3ModeUi(
                 )
             }
         }
-        if (!halfMode) {
-            XProLunaModeSelector(
-                selectedMode = lunaMode, expanded = lunaMenuExpanded,
-                onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
-                onSelect = { selected -> onLunaModeSelect(selected); lunaMenuExpanded = false },
-                modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
-            )
-        } else {
-            Box(
-                Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(Color(0xFF252B2E))
-                    .border(1.dp, Color(0xFF596468), RoundedCornerShape(9.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text("FUJIFILM FILM SIMULATION", color = Color(0xFFE8C98E),
-                    fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-            }
-        }
+        XProNovaModeSelector(
+            selectedMode = novaMode,
+            expanded = lunaMenuExpanded,
+            onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
+            onSelect = { selected -> onNovaModeSelect(selected); lunaMenuExpanded = false },
+            modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
+        )
         Image(logo, contentDescription = "FUJIFILM",
             modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
             contentScale = ContentScale.Fit)
@@ -969,69 +955,116 @@ private fun XProMenuButton(modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun XProLunaModeSelector(
-    selectedMode: String, expanded: Boolean, onToggle: () -> Unit, onSelect: (String) -> Unit,
+private fun XProNovaModeSelector(
+    selectedMode: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onSelect: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val label = when (selectedMode) {
-        "luna20" -> "LUNADREAM 2.0"
-        "luna10" -> "LUNADREAM 1.0"
+        "nova1" -> "LUNA NOVA 1 · 60MP"
         "raw" -> "RAW"
-        else -> "MẶC ĐỊNH"
+        else -> "ORIGINAL"
     }
     Box(modifier, contentAlignment = Alignment.CenterStart) {
         AnimatedVisibility(
             visible = !expanded,
-            enter = fadeIn(tween(120)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f)),
-            exit = fadeOut(tween(90)) + scaleOut(targetScale = 0.74f, animationSpec = spring(dampingRatio = 0.46f, stiffness = 600f))
+            enter = fadeIn(tween(120)) + scaleIn(
+                initialScale = 0.72f,
+                animationSpec = spring(dampingRatio = 0.42f, stiffness = 520f)
+            ),
+            exit = fadeOut(tween(90)) + scaleOut(
+                targetScale = 0.74f,
+                animationSpec = spring(dampingRatio = 0.46f, stiffness = 600f)
+            )
         ) {
             Row(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF252B2E))
                     .border(1.dp, Color(0xFF596468), RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggle).padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween
+                    .clickable(onClick = onToggle)
+                    .padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(3.dp),
                     modifier = Modifier.padding(vertical = 5.dp)
                 ) {
-                    Text("CHẾ ĐỘ ẢNH", color = Color.White.copy(alpha = 0.70f), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                    Text(label, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Black,
-                        maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip)
+                    Text(
+                        "CHẾ ĐỘ ẢNH",
+                        color = Color.White.copy(alpha = 0.70f),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        label,
+                        color = Color.White,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Clip
+                    )
                 }
                 Text("⌄", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black)
             }
         }
         AnimatedVisibility(
             visible = expanded,
-            enter = expandHorizontally(expandFrom = Alignment.CenterHorizontally, animationSpec = spring(dampingRatio = 0.40f, stiffness = 520f)) +
-                fadeIn(tween(90)) + scaleIn(initialScale = 0.72f, animationSpec = spring(dampingRatio = 0.40f, stiffness = 520f)),
-            exit = shrinkHorizontally(shrinkTowards = Alignment.CenterHorizontally, animationSpec = spring(dampingRatio = 0.48f, stiffness = 620f)) +
-                fadeOut(tween(100)) + scaleOut(targetScale = 0.76f)
+            enter = expandHorizontally(
+                expandFrom = Alignment.CenterHorizontally,
+                animationSpec = spring(dampingRatio = 0.40f, stiffness = 520f)
+            ) + fadeIn(tween(90)) + scaleIn(
+                initialScale = 0.72f,
+                animationSpec = spring(dampingRatio = 0.40f, stiffness = 520f)
+            ),
+            exit = shrinkHorizontally(
+                shrinkTowards = Alignment.CenterHorizontally,
+                animationSpec = spring(dampingRatio = 0.48f, stiffness = 620f)
+            ) + fadeOut(tween(100)) + scaleOut(targetScale = 0.76f)
         ) {
             Row(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF202629))
-                    .border(1.dp, Color(0xFF596468), RoundedCornerShape(10.dp)).padding(4.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.CenterVertically
+                    .border(1.dp, Color(0xFF596468), RoundedCornerShape(10.dp))
+                    .padding(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 listOf(
-                    "luna20" to "LUNA\nDREAM 2.0",
-                    "luna10" to "LUNA\nDREAM 1.0",
+                    "nova1" to "NOVA 1\n60MP",
                     "raw" to "RAW",
-                    "off" to "MẶC ĐỊNH"
+                    "off" to "ORIGINAL"
                 ).forEach { (mode, text) ->
                     Box(
-                        Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(10.dp))
-                            .background(if (selectedMode == mode) Color(0xFF31585A) else Color(0xFF2B3235))
-                            .border(1.dp, if (selectedMode == mode) Color(0xFF91D3CC) else Color(0xFF566166), RoundedCornerShape(8.dp))
+                        Modifier.weight(1f).fillMaxHeight()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(
+                                if (selectedMode == mode) Color(0xFF31585A)
+                                else Color(0xFF2B3235)
+                            )
+                            .border(
+                                1.dp,
+                                if (selectedMode == mode) Color(0xFF91D3CC) else Color(0xFF566166),
+                                RoundedCornerShape(8.dp)
+                            )
                             .clickable {
                                 if (selectedMode == mode) onToggle() else onSelect(mode)
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(text, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center, lineHeight = 13.sp, maxLines = 2)
+                        Text(
+                            text,
+                            color = Color.White,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Black,
+                            textAlign = TextAlign.Center,
+                            lineHeight = 12.sp,
+                            maxLines = 2
+                        )
                     }
                 }
                 Box(

@@ -34,6 +34,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {
+                arguments += listOf("-DANDROID_STL=c++_shared")
                 cppFlags += listOf("-std=c++17")
             }
         }
@@ -2251,6 +2252,26 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             source.contains("dampingRatio = 0.34f") &&
             source.contains("lastAfPoint = Offset(state.afX, state.afY)")
         ) { "CameraUi touch-focus reticle or fade/spring animation was not generated." }
+
+        // The reference archive predates Luna Nova. Rename its state/actions before writing
+        // CameraUi.kt so a clean build cannot regenerate the retired LunaDream selector.
+        source = source.replace("lunaSummary", "novaSummary")
+        source = source.replace("lunaLabel", "novaLabel")
+        source = source.replace("lunaMode", "novaMode")
+        source = source.replace("onLuna", "onNova")
+        source = source.replace("IconLuna", "IconNova")
+        source = source.replace("LunaDream", "Luna Nova 1")
+        source = source.replace("LUNADREAM", "LUNA NOVA 1")
+        source = source.replace(
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else "LUNA NOVA 1 ${'$'}{state.novaLabel}", fs(20f))""",
+            """Tx(if (state.novaLabel == null) "ORIGINAL" else "NOVA 1", fs(20f))"""
+        )
+        check(!source.contains("LUNADREAM") && !source.contains("LunaDream")) {
+            "Legacy LunaDream UI text remains in the generated camera interface."
+        }
+        check(source.contains("novaLabel") && source.contains("onNova")) {
+            "Luna Nova controls were not generated in CameraUi.kt."
+        }
 
         val target = fuji320UiGeneratedSource.asFile
         target.parentFile.mkdirs()

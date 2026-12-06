@@ -31,68 +31,127 @@ internal class DigitalZoomPreviewEffect {
     private var lastCropScale = Float.NaN
     private var lastWidth = 0
     private var lastHeight = 0
+    private var pendingRelease: Runnable? = null
 
     /**
      * Installs or updates the digital crop. The RenderEffect chain is installed only when
      * the zoom shader first becomes active; subsequent W/T frames update one GPU uniform.
      */
     fun apply(view: View, digitalCropRatio: Float): String {
-        val ratio = digitalCropRatio.takeIf { it.isFinite() && it > 1.001f } ?: 1f
+        if (!digitalCropRatio.isFinite() || digitalCropRatio <= 0f) return currentMode(view)
+        val ratio = if (digitalCropRatio > MIN_ACTIVE_CROP) digitalCropRatio else 1f
         if (ratio <= 1f) {
-            clear(view)
-            return "NONE"
+            releaseWhenIdle(view)
+            return MODE_NONE
         }
-
-        if (Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
-            view.width > 0 && view.height > 0
-        ) {
+        cancelPendingRelease(view)
+        if (canUseGpuPath(view)) {
             updateShaderUniforms(view, ratio)
             if (!renderEffectApplied) {
-                renderEffectApplied = true
-                CameraLutPreviewEffect.updateBaseEffect(view, renderEffect)
+                renderEffectApplied = installRenderEffect(view, ratio)
             } else {
                 view.invalidate()
             }
-            view.scaleX = 1f
-            view.scaleY = 1f
-            lastCropScale = ratio
-            return "AGSL_GPU_UNIFORM"
+            if (renderEffectApplied) {
+                resetViewScale(view)
+                lastCropScale = ratio
+                return MODE_GPU
+            }
         }
-
-        if (Build.VERSION.SDK_INT >= 31 && renderEffectApplied) {
-            renderEffectApplied = false
-            CameraLutPreviewEffect.updateBaseEffect(view, null)
-        }
+        if (renderEffectApplied) removeRenderEffect(view)
         if (view.scaleX != ratio || view.scaleY != ratio) {
             view.scaleX = ratio
             view.scaleY = ratio
         }
         lastCropScale = ratio
-        return "VIEW_SCALE_FALLBACK"
+        return MODE_FALLBACK
     }
 
     fun updateCropScale(view: View, digitalCropRatio: Float) {
-        val ratio = digitalCropRatio.takeIf { it.isFinite() && it > 1.001f } ?: 1f
+        if (!digitalCropRatio.isFinite() || digitalCropRatio <= 0f) return
+        val ratio = if (digitalCropRatio > MIN_ACTIVE_CROP) digitalCropRatio else 1f
         if (kotlin.math.abs(ratio - lastCropScale) <= 0.0005f &&
             view.width == lastWidth && view.height == lastHeight
         ) return
-
         if (ratio <= 1f) {
-            clear(view)
+            releaseWhenIdle(view)
             return
         }
-
-        if (Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
-            view.width > 0 && view.height > 0 && renderEffectApplied
-        ) {
+        if (canUseGpuPath(view) && renderEffectApplied) {
+            cancelPendingRelease(view)
             updateShaderUniforms(view, ratio)
-            // Updating a RuntimeShader uniform is enough. Do not rebuild/re-attach the
-            // RenderEffect chain on each zoom frame; that was invalidating the live preview.
             view.invalidate()
             lastCropScale = ratio
             return
         }
         apply(view, ratio)
+    }
+
+    private fun canUseGpuPath(view: View): Boolean =
+        Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
+            view.width > 0 && view.height > 0
+
+    private fun currentMode(view: View): String = when {
+        renderEffectApplied -> MODE_GPU
+        view.scaleX > 1f || view.scaleY > 1f -> MODE_FALLBACK
+        else -> MODE_NONE
+    }
+
+    private fun installRenderEffect(view: View, ratio: Float): Boolean {
+        val effect = renderEffect ?: return false
+        val installed = runCatching {
+            CameraLutPreviewEffect.updateBaseEffect(view, effect)
+            true
+        }.onFailure {
+            Log.w(TAG, "Could not install preview zoom RenderEffect; using View scale fallback", it)
+        }.getOrDefault(false)
+        if (installed) Log.i(TAG, "ZOOM_EFFECT_INSTALL ratio=$ratio")
+        return installed
+    }
+
+    private fun removeRenderEffect(view: View) {
+        renderEffectApplied = false
+        if (Build.VERSION.SDK_INT >= 31) {
+            runCatching { CameraLutPreviewEffect.updateBaseEffect(view, null) }
+                .onFailure { Log.w(TAG, "Could not remove preview zoom RenderEffect", it) }
+        }
+        Log.i(TAG, "ZOOM_EFFECT_RELEASE")
+    }
+
+    private fun resetViewScale(view: View) {
+        if (view.scaleX != 1f) view.scaleX = 1f
+        if (view.scaleY != 1f) view.scaleY = 1f
+    }
+
+    private fun cancelPendingRelease(view: View) {
+        pendingRelease?.let { view.removeCallbacks(it) }
+        pendingRelease = null
+    }
+
+    private fun releaseWhenIdle(view: View) {
+        if (!renderEffectApplied) {
+            resetViewScale(view)
+            lastCropScale = 1f
+            lastWidth = view.width
+            lastHeight = view.height
+            return
+        }
+        if (view.width > 0 && view.height > 0) updateShaderUniforms(view, 1f)
+        lastCropScale = 1f
+        view.invalidate()
+        if (pendingRelease != null) return
+        val release = Runnable {
+            pendingRelease = null
+            if (renderEffectApplied && lastCropScale <= 1f) {
+                Log.i(TAG, "ZOOM_EFFECT_RELEASE after ${RELEASE_DELAY_MS}ms idle at 1x")
+                clear(view)
+            }
+        }
+        pendingRelease = release
+        if (!view.postDelayed(release, RELEASE_DELAY_MS)) {
+            pendingRelease = null
+            clear(view)
+        }
     }
 
     private fun updateShaderUniforms(view: View, ratio: Float) {
@@ -106,12 +165,9 @@ internal class DigitalZoomPreviewEffect {
         renderEffect.takeIf { renderEffectApplied }
 
     fun clear(view: View) {
-        if (Build.VERSION.SDK_INT >= 31 && renderEffectApplied) {
-            renderEffectApplied = false
-            CameraLutPreviewEffect.updateBaseEffect(view, null)
-        }
-        if (view.scaleX != 1f) view.scaleX = 1f
-        if (view.scaleY != 1f) view.scaleY = 1f
+        cancelPendingRelease(view)
+        if (renderEffectApplied) removeRenderEffect(view)
+        resetViewScale(view)
         lastCropScale = 1f
         lastWidth = view.width
         lastHeight = view.height
@@ -119,6 +175,11 @@ internal class DigitalZoomPreviewEffect {
 
     private companion object {
         const val TAG = "FUJI_DIGITAL_ZOOM_PREVIEW"
+        const val MODE_NONE = "NONE"
+        const val MODE_GPU = "AGSL_GPU_UNIFORM"
+        const val MODE_FALLBACK = "VIEW_SCALE_FALLBACK"
+        const val MIN_ACTIVE_CROP = 1.001f
+        const val RELEASE_DELAY_MS = 400L
 
         const val FRAGMENT_SHADER = """
             uniform shader inputShader;

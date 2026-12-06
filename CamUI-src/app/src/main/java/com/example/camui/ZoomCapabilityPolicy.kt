@@ -51,18 +51,29 @@ internal fun resolveIndependentZoomCameraRoute(
     requestedTotalZoomRatio: Float,
     defaultCameraId: String?,
     mainEquivalent35Mm: Float?,
-    availableLenses: List<ZoomCameraLensOption>
+    availableLenses: List<ZoomCameraLensOption>,
+    activeCameraId: String? = null,
+    releaseHysteresis: Float = 0.9f
 ): ZoomCameraLensRoute? {
     val requested = requestedTotalZoomRatio.takeIf { it.isFinite() && it > 1f } ?: return null
     val main = mainEquivalent35Mm?.takeIf { it.isFinite() && it > 0f } ?: return null
     val defaultId = defaultCameraId ?: return null
     val targetEquivalent = main * requested
+    val safeReleaseHysteresis = releaseHysteresis
+        .takeIf { it.isFinite() }?.coerceIn(0.5f, 1f) ?: 0.9f
     val tele = availableLenses.asSequence()
         .filter { it.stillCaptureCapable && it.cameraId.isNotBlank() && it.cameraId != defaultId }
         .filter { it.equivalent35Mm.isFinite() && it.equivalent35Mm >= main * 1.15f }
         .filter { it.minimumZoomRatio.isFinite() && it.minimumZoomRatio > 0f }
         .filter { it.maximumZoomRatio.isFinite() && it.maximumZoomRatio >= it.minimumZoomRatio }
-        .filter { it.equivalent35Mm <= targetEquivalent * 1.001f }
+        .filter {
+            val allowance = if (activeCameraId != null && it.cameraId == activeCameraId) {
+                1f / safeReleaseHysteresis
+            } else {
+                1.001f
+            }
+            it.equivalent35Mm <= targetEquivalent * allowance
+        }
         .maxByOrNull { it.equivalent35Mm }
         ?: return null
     val requestedLensRatio = targetEquivalent / tele.equivalent35Mm

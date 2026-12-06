@@ -533,7 +533,7 @@ fun ToolboxScreen(
                 .apply()
         }
         UtilitySectionTitle("Camera Presets")
-        Text("Lưu và nạp nhanh tỉ lệ, zoom, EV, bộ lọc, HDR, NightShotMode, RAW và cấu hình LunaDream.",
+        Text("Lưu và nạp nhanh tỉ lệ, zoom, EV, bộ lọc, HDR, NightShotMode, RAW và cấu hình Luna Nova 1.",
             color = CamColors.Sub, fontSize = 11.sp,
             modifier = Modifier.padding(bottom = 8.dp))
         listOf("A", "B", "C").forEach { slot ->
@@ -1486,7 +1486,7 @@ private fun decodeRawPixelBitmap(context: Context, uri: Uri): Bitmap? {
     }
 }
 
-/** RGB_565 watermark surface halves the working-set size on 50–108MP LunaDream images. */
+/** RGB_565 watermark surface halves the working-set size on high-resolution multi-frame images. */
 private fun decodeWatermarkPixelBitmap(context: Context, uri: Uri): Bitmap? {
     val options = BitmapFactory.Options().apply {
         inPreferredConfig = Bitmap.Config.RGB_565
@@ -3454,6 +3454,7 @@ private fun applyColorPipelinePixel(
     blue: Float,
     cube: CubeLut?,
     params: ColorPipelineParams,
+    exposureMultiplier: Float,
     lutSample: FloatArray,
     output: FloatArray
 ) {
@@ -3473,8 +3474,7 @@ private fun applyColorPipelinePixel(
     // The vertical Tone Pad axis is exposure in EV with a high-luminance roll-off.
     val lumaBeforeExposure = (0.2126f * r + 0.7152f * g + 0.0722f * b).coerceIn(0f, 1f)
     val highlightRollOff = ((lumaBeforeExposure - 0.55f) / 0.45f).coerceIn(0f, 1f)
-    val exposure = Math.pow(2.0, params.toneY.toDouble()).toFloat()
-    val appliedExposure = 1f + (exposure - 1f) * (1f - 0.75f * highlightRollOff)
+    val appliedExposure = 1f + (exposureMultiplier - 1f) * (1f - 0.75f * highlightRollOff)
     r *= appliedExposure
     g *= appliedExposure
     b *= appliedExposure
@@ -3526,6 +3526,11 @@ private fun applyCameraLookPixels(
     ) return false
 
     val params = ColorPipelineParams.from(context, preset)
+    // ToneY is constant for the entire still. Calculate its EV multiplier once,
+    // rather than running the relatively expensive double-precision pow() for each
+    // pixel (millions of times on a full-resolution JPEG). This preserves the exact
+    // same Float result and does not change the tone/LUT algorithm.
+    val exposureMultiplier = Math.pow(2.0, params.toneY.toDouble()).toFloat()
     val width = bitmap.width
     val height = bitmap.height
     val radius = params.spatialRadius(width, height)
@@ -3558,6 +3563,7 @@ private fun applyCameraLookPixels(
                 AndroidColor.blue(pixel) / 255f,
                 cube,
                 params,
+                exposureMultiplier,
                 lutSample,
                 transformed
             )
@@ -3979,7 +3985,7 @@ fun applyCameraWatermark(
         nightShotMode = preferences.getString("nightshot_mode", "off"),
         storedEnabled = preferences.getBoolean("nightshot_tone_pad_enabled", false),
         cameraMode = preferences.getString("camera_mode", "Pro"),
-        lunaDreamMode = preferences.getString("lunadream_mode", "off")
+        lunaNovaMode = preferences.getString("lunanova_mode", "off")
     )
     val toneOnlyRequested = nightShotTonePadActive && run {
         val padIntensity = preferences.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)
@@ -4283,7 +4289,7 @@ fun applyCameraWatermark(
             val watermarkBackgroundColor = licensedRenderPlan?.verificationBackgroundColor
                 ?: watermarkVerificationBackgroundColor(settings.layout, settings.invert)
             // The final JPEG may include a footer or outer margin. Persist the exact
-            // source-photo rectangle so LunaDream can budget model megapixels for the
+            // source-photo rectangle so multi-frame output can budget megapixels for the
             // photograph itself while accounting separately for the added watermark canvas.
             val photoSourceRect = licensedRenderPlan?.photoContentRect ?: android.graphics.Rect(
                 geometry.photoRect.left.roundToInt(),

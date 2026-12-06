@@ -259,8 +259,8 @@ internal object CaptureDiagnostics {
             appendLine(CrashContextDiagnostics.snapshot())
             if (BuildConfig.DEVELOPER_LOG_ENABLED) {
                 appendLine()
-                appendLine("LunaDream Working log:")
-                appendLine(LunaDreamDiagnostics.read(context))
+                appendLine("Luna Nova 1 Working log:")
+                appendLine(LunaNovaDiagnostics.read(context))
             }
             appendLine()
             entries.forEachIndexed { index, entry ->

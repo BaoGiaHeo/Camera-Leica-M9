@@ -24,7 +24,7 @@ import java.util.Locale
  * the selected look/watermark preflight. A missing proof is a hard stop, never a reason
  * to continue with an unverified tile source.
  */
-internal fun shouldProceedWithLunaDreamTileExport(
+internal fun shouldProceedWithTileExport(
     tilePreflightRequired: Boolean,
     preflightVerified: Boolean
 ): Boolean = !tilePreflightRequired || preflightVerified
@@ -58,7 +58,7 @@ data class PhotoOutputResult(
 }
 
 /**
- * LunaDream output sizing preserves the source frame ratio. LunaDream 2.0 requires its
+ * PhotoOutput output sizing preserves the source frame ratio. PhotoOutput 2.0 requires its
  * configured 108MP target to fit the available safe heap; it fails rather than silently
  * saving a smaller file. Resampling sets pixel dimensions; it does not create optical detail.
  */
@@ -94,7 +94,7 @@ internal fun adaptiveJpegTileEncodeBudgetMs(targetPixels: Long): Long {
 }
 
 /**
- * The selected LunaDream megapixel target belongs to the photo itself. If a watermark
+ * The selected PhotoOutput megapixel target belongs to the photo itself. If a watermark
  * added a border/footer before tile encoding, calculate the larger whole-canvas target
  * needed to preserve that exact photo-pixel budget after uniform resampling.
  */
@@ -114,7 +114,7 @@ internal fun watermarkCanvasTargetPixels(
 }
 
 object PhotoOutputResolution {
-    private const val TAG = "FUJI_LUNADREAM_RESAMPLE"
+    private const val TAG = "FUJI_PHOTO_OUTPUT"
     private const val MIN_OUTPUT_PIXELS = 4L
     private const val MAX_TILE_CANVAS_PIXELS = 400_000_000L
     private const val RESERVED_HEAP_BYTES = 64L * 1024L * 1024L
@@ -217,25 +217,13 @@ object PhotoOutputResolution {
             "6.3.0 uses fixed 50MP and 108MP targets; adaptive-resolution targets are no longer supported."
         }
         if (useNativeTileEncoder) {
-            when (tileResampler) {
-                JpegTileResampler.HQ_BICUBIC -> {
-                    require(targetPixels == Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS) {
-                        "LunaDream 1.0 resampler is reserved for the 50MP output."
-                    }
-                }
-                JpegTileResampler.LUNA_UP_LANCZOS3 -> {
-                    require(targetPixels == Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS) {
-                        "LunaDream 2.0 resampler is reserved for the 108MP output."
-                    }
-                }
-                JpegTileResampler.BILINEAR -> error(
-                    "The native tile encoder requires the selected LunaDream model resampler."
-                )
+            require(tileResampler != JpegTileResampler.BILINEAR) {
+                "The native tile encoder requires a quality resampler."
             }
             val minimumPixels = targetPixels * 990L / 1000L
             val modeLabel = tileModeLabel ?: when (tileResampler) {
-                JpegTileResampler.HQ_BICUBIC -> "LunaDream 1.0"
-                JpegTileResampler.LUNA_UP_LANCZOS3 -> "LunaDream 2.0"
+                JpegTileResampler.HQ_BICUBIC -> "High-quality bicubic"
+                JpegTileResampler.LANCZOS3 -> "Lanczos-3"
                 JpegTileResampler.BILINEAR -> error("Unsupported tile resampler")
             }
             return interpolateToMpByTiles(
@@ -253,16 +241,16 @@ object PhotoOutputResolution {
             "A high-resolution tile resampler requires the native tile encoder."
         }
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
-        val temp = File(context.cacheDir, "fuji-lunadream-$stamp.jpg")
-        val backup = File(context.cacheDir, "fuji-lunadream-original-$stamp.jpg")
+        val temp = File(context.cacheDir, "fuji-photo-output-$stamp.jpg")
+        val backup = File(context.cacheDir, "fuji-photo-output-original-$stamp.jpg")
         var source: Bitmap? = null
         var output: Bitmap? = null
         var replacing = false
         val stageWatchdog = if (adaptiveMinimumPixels != null) {
-            LunaDreamStageWatchdog(context, "LunaDream 2.0 upscale")
+            CaptureStageWatchdog(context, "PhotoOutput 2.0 upscale")
         } else null
         return try {
-            stageWatchdog?.beginStage("đọc EXIF và giải mã ảnh nguồn", Tuning.LUNA_DREAM_DECODE_BUDGET_MS)
+            stageWatchdog?.beginStage("đọc EXIF và giải mã ảnh nguồn", Tuning.CAPTURE_DECODE_BUDGET_MS)
             val tags = readExif(context, uri)
             source = decodeExifOrientedBitmap(context, uri)
                 ?: error("Cannot decode original JPEG")
@@ -274,7 +262,7 @@ object PhotoOutputResolution {
             require(sourceWidth > 0 && sourceHeight > 0) { "Invalid source size" }
 
             // Measure remaining heap after the source RGB_565 bitmap has been decoded.
-            // LunaDream 2.0 uses one fixed 108MP output target. If the safe heap budget cannot
+            // PhotoOutput 2.0 uses one fixed 108MP output target. If the safe heap budget cannot
             // hold that target, capture is rejected before publishing a deceptively smaller JPEG.
             val runtime = Runtime.getRuntime()
             val usedHeap = (runtime.totalMemory() - runtime.freeMemory()).coerceAtLeast(0L)
@@ -283,7 +271,7 @@ object PhotoOutputResolution {
             val effectiveTargetPixels = if (adaptiveMinimumPixels != null) {
                 adaptivePhotoOutputTargetPixels(targetPixels, usableHeap, adaptiveMinimumPixels)
                     ?: error(
-                        "Not enough heap for LunaDream 2.0 108MP output " +
+                        "Not enough heap for PhotoOutput 2.0 108MP output " +
                             "${adaptiveMinimumPixels / 1_000_000L}MP; original photo retained"
                     )
             } else {
@@ -305,7 +293,7 @@ object PhotoOutputResolution {
                 sourceHeight,
                 effectiveTargetPixels,
                 targetHeightOverWidth,
-                dimensionAlignment = if (effectiveTargetPixels >= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS) 16 else 1
+                dimensionAlignment = if (effectiveTargetPixels >= 60_000_000L) 16 else 1
             )
             val sourceRect = Rect(
                 geometry.sourceLeft,
@@ -330,13 +318,13 @@ object PhotoOutputResolution {
                 sourceRect.left == 0 && sourceRect.top == 0 &&
                 sourceRect.width() == sourceWidth && sourceRect.height() == sourceHeight
             ) {
-                stageWatchdog?.beginStage("xác minh JPEG đầu ra", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
+                stageWatchdog?.beginStage("xác minh JPEG đầu ra", Tuning.CAPTURE_VERIFY_BUDGET_MS)
                 verifyStoredOutput(context, uri, width, height)
                 stageWatchdog?.finish()
                 return PhotoOutputResult(width, height, targetPixels, outputPixels)
             }
 
-            stageWatchdog?.beginStage("upscale và dựng ảnh đầu ra", Tuning.LUNA_DREAM_DETAIL_BUDGET_MS)
+            stageWatchdog?.beginStage("upscale và dựng ảnh đầu ra", Tuning.CAPTURE_DETAIL_BUDGET_MS)
             val resamplingStartedAtMs = SystemClock.elapsedRealtime()
             output = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
             Canvas(output!!).drawBitmap(
@@ -355,7 +343,7 @@ object PhotoOutputResolution {
             if (!src.isRecycled) src.recycle()
             source = null
             stageWatchdog?.checkpoint()
-            stageWatchdog?.beginStage("mã hóa JPEG", Tuning.LUNA_DREAM_ENCODE_BUDGET_MS)
+            stageWatchdog?.beginStage("mã hóa JPEG", Tuning.CAPTURE_ENCODE_BUDGET_MS)
             val jpegEncodeStartedAtMs = SystemClock.elapsedRealtime()
 // JPEG_INTERMEDIATE_ALLOWLIST: resolution-conversion staging/backup/rollback JPEG; final capture is written by ImageSink.
             FileOutputStream(temp).use { stream ->
@@ -386,7 +374,7 @@ object PhotoOutputResolution {
             } ?: tags
             writeExif(temp, outputTags)
             stageWatchdog?.checkpoint()
-            stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.LUNA_DREAM_PUBLISH_BUDGET_MS)
+            stageWatchdog?.beginStage("ghi JPEG và tạo bản khôi phục", Tuning.CAPTURE_PUBLISH_BUDGET_MS)
             val filePublishStartedAtMs = SystemClock.elapsedRealtime()
 
             context.contentResolver.openInputStream(uri)?.use { input ->
@@ -438,7 +426,7 @@ object PhotoOutputResolution {
                 }
             }
 
-            stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.LUNA_DREAM_VERIFY_BUDGET_MS)
+            stageWatchdog?.beginStage("xác minh JPEG đã ghi", Tuning.CAPTURE_VERIFY_BUDGET_MS)
             verifyStoredOutput(context, uri, width, height)
             onStageDuration?.invoke(
                 "Ghi file",
@@ -470,13 +458,13 @@ object PhotoOutputResolution {
                     Log.e(TAG, "Original restore failed", it)
                 }
             }
-            Log.e(TAG, "LunaDream output sizing skipped; original retained", failure)
+            Log.e(TAG, "PhotoOutput output sizing skipped; original retained", failure)
             if (stageWatchdog != null) {
                 val stage = stageWatchdog.currentStage
                 val reason = failure.message?.takeIf { it.isNotBlank() } ?: failure.javaClass.simpleName
-                val message = "LunaDream 2.0 dừng ở bước $stage: $reason"
+                val message = "PhotoOutput 2.0 dừng ở bước $stage: $reason"
                 CaptureDiagnostics.recordWarning(context, message)
-                CrashContextDiagnostics.recordUiEvent("LUNADREAM_30_STAGE_FAILED stage=$stage reason=$reason")
+                CrashContextDiagnostics.recordUiEvent("PHOTO_OUTPUT_30_STAGE_FAILED stage=$stage reason=$reason")
                 Log.e(TAG, message, failure)
             }
             null
@@ -489,7 +477,7 @@ object PhotoOutputResolution {
     }
 
     /**
-     * LunaDream 2.0 path: decode only source scanlines, resample a bounded 64-row stripe,
+     * PhotoOutput 2.0 path: decode only source scanlines, resample a bounded 64-row stripe,
      * and stream those stripes into one JPEG through libjpeg-turbo. No source-sized or
      * destination-sized Bitmap is allocated on the Kotlin heap.
      */
@@ -511,7 +499,7 @@ object PhotoOutputResolution {
         // Reserve the maximum bounded encoder window up front, then choose the actual
         // stage deadline after reading the saved photo-content rectangle.
         val maximumEncodeBudgetMs = adaptiveJpegTileEncodeBudgetMs(MAX_TILE_CANVAS_PIXELS)
-        val watchdog = LunaDreamStageWatchdog(
+        val watchdog = CaptureStageWatchdog(
             context, "$modeLabel tile upscale",
             totalBudgetMs = maximumEncodeBudgetMs * 2L + 60_000L
         )
@@ -658,7 +646,7 @@ object PhotoOutputResolution {
             )
             replacing = true
             val sinkResult = ImageSink.write(context, tileFrame, onStageDuration)
-            check(sinkResult.written) { "ImageSink không thể xuất JPEG LunaDream 2.0 theo tile." }
+            check(sinkResult.written) { "ImageSink không thể xuất JPEG PhotoOutput 2.0 theo tile." }
             check(sinkResult.marker == if (tileFrame.watermarkPrinted) "FM-WM=1" else "FM-WM=0") {
                 "ImageSink xác minh marker watermark của JPEG tile không thành công: ${sinkResult.marker}"
             }
@@ -689,7 +677,7 @@ object PhotoOutputResolution {
             watchdog.finish()
             Log.i(
                 TAG,
-                "LUNADREAM_TILE_SUCCESS mode=$modeLabel resampler=${tileResampler.name} " +
+                "PHOTO_OUTPUT_TILE_SUCCESS mode=$modeLabel resampler=${tileResampler.name} " +
                     "requestedPhotoMP=${targetPixels / 1_000_000L} actualPhotoMP=${photoContentPixels / 1_000_000L} " +
                     "canvasTargetMP=${canvasTargetPixels / 1_000_000L} source=${sourceWidth}x$sourceHeight " +
                     "crop=${geometry.sourceWidth}x${geometry.sourceHeight} " +
@@ -697,7 +685,7 @@ object PhotoOutputResolution {
                     "tileRows=64 bytes=${encodedTemp.length()}"
             )
             CrashContextDiagnostics.recordUiEvent(
-                "LUNADREAM_TILE_SUCCESS mode=$modeLabel output=${width}x$height " +
+                "PHOTO_OUTPUT_TILE_SUCCESS mode=$modeLabel output=${width}x$height " +
                     "canvasPixels=$outputPixels photoContentPixels=$photoContentPixels tileRows=64"
             )
             PhotoOutputResult(width, height, targetPixels, outputPixels, photoContentPixels)
@@ -713,16 +701,16 @@ object PhotoOutputResolution {
                         destination.flush()
                     } ?: error("Không mở được MediaStore để khôi phục ảnh gốc.")
                 }.onFailure { rollbackFailure ->
-                    Log.e(TAG, "LunaDream 2.0 rollback failed: ${rollbackFailure.message}", rollbackFailure)
+                    Log.e(TAG, "PhotoOutput 2.0 rollback failed: ${rollbackFailure.message}", rollbackFailure)
                     CaptureDiagnostics.recordWarning(
                         context,
-                        "LunaDream 2.0 không khôi phục được ảnh gốc: ${rollbackFailure.message ?: rollbackFailure.javaClass.simpleName}"
+                        "PhotoOutput 2.0 không khôi phục được ảnh gốc: ${rollbackFailure.message ?: rollbackFailure.javaClass.simpleName}"
                     )
                 }
             }
             CaptureDiagnostics.recordWarning(context, message)
-            CrashContextDiagnostics.recordUiEvent("LUNADREAM_TILE_FAILED mode=$modeLabel stage=$stage reason=$reason")
-            LunaDreamDiagnostics.record(context, "TILE_UPSCALE_FAILED", "stage=$stage; reason=$reason", failure)
+            CrashContextDiagnostics.recordUiEvent("PHOTO_OUTPUT_TILE_FAILED mode=$modeLabel stage=$stage reason=$reason")
+            PhotoOutputDiagnostics.record(context, "TILE_UPSCALE_FAILED", "stage=$stage; reason=$reason", failure)
             Log.e(TAG, message, failure)
             throw IllegalStateException(message, failure)
         } finally {

@@ -61,52 +61,45 @@ class PhotoOutputResolutionWatermarkTest {
     }
 
     @Test
-    fun bothLunaDreamTargetsPreservePhotoMegapixelsWithAndWithoutWatermarkAcrossRatios() {
-        val targets = listOf(
-            "LunaDream 1.0" to Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS,
-            "LunaDream 2.0" to Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS
-        )
+    fun novaOneSixtyMegapixelTargetPreservesPhotoContentAcrossRatios() {
+        val targetPixels = LunaNovaCapturePolicy.OUTPUT_PIXELS
         val heightOverWidthRatios = listOf(
             4f / 3f, 3f / 4f, 1f, 16f / 9f, 9f / 16f,
             21f / 9f, 9f / 21f, 65f / 24f, 24f / 65f
         )
-        targets.forEach { (mode, targetPixels) ->
-            val alignment = if (mode == "LunaDream 2.0") 16 else 1
-            heightOverWidthRatios.forEach { ratio ->
-                val noWatermark = PhotoOutputGeometry.calculate(
-                    sourceWidth = 65_000,
-                    sourceHeight = 65_000,
-                    targetPixels = targetPixels,
-                    targetHeightOverWidth = ratio,
-                    dimensionAlignment = alignment
-                )
-                assertTrue("$mode no-watermark target exceeded for ratio=$ratio",
-                    isWithinRequestedPixelTolerance(noWatermark.outputPixels, targetPixels, 1))
+        heightOverWidthRatios.forEach { ratio ->
+            val noWatermark = PhotoOutputGeometry.calculate(
+                sourceWidth = 65_000,
+                sourceHeight = 65_000,
+                targetPixels = targetPixels,
+                targetHeightOverWidth = ratio,
+                dimensionAlignment = 16
+            )
+            assertTrue("Nova 1 no-watermark target exceeded for ratio=$ratio",
+                isWithinRequestedPixelTolerance(noWatermark.outputPixels, targetPixels, 1))
 
-                // The photo uses 10/11 of a bordered canvas. The tile budget must scale
-                // the entire frame up by the inverse content fraction so the photograph,
-                // not just the decorative canvas, still reaches its model target.
-                val canvasTarget = watermarkCanvasTargetPixels(
-                    requestedPhotoPixels = targetPixels,
-                    sourceCanvasPixels = 1_100_000L,
-                    sourcePhotoPixels = 1_000_000L
-                )!!
-                val withWatermark = PhotoOutputGeometry.calculate(
-                    sourceWidth = 65_000,
-                    sourceHeight = 65_000,
-                    targetPixels = canvasTarget,
-                    targetHeightOverWidth = ratio,
-                    dimensionAlignment = alignment
-                )
-                val actualPhotoPixels = (
-                    withWatermark.outputPixels.toDouble() *
-                        1_000_000.0 / 1_100_000.0
-                    ).toLong()
-                assertTrue("$mode watermark canvas target exceeded for ratio=$ratio",
-                    withWatermark.outputPixels <= canvasTarget)
-                assertTrue("$mode photo-content MP rejected for ratio=$ratio: $actualPhotoPixels",
-                    isWithinRequestedPixelTolerance(actualPhotoPixels, targetPixels, 1))
-            }
+            // The photo occupies 10/11 of the bordered canvas. The final photo
+            // content, not just the decorative watermark canvas, must meet 60MP.
+            val canvasTarget = watermarkCanvasTargetPixels(
+                requestedPhotoPixels = targetPixels,
+                sourceCanvasPixels = 1_100_000L,
+                sourcePhotoPixels = 1_000_000L
+            )!!
+            val withWatermark = PhotoOutputGeometry.calculate(
+                sourceWidth = 65_000,
+                sourceHeight = 65_000,
+                targetPixels = canvasTarget,
+                targetHeightOverWidth = ratio,
+                dimensionAlignment = 16
+            )
+            val actualPhotoPixels = (
+                withWatermark.outputPixels.toDouble() *
+                    1_000_000.0 / 1_100_000.0
+                ).toLong()
+            assertTrue("Nova 1 watermark canvas target exceeded for ratio=$ratio",
+                withWatermark.outputPixels <= canvasTarget)
+            assertTrue("Nova 1 photo-content MP rejected for ratio=$ratio: $actualPhotoPixels",
+                isWithinRequestedPixelTolerance(actualPhotoPixels, targetPixels, 1))
         }
     }
 
@@ -122,15 +115,15 @@ class PhotoOutputResolutionWatermarkTest {
 
     @Test
     fun anUnverifiedWatermarkPreflightCannotEnterTheTileExporter() {
-        assertTrue(shouldProceedWithLunaDreamTileExport(
+        assertTrue(shouldProceedWithTileExport(
             tilePreflightRequired = false,
             preflightVerified = false
         ))
-        assertTrue(shouldProceedWithLunaDreamTileExport(
+        assertTrue(shouldProceedWithTileExport(
             tilePreflightRequired = true,
             preflightVerified = true
         ))
-        assertFalse(shouldProceedWithLunaDreamTileExport(
+        assertFalse(shouldProceedWithTileExport(
             tilePreflightRequired = true,
             preflightVerified = false
         ))

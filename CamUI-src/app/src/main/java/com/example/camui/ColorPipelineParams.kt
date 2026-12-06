@@ -5,17 +5,17 @@ import kotlin.math.roundToInt
 
 /**
  * A standalone Tone Pad recipe is active only when the user enabled it in Night Shot.
- * This keeps ordinary photos and LunaDream captures unchanged when Night Shot is off.
+ * This keeps ordinary photos and Luna Nova 1 captures unchanged when Night Shot is off.
  */
 internal fun isNightShotTonePadEnabled(
     nightShotMode: String?,
     storedEnabled: Boolean,
     cameraMode: String?,
-    lunaDreamMode: String?
+    lunaNovaMode: String?
 ): Boolean = storedEnabled &&
     nightShotMode.equals("night", ignoreCase = true) &&
     cameraMode.equals("Pro", ignoreCase = true) &&
-    lunaDreamMode.equals("off", ignoreCase = true)
+    lunaNovaMode.equals("off", ignoreCase = true)
 
 /**
  * Immutable color recipe shared by the live GPU preview and the JPEG renderer.
@@ -42,7 +42,7 @@ internal data class ColorPipelineParams(
                 nightShotMode = prefs.getString("nightshot_mode", "off"),
                 storedEnabled = prefs.getBoolean("nightshot_tone_pad_enabled", false),
                 cameraMode = prefs.getString("camera_mode", "Pro"),
-                lunaDreamMode = prefs.getString("lunadream_mode", "off")
+                lunaNovaMode = prefs.getString("lunanova_mode", "off")
             )
             val recipeIntensity = prefs.getFloat("film_filter_intensity", 1f).coerceIn(0f, 1f)
             val tonePadIntensity = prefs.getFloat("nightshot_tone_pad_intensity", 1f).coerceIn(0f, 1f)

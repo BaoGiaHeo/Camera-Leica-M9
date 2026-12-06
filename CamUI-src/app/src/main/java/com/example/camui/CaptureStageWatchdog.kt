@@ -11,11 +11,11 @@ import android.util.Log
  * BitmapFactory/Bitmap.compress calls cannot be safely interrupted from another
  * thread; their overrun is detected immediately after the call returns.
  */
-internal class LunaDreamStageWatchdog(
+internal class CaptureStageWatchdog(
     private val context: Context,
     private val mode: String,
-    private val stageMultiplier: Long = Tuning.LUNA_DREAM_STAGE_WATCHDOG_FACTOR,
-    private val totalBudgetMs: Long = Tuning.LUNA_DREAM_MERGE_WATCHDOG_MS,
+    private val stageMultiplier: Long = Tuning.CAPTURE_STAGE_WATCHDOG_FACTOR,
+    private val totalBudgetMs: Long = Tuning.CAPTURE_MERGE_WATCHDOG_MS,
     private val enabled: Boolean = true
 ) {
     private var stageName: String = "initializing merge"
@@ -38,13 +38,13 @@ internal class LunaDreamStageWatchdog(
         stageStartedAtMs = SystemClock.elapsedRealtime()
         lastRecordedStage = null
         CrashContextDiagnostics.recordUiEvent(
-            "LUNADREAM_STAGE_START mode=$mode stage=$stageName budgetMs=$stageBudgetMs"
+            "CAPTURE_STAGE_START mode=$mode stage=$stageName budgetMs=$stageBudgetMs"
         )
         Log.i(
-            "FUJI_LUNADREAM_WATCHDOG",
+            "FUJI_CAPTURE_WATCHDOG",
             "STAGE_START mode=$mode stage=$stageName budgetMs=$stageBudgetMs multiplier=$stageMultiplier"
         )
-        LunaDreamDiagnostics.record(
+        LunaNovaDiagnostics.record(
             context,
             "STAGE_START",
             "mode=$mode; stage=$stageName; budgetMs=$stageBudgetMs; watchdogFactor=$stageMultiplier"
@@ -79,13 +79,13 @@ internal class LunaDreamStageWatchdog(
         if (lastRecordedStage == stageName) return
         lastRecordedStage = stageName
         Log.e(
-            "FUJI_LUNADREAM_WATCHDOG",
+            "FUJI_CAPTURE_WATCHDOG",
             "WATCHDOG_TIMEOUT mode=$mode stage=$stageName stageMs=$stageElapsed totalMs=$totalElapsed reason=$reason"
         )
         CrashContextDiagnostics.recordUiEvent(
-            "LUNADREAM_WATCHDOG_TIMEOUT mode=$mode stage=$stageName stageMs=$stageElapsed totalMs=$totalElapsed"
+            "CAPTURE_WATCHDOG_TIMEOUT mode=$mode stage=$stageName stageMs=$stageElapsed totalMs=$totalElapsed"
         )
-        LunaDreamDiagnostics.record(
+        LunaNovaDiagnostics.record(
             context,
             "WATCHDOG_TIMEOUT",
             "mode=$mode; stage=$stageName; stageMs=$stageElapsed; totalMs=$totalElapsed; reason=$reason"
@@ -95,9 +95,9 @@ internal class LunaDreamStageWatchdog(
 
     private fun recordStageComplete(stageElapsed: Long, totalElapsed: Long) {
         CrashContextDiagnostics.recordUiEvent(
-            "LUNADREAM_STAGE_COMPLETE mode=$mode stage=$stageName elapsedMs=$stageElapsed totalMs=$totalElapsed"
+            "CAPTURE_STAGE_COMPLETE mode=$mode stage=$stageName elapsedMs=$stageElapsed totalMs=$totalElapsed"
         )
-        LunaDreamDiagnostics.record(
+        LunaNovaDiagnostics.record(
             context,
             "STAGE_COMPLETE",
             "mode=$mode; stage=$stageName; elapsedMs=$stageElapsed; totalElapsedMs=$totalElapsed; budgetMs=$stageBudgetMs"

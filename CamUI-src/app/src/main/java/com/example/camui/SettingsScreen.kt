@@ -372,6 +372,9 @@ private fun SettingsDetailPage(
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val prefs = remember { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
+    val xHalfModeEnabled = remember {
+        prefs.getBoolean("xhalf_mode_enabled", false) || prefs.getBoolean("half_mode_enabled", false)
+    }
     var afAreaSize by remember {
         mutableStateOf(CameraAfAreaSize.fromPreference(prefs.getString("af_area_size", "l")).preferenceValue)
     }
@@ -387,8 +390,7 @@ private fun SettingsDetailPage(
     var rawCaptureMode by remember {
         mutableStateOf(
             when (prefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
-                "raw_plus", "raw_dream" -> "raw_dream"
-                "raw" -> "raw"
+                "raw_plus", "raw_dream", "raw" -> "raw"
                 else -> "jpeg"
             }
         )
@@ -401,7 +403,7 @@ private fun SettingsDetailPage(
         mutableIntStateOf(prefs.getInt("camera_timer_seconds", 0).coerceIn(0, 10))
     }
 var nightShotMode by remember {
-        mutableStateOf(prefs.getString("nightshot_mode", "off") ?: "off")
+        mutableStateOf(if (xHalfModeEnabled) "off" else prefs.getString("nightshot_mode", "off") ?: "off")
     }
     var nightShotDurationSeconds by remember {
         mutableIntStateOf(prefs.getInt("nightshot_duration_seconds", 5).let { if (it in listOf(3, 5, 10)) it else 5 })
@@ -410,7 +412,18 @@ var nightShotMode by remember {
         mutableStateOf(prefs.getInt("star_trails_exposure_seconds", 4).coerceIn(1, 8))
     }
     var milkyWayNightShotEnabled by remember {
-        mutableStateOf(prefs.getBoolean("milky_way_stack_enabled", false))
+        mutableStateOf(!xHalfModeEnabled && prefs.getBoolean("milky_way_stack_enabled", false))
+    }
+    LaunchedEffect(xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            nightShotMode = "off"
+            milkyWayNightShotEnabled = false
+            prefs.edit()
+                .putString("nightshot_mode", "off")
+                .putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+                .putBoolean("milky_way_stack_enabled", false)
+                .apply()
+        }
     }
     var lcdTextureEnabled by remember { mutableStateOf(prefs.getBoolean("lcd_texture_overlay_enabled", false)) }
     var simpleUiMode by remember { mutableStateOf(prefs.getBoolean("simple_ui_mode_enabled", false)) }
@@ -820,7 +833,11 @@ var nightShotMode by remember {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Night Shot chụp liên tiếp theo thời lượng đã chọn ở mục tiêu 8 FPS khi camera hỗ trợ; sau đó căn chỉnh và ghép để giảm nhiễu, tăng sáng có kiểm soát. Tốc độ thực tế phụ thuộc cảm biến và thời gian phơi sáng.",
+                    if (xHalfModeEnabled) {
+                        "Night Shot và Star Trails không khả dụng trong X Half. Giao diện này chỉ dùng chụp đơn và film simulation Fujifilm."
+                    } else {
+                        "Night Shot chụp liên tiếp theo thời lượng đã chọn ở mục tiêu 8 FPS khi camera hỗ trợ; sau đó căn chỉnh và ghép để giảm nhiễu, tăng sáng có kiểm soát. Tốc độ thực tế phụ thuộc cảm biến và thời gian phơi sáng."
+                    },
                     color = CamColors.Sub,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 12.dp)
@@ -832,10 +849,15 @@ var nightShotMode by remember {
                         "Phơi sáng lâu · Star Trails" to "star_trails"
                     ).forEach { (label, value) ->
                         Row(
-                            Modifier.fillMaxWidth().background(FujiSkin.lcd).border(1.dp, Color(0xFF344247)).animaTClickable {
-                                    nightShotMode = value
-                                    prefs.edit().putString("nightshot_mode", value).apply()
-                                }.padding(horizontal = 14.dp, vertical = 13.dp),
+                            Modifier.fillMaxWidth().background(FujiSkin.lcd).border(1.dp, Color(0xFF344247))
+                                .then(
+                                    if (xHalfModeEnabled && value != "off") Modifier
+                                    else Modifier.animaTClickable {
+                                        nightShotMode = value
+                                        prefs.edit().putString("nightshot_mode", value).apply()
+                                    }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
@@ -1046,7 +1068,7 @@ var nightShotMode by remember {
                 SectionTitle("Chất lượng chụp")
                 SettingsSwitch(
                     "Ánh xạ tông HDR",
-                    "Engine HDR tone mapping độc lập, tự điều chỉnh mức xử lý theo dữ liệu sáng/tối và tài nguyên thiết bị. HDR không thay đổi độ phân giải đầu ra của LunaDream.",
+                    "Engine HDR tone mapping độc lập. Nova 1 không dùng HDR hoặc bracketed exposure; mục tiêu JPEG 60MP của Nova được xử lý trong pipeline riêng.",
                     hdr
                 ) {
                     hdr = it
@@ -1058,7 +1080,7 @@ var nightShotMode by remember {
                 Spacer(Modifier.height(8.dp))
                 SectionTitle("Chụp RAW")
                 Text(
-                    "RAW lưu DNG gốc theo dữ liệu cảm biến. RawDream 2.0 chụp đồng thời DNG và JPEG; JPEG được căn chỉnh, ghép đa khung, khử nhiễu và phục hồi chi tiết bằng LunaDream 2.0, đầu ra mục tiêu 108MP. RawDream 2.0 không kết hợp NightShotMode, Star Trails, Burst hoặc Bracketing. Nếu camera không hỗ trợ đồng thời RAW + JPEG, ứng dụng báo lỗi và không tự chuyển sang JPEG thường.",
+                    "RAW lưu DNG gốc theo dữ liệu cảm biến. Luna Nova 1 là chế độ JPEG đa khung riêng với mục tiêu 60MP; Nova không xử lý RAW hoặc RAW+JPEG. Khi Nova 1 đang bật, hãy chuyển định dạng chụp về JPEG. Nếu định dạng hoặc chế độ không tương thích, ứng dụng báo lỗi thay vì tự chuyển sang bộ xử lý khác.",
                     color = CamColors.Sub, fontSize = 10.sp, lineHeight = 14.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 9.dp)
                 )
@@ -1066,7 +1088,7 @@ var nightShotMode by remember {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    listOf("JPEG" to "jpeg", "RAW" to "raw", "RawDream 2.0" to "raw_dream").forEach { (label, value) ->
+                    listOf("JPEG" to "jpeg", "RAW" to "raw").forEach { (label, value) ->
                         FujiChip(label, rawCaptureMode == value, {
                             rawCaptureMode = value
                             prefs.edit().putString("raw_capture_mode", value).apply()

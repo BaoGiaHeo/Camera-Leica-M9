@@ -351,13 +351,13 @@ private fun playSystemShutterFallback() {
 private fun playConfiguredShutterSound(context: Context) {
     val preferences = (context.findHostActivity() ?: context).getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
     if (!preferences.getBoolean("shutter_sound_enabled", true)) {
-        android.util.Log.d("LUNADREAM_SHUTTER", "SKIP shutter sound disabled by user")
+        android.util.Log.d("LUNANOVA_SHUTTER", "SKIP shutter sound disabled by user")
         return
     }
     val master = preferences.getInt("sound_master_volume", 85).coerceIn(0, 100) / 100f
     val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? android.media.AudioManager
     if (master <= 0f || audioManager?.ringerMode == android.media.AudioManager.RINGER_MODE_SILENT) {
-        android.util.Log.d("LUNADREAM_SHUTTER", "SKIP master volume is zero or device is silent")
+        android.util.Log.d("LUNANOVA_SHUTTER", "SKIP master volume is zero or device is silent")
         return
     }
     val attributes = AudioAttributes.Builder()
@@ -373,20 +373,20 @@ private fun playConfiguredShutterSound(context: Context) {
         )
     }.getOrNull()
     if (player == null) {
-        android.util.Log.w("LUNADREAM_SHUTTER", "Bundled mechanical shutter MP3 could not be opened; using system fallback")
+        android.util.Log.w("LUNANOVA_SHUTTER", "Bundled mechanical shutter MP3 could not be opened; using system fallback")
         playSystemShutterFallback()
         return
     }
     player.setVolume(master, master)
     player.setOnCompletionListener { it.release() }
     player.setOnErrorListener { mediaPlayer, what, extra ->
-        android.util.Log.w("LUNADREAM_SHUTTER", "Mechanical shutter MP3 playback failed: $what/$extra")
+        android.util.Log.w("LUNANOVA_SHUTTER", "Mechanical shutter MP3 playback failed: $what/$extra")
         mediaPlayer.release()
         playSystemShutterFallback()
         true
     }
     runCatching { player.start() }.onFailure {
-        android.util.Log.w("LUNADREAM_SHUTTER", "Could not start bundled mechanical shutter MP3", it)
+        android.util.Log.w("LUNANOVA_SHUTTER", "Could not start bundled mechanical shutter MP3", it)
         runCatching { player.release() }
         playSystemShutterFallback()
     }
@@ -1148,22 +1148,27 @@ fun CameraScreen(
         }
     }
     var showQuick by remember { mutableStateOf(false) }
-    var xPro3ModeEnabled by remember { mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false)) }
-    var halfModeEnabled by remember {
-        mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false) &&
-            appPrefs.getBoolean("half_mode_enabled", false))
+    var xHalfModeEnabled by remember {
+        mutableStateOf(
+            appPrefs.getBoolean("xhalf_mode_enabled", false) ||
+                appPrefs.getBoolean("half_mode_enabled", false)
+        )
     }
-    var xPro3TransitionMessage by remember { mutableStateOf("") }
-    var xPro3TransitionTarget by remember { mutableStateOf<Boolean?>(null) }
-    var xPro3TransitionHalfTarget by remember { mutableStateOf(false) }
-    var xPro3TransitionTextVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(xPro3ModeEnabled, halfModeEnabled) {
+    var xPro3ModeEnabled by remember {
+        mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false) && !xHalfModeEnabled)
+    }
+    var showInterfaceMenu by remember { mutableStateOf(false) }
+    var interfaceTransitionMessage by remember { mutableStateOf("") }
+    var interfaceTransitionTextVisible by remember { mutableStateOf(false) }
+    var interfaceTransitionTarget by remember { mutableStateOf<CameraInterfaceMode?>(null) }
+    LaunchedEffect(xPro3ModeEnabled, xHalfModeEnabled) {
         appPrefs.edit()
-            .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled)
-            .putBoolean("half_mode_enabled", xPro3ModeEnabled && halfModeEnabled)
+            .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled && !xHalfModeEnabled)
+            .putBoolean("xhalf_mode_enabled", xHalfModeEnabled)
+            .putBoolean("half_mode_enabled", false)
             .apply()
     }
-    var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
+    var zoomSel by remember { mutableFloatStateOf(if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio() else appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     // Only CameraX-openable public camera IDs are candidates for independent tele routing.
     var zoomPreferredCameraId by remember { mutableStateOf<String?>(null) }
     var zoomDefaultCameraId by remember { mutableStateOf<String?>(null) }
@@ -1200,6 +1205,7 @@ fun CameraScreen(
     LaunchedEffect(actualZoomRatio) {
         zoomBarDrawRatio.floatValue = actualZoomRatio
     }
+
     var zoomButtonsSwapped by remember {
         mutableStateOf(appPrefs.getString("zoom_buttons_mode", "standard") == "swapped")
     }
@@ -1326,8 +1332,8 @@ fun CameraScreen(
             imported = xPro3CustomFilterPresets
         )
     }
-    val halfModeFilterPresets = remember(xPro3FilterPresets) {
-        HalfModePolicy.visibleFilters(xPro3FilterPresets)
+    val xHalfFilterPresets = remember(xPro3FilterPresets) {
+        XHalfModePolicy.visibleFilters(xPro3FilterPresets)
     }
     LaunchedEffect(
         xPro3ModeEnabled,
@@ -1367,12 +1373,15 @@ fun CameraScreen(
     var filterPreviewSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val fallbackFilterPreviewBitmap = remember(context) { createFilmLookPreviewSample(context) }
     val shutterEffectProgress = remember { Animatable(0f) }
+    // Persistent last-good camera frame is separate from the temporary LunaNova/Night
+    // processing freeze, which is cleared when its animation completes.
+    var lastGoodPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var frozenPreviewBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
     var previewFreezeEffect by remember { mutableStateOf("off") }
     var previewFreezeVisible by remember { mutableStateOf(false) }
     val previewFreezeAlpha = remember { Animatable(0f) }
     val previewEffectPosition = remember { Animatable(-0.35f) }
-    val lunaActivationProgress = remember { Animatable(1f) }
+    val novaActivationProgress = remember { Animatable(1f) }
     var previewEffectBloom by remember { mutableStateOf(false) }
     val previewFreezeBlockInteraction = remember { MutableInteractionSource() }
     var isProcessing by remember { mutableStateOf(false) }
@@ -1395,12 +1404,16 @@ fun CameraScreen(
     LaunchedEffect(thermalStatus) {
         thermalStatusCode = thermalStatus
     }
-    // Upgrade legacy selections into LunaDream 1.0 / 2.0.
-    var lunaDreamMode by remember {
-        mutableStateOf(normalizeLunaDreamModeId(appPrefs.getString("lunadream_mode", "off")))
+    // Migrate all older LunaNova selections to the single Luna Nova 1 model.
+    var lunaNovaMode by remember {
+        mutableStateOf(
+            LunaNovaCapturePolicy.normalizeMode(
+                appPrefs.getString("lunanova_mode", appPrefs.getString("lunadream_mode", "off"))
+            )
+        )
     }
-    LaunchedEffect(lunaDreamMode) {
-        appPrefs.edit().putString("lunadream_mode", lunaDreamMode).apply()
+    LaunchedEffect(lunaNovaMode) {
+        appPrefs.edit().putString("lunanova_mode", lunaNovaMode).remove("lunadream_mode").apply()
     }
     LaunchedEffect(Unit) {
         val filterPrefs = preferencesContext.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE)
@@ -1465,14 +1478,14 @@ fun CameraScreen(
             processingElapsedSeconds = 0
         }
     }
-    LaunchedEffect(lunaDreamMode, dispReducedMotion) {
-        if (lunaDreamMode == "off") {
-            lunaActivationProgress.snapTo(1f)
+    LaunchedEffect(lunaNovaMode, dispReducedMotion) {
+        if (lunaNovaMode == "off") {
+            novaActivationProgress.snapTo(1f)
         } else if (dispReducedMotion) {
-            lunaActivationProgress.snapTo(1f)
+            novaActivationProgress.snapTo(1f)
         } else {
-            lunaActivationProgress.snapTo(0f)
-            lunaActivationProgress.animateTo(
+            novaActivationProgress.snapTo(0f)
+            novaActivationProgress.animateTo(
                 1f,
                 animationSpec = tween(durationMillis = 600, easing = LinearEasing)
             )
@@ -1669,6 +1682,21 @@ fun CameraScreen(
     var droppedFrameReportsAtCapture by remember { mutableLongStateOf(0L) }
     var thumb by remember { mutableStateOf<ImageBitmap?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
+
+    LaunchedEffect(xHalfModeEnabled, camera) {
+        if (!xHalfModeEnabled) return@LaunchedEffect
+        val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+        zoomPreferredCameraId = null
+        zoomSel = lockedZoom
+        zoomBarDrawRatio.floatValue = lockedZoom
+        actualZoomRatio = lockedZoom
+        digitalZoomCropScale = lockedZoom
+        zoomRestorePending = false
+        zoomInteractionGeneration[0]++
+        appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
+        runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+            .onFailure { android.util.Log.w("FUJI_XHALF", "Could not apply fixed 1x CameraX zoom", it) }
+    }
 
     fun applyEvCommandNow(index: Int, persist: Boolean) {
         val active = camera
@@ -1965,8 +1993,7 @@ fun CameraScreen(
     var rawCaptureMode by remember {
         mutableStateOf(
             when (appPrefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
-                "raw_plus", "raw_dream" -> "raw_dream"
-                "raw" -> "raw"
+                "raw_plus", "raw_dream", "raw" -> "raw"
                 else -> "jpeg"
             }
         )
@@ -1982,43 +2009,29 @@ fun CameraScreen(
     var nightShotMode by remember {
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
-    LaunchedEffect(xPro3ModeEnabled, nightShotMode) {
-        // Night Shot has no dedicated X-Pro 3 control; keep it off in this surface.
-        // LunaDream is intentionally preserved and can be selected from its new mode key.
-        if (xPro3ModeEnabled && nightShotMode != "off") {
+
+    LaunchedEffect(xHalfModeEnabled, lunaNovaMode, nightShotMode) {
+        if (!xHalfModeEnabled) return@LaunchedEffect
+        nightShotTonePadVisible = false
+        val editor = appPrefs.edit()
+        if (lunaNovaMode != LunaNovaCapturePolicy.MODE_OFF && !XHalfModePolicy.allowsNovaOne()) {
+            lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
+            editor.putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+        }
+        if (nightShotMode != "off" && !XHalfModePolicy.allowsNightShot()) {
             nightShotMode = "off"
-            appPrefs.edit().putString("nightshot_mode", "off").apply()
+            editor.putString("nightshot_mode", "off")
         }
+        editor.apply()
     }
-    LaunchedEffect(
-        halfModeEnabled, lunaDreamMode, nightShotMode, rawCaptureMode,
-        activeFilter, halfModeFilterPresets
-    ) {
-        if (!halfModeEnabled) return@LaunchedEffect
-        val changes = appPrefs.edit()
-        var dirty = false
-        if (lunaDreamMode != "off") {
-            lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
-            changes.putString("lunadream_mode", lunaDreamMode)
-            dirty = true
-        }
-        if (nightShotMode != "off") {
-            nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
-            changes.putString("nightshot_mode", nightShotMode)
-            dirty = true
-        }
-        if (rawCaptureMode != "jpeg") {
-            rawCaptureMode = "jpeg"
-            changes.putString("raw_capture_mode", rawCaptureMode)
-            dirty = true
-        }
-        if (halfModeFilterPresets.none { it.first == activeFilter }) {
+
+    LaunchedEffect(xHalfModeEnabled, activeFilter, xHalfFilterPresets) {
+        if (xHalfModeEnabled && xHalfFilterPresets.none { it.first == activeFilter }) {
             activeFilter = "None"
-            changes.putString("selected_filter", "None")
-            dirty = true
+            appPrefs.edit().putString("selected_filter", "None").apply()
         }
-        if (dirty) changes.apply()
     }
+
     LaunchedEffect(nightShotMode, mode) {
         if (nightShotMode != "night" || mode != "Pro") {
             nightShotTonePadVisible = false
@@ -2126,7 +2139,7 @@ fun CameraScreen(
     var milkyWayStackEnabled by remember {
         mutableStateOf(appPrefs.getBoolean("milky_way_stack_enabled", false))
     }
-    var showLunaDream by remember { mutableStateOf(false) }
+    var showLunaNova by remember { mutableStateOf(false) }
     var modeActivationMessage by remember { mutableStateOf<String?>(null) }
     val modeActivationAlpha = remember { Animatable(0f) }
     LaunchedEffect(modeActivationMessage) {
@@ -2137,11 +2150,11 @@ fun CameraScreen(
         modeActivationAlpha.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
         modeActivationMessage = null
     }
-    LaunchedEffect(mode, ratioIdx, showQuick, filterDialogVisible, showLunaDream) {
+    LaunchedEffect(mode, ratioIdx, showQuick, filterDialogVisible, showLunaNova) {
         val activePanel = when {
             showQuick -> "Q_MENU"
             filterDialogVisible -> "FILM_FILTERS"
-            showLunaDream -> "LUNADREAM"
+            showLunaNova -> "LUNANOVA"
             else -> "NONE"
         }
         CrashContextDiagnostics.updateCameraState(
@@ -2202,12 +2215,18 @@ fun CameraScreen(
             }
         }
     }
-    LaunchedEffect(zoomSel) {
+    LaunchedEffect(zoomSel, xHalfModeEnabled) {
+        val persistedZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio() else zoomSel
+        if (xHalfModeEnabled && zoomSel != persistedZoom) zoomSel = persistedZoom
         delay(250)
-        appPrefs.edit().putFloat("camera_zoom_ratio", zoomSel).apply()
+        appPrefs.edit().putFloat("camera_zoom_ratio", persistedZoom).apply()
     }
 
-    LaunchedEffect(camera, cameraBindGeneration, zoomRestoreBindGeneration, zoomRestorePending) {
+    LaunchedEffect(camera, cameraBindGeneration, zoomRestoreBindGeneration, zoomRestorePending, xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            zoomRestorePending = false
+            return@LaunchedEffect
+        }
         val active = camera ?: return@LaunchedEffect
         if (!zoomRestorePending || zoomRestoreBindGeneration != cameraBindGeneration) return@LaunchedEffect
         val expected = zoomRestoreExpectedCameraRatio
@@ -2255,7 +2274,14 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(zoomFromCaptureResult, zoomSel, zoomBarDrawRatio.floatValue, cameraBindGeneration) {
+    LaunchedEffect(zoomFromCaptureResult, zoomSel, zoomBarDrawRatio.floatValue, cameraBindGeneration, xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+            digitalZoomCropScale = lockedZoom
+            actualZoomRatio = lockedZoom
+            zoomBarDrawRatio.floatValue = lockedZoom
+            return@LaunchedEffect
+        }
         val observed = zoomFromCaptureResult
         if (!observed.isFinite() || camera == null || zoomRestorePending) return@LaunchedEffect
 
@@ -2419,7 +2445,7 @@ fun CameraScreen(
             }
         } else {
             // Still capture/preview remains bound. Pause secondary YUV analysis while
-            // Settings cover the camera or LunaDream/Night Shot is consuming CPU.
+            // Settings cover the camera or LunaNova/Night Shot is consuming CPU.
             runCatching { analysisUseCase?.clearAnalyzer() }
                 .onFailure { android.util.Log.w("FUJI_CAMERA_VISIBILITY", "Could not pause image analysis", it) }
         }
@@ -2468,7 +2494,7 @@ fun CameraScreen(
                 digitalZoomPreviewEffect.updateCropScale(previewView, safeScale)
             }
     }
-    LaunchedEffect(previewView, activeFilter, nightShotMode, mode, lunaDreamMode, customLutCatalogRevision) {
+    LaunchedEffect(previewView, activeFilter, nightShotMode, mode, lunaNovaMode, customLutCatalogRevision) {
         val prepared = withContext(Dispatchers.IO) {
             runCatching { CameraLutPreviewEffect.prepare(context, activeFilter) }
                 .onFailure {
@@ -2514,7 +2540,6 @@ fun CameraScreen(
     val previewBindGenerationState = rememberUpdatedState(cameraBindGeneration)
     LaunchedEffect(
         previewStreamState,
-        frozenPreviewBitmap,
         previewFreezeEffect,
         isProcessing,
         captureSubmissionInFlight,
@@ -2566,16 +2591,36 @@ fun CameraScreen(
                             frame.getPixel(xs[index % 3], ys[index / 3])
                         })
                     }
-                }.getOrDefault(false).also {
-                    if (!frame.isRecycled) frame.recycle()
-                }
+                }.getOrDefault(false)
             } ?: false
             validFrames = if (valid) validFrames + 1 else 0
             if (validFrames >= 2) {
+                // Promote only a frame that passed two consecutive readable-preview
+                // samples. Keep it as the last-known-good LCD image for the next still
+                // capture or optical lens rebind. At shutter time PreviewView.bitmap may
+                // already be black because the HAL has paused its SurfaceTexture.
+                val retainedFrame = bitmap?.let { frame ->
+                    runCatching {
+                        if (!frame.isRecycled && frame.width > 0 && frame.height > 0) {
+                            Bitmap.createBitmap(frame).asImageBitmap()
+                        } else null
+                    }.onFailure {
+                        android.util.Log.w(
+                            "FUJI_PREVIEW_GAP",
+                            "Could not retain the last validated preview frame.",
+                            it
+                        )
+                    }.getOrNull()
+                }
+                bitmap?.takeIf { !it.isRecycled }?.recycle()
+                if (retainedFrame != null) {
+                    lastGoodPreviewBitmap = retainedFrame
+                    frozenPreviewBitmap = retainedFrame
+                }
                 previewLiveFrameValidated = true
-                if (frozenPreviewBitmap != null) frozenPreviewBitmap = null
                 return@LaunchedEffect
             }
+            bitmap?.takeIf { !it.isRecycled }?.recycle()
             delay(48L)
         }
         // On a genuinely dark scene, do not discard the last verified frame just
@@ -2652,7 +2697,24 @@ fun CameraScreen(
     fun retainUsablePreviewSnapshot(source: String): Boolean {
         if (previewStreamState != PreviewView.StreamState.STREAMING ||
             previewView.width <= 0 || previewView.height <= 0
-        ) return false
+        ) {
+            // The HAL may already have stopped or detached PreviewView before the shutter
+            // callback runs. Still pin the previously verified frame; returning here without
+            // it would leave the viewfinder exposed to the same black SurfaceTexture gap.
+            lastGoodPreviewBitmap?.let { frozenPreviewBitmap = it }
+            val unavailableReason = if (previewStreamState != PreviewView.StreamState.STREAMING) {
+                "stream=$previewStreamState"
+            } else {
+                "view=${previewView.width}x${previewView.height}"
+            }
+            android.util.Log.d(
+                "FUJI_PREVIEW_GAP",
+                "SNAPSHOT source=$source valid=false retainedPrevious=" +
+                    "${frozenPreviewBitmap != null} reason=$unavailableReason " +
+                    "bindGeneration=$cameraBindGeneration"
+            )
+            return false
+        }
 
         val snapshot = runCatching { previewView.bitmap }.getOrNull()
         val usableSnapshot = snapshot?.let { bitmap ->
@@ -2684,7 +2746,13 @@ fun CameraScreen(
         } ?: false
 
         if (usableSnapshot && snapshot != null) {
-            frozenPreviewBitmap = snapshot.asImageBitmap()
+            val retained = snapshot.asImageBitmap()
+            lastGoodPreviewBitmap = retained
+            frozenPreviewBitmap = retained
+        } else {
+            // If the SurfaceTexture already went black before the shutter callback could
+            // take a fresh snapshot, fall back to the last two-frame-validated camera image.
+            lastGoodPreviewBitmap?.let { frozenPreviewBitmap = it }
         }
         android.util.Log.d(
             "FUJI_PREVIEW_GAP",
@@ -2700,10 +2768,10 @@ fun CameraScreen(
     // ProcessCameraProvider callbacks from applying geometry from an earlier rotation.
     LaunchedEffect(
         hasCam, front, ratioIdx, ultraHdr, renderEngine,
-        nativeImageProcessingEnabled, livePhotoEnabled, lunaDreamMode, rawCaptureMode,
+        nativeImageProcessingEnabled, livePhotoEnabled, lunaNovaMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        zoomPreferredCameraId, deepCameraRebindToken
+        zoomPreferredCameraId, deepCameraRebindToken, xHalfModeEnabled
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request
@@ -2850,13 +2918,19 @@ fun CameraScreen(
                     physical = emptyList(),
                     inventory = discoveredCamera2
                 ).mainEquivalent35Mm ?: defaultDetails?.eq35Mm
-                val savedRoute = resolveIndependentZoomCameraRoute(
-                    requestedTotalZoomRatio = zoomSel,
-                    defaultCameraId = defaultCameraId,
-                    mainEquivalent35Mm = mainEquivalent,
-                    availableLenses = accessibleBackLenses
-                )
-                val desiredSavedCameraId = savedRoute?.cameraId?.takeIf { it != defaultCameraId }
+                val savedRoute = if (xHalfModeEnabled) {
+                    null
+                } else {
+                    resolveIndependentZoomCameraRoute(
+                        requestedTotalZoomRatio = zoomSel,
+                        defaultCameraId = defaultCameraId,
+                        mainEquivalent35Mm = mainEquivalent,
+                        availableLenses = accessibleBackLenses,
+                        activeCameraId = zoomPreferredCameraId ?: defaultCameraId
+                    )
+                }
+                val desiredSavedCameraId = if (xHalfModeEnabled) null
+                    else savedRoute?.cameraId?.takeIf { it != defaultCameraId }
                 if (desiredSavedCameraId != zoomPreferredCameraId) {
                     // Re-enter this bind effect with the correct public tele camera selected.
                     zoomPreferredCameraId = desiredSavedCameraId
@@ -2868,7 +2942,7 @@ fun CameraScreen(
                 }
             }
 
-            val preferredCameraSelector = zoomPreferredCameraId
+            val preferredCameraSelector = (if (xHalfModeEnabled) null else zoomPreferredCameraId)
                 ?.takeIf { preferredId -> provider.availableCameraInfos.any { info ->
                     runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }.getOrDefault(false)
                 } }
@@ -2898,15 +2972,13 @@ fun CameraScreen(
                     ImageCapture.getImageCaptureCapabilities(cameraInfo).supportedOutputFormats
                 }.getOrDefault(emptySet())
             }.orEmpty()
-            val rawDreamRequested = rawCaptureMode == "raw_dream" &&
-                !xPro3ModeEnabled && !nativeImageProcessingEnabled && !livePhotoEnabled
             val rawCaptureRequested = !nativeImageProcessingEnabled && !livePhotoEnabled &&
                 mode == "Pro" && nightShotMode == "off" &&
-                (lunaDreamMode == "off" || rawDreamRequested) &&
-                !uhdCaptureEnabled && !fhdCaptureEnabled && !uhdPlusCaptureEnabled && rawCaptureMode != "jpeg"
+                lunaNovaMode == LunaNovaCapturePolicy.MODE_OFF &&
+                !uhdCaptureEnabled && !fhdCaptureEnabled && !uhdPlusCaptureEnabled &&
+                rawCaptureMode == "raw"
             val requestedRawFormat = when (rawCaptureMode) {
                 "raw" -> ImageCapture.OUTPUT_FORMAT_RAW
-                "raw_dream" -> ImageCapture.OUTPUT_FORMAT_RAW_JPEG
                 else -> ImageCapture.OUTPUT_FORMAT_JPEG
             }
             val rawCaptureFormat = if (
@@ -2917,7 +2989,7 @@ fun CameraScreen(
             if (rawCaptureRequested && !rawCaptureActive) {
                 localizedToast(
                     context,
-                    "Camera này không hỗ trợ RAW/LunaDream 2.0 đồng thời. Không thể dùng chế độ RAW đã chọn.",
+                    "Camera này không hỗ trợ RAW/Luna Nova 1 đồng thời. Không thể dùng chế độ RAW đã chọn.",
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -2963,7 +3035,7 @@ fun CameraScreen(
             // in software. Do not enable the vendor NIGHT extension: some HALs turn it into a
             // single high-gain/long-shutter exposure, which is not the requested behaviour.
             nightExtensionActive = false
-            // HDR capture, HDR bracket and Ultra HDR are disabled. LunaDream uses same-exposure frames only.
+            // HDR capture, HDR bracket and Ultra HDR are disabled. LunaNova uses same-exposure frames only.
             val hdrCaptureRequested = false
             var hdrExtensionActive = false
             var selector = nativeProcessingExtensionSelector ?: baseSelector
@@ -2976,7 +3048,9 @@ fun CameraScreen(
             // aspectRatioForOrientation returns image height / width for the current grip.
             // Freeze the ViewPort's sensor-space crop at bind time. Later orientation changes
             // rotate existing use cases via setTargetRotation() while preserving the same sensor FOV.
-            val selectedHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape)
+            val selectedHeightOverWidth = if (xHalfModeEnabled) {
+                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+            } else aspectRatioForOrientation(ratioIdx, isLandscape)
             val ratio = Rational(
                 1000,
                 (selectedHeightOverWidth * 1000f).roundToInt().coerceAtLeast(1)
@@ -3471,10 +3545,10 @@ fun CameraScreen(
                 val preview = previewBuilder.build().also {
                     it.setSurfaceProvider(previewView.surfaceProvider)
                 }
-                val lunaDreamRequestedInPrefs = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                    appPrefs.getString("lunadream_mode", "off") != "off"
+                val lunaNovaRequestedInPrefs = !nativeImageProcessingEnabled && !livePhotoEnabled &&
+                    appPrefs.getString("lunanova_mode", "off") != "off"
                 val preferQualityForOrdinaryStill = outputFormat == ImageCapture.OUTPUT_FORMAT_JPEG &&
-                    !rawCaptureActive && !livePhotoEnabled && !lunaDreamRequestedInPrefs &&
+                    !rawCaptureActive && !livePhotoEnabled && !lunaNovaRequestedInPrefs &&
                     !(mode == "Pro" && nightShotMode != "off") &&
                     !uhdCaptureEnabled && !fhdCaptureEnabled && !uhdPlusCaptureEnabled &&
                     !hdrExtensionActive && !nightExtensionActive && !nativeProcessingExtensionActive
@@ -3512,12 +3586,12 @@ fun CameraScreen(
                     android.util.Log.w("FUJI_CAPTURE", "CameraX ZSL capability query failed; using latency fallback", it)
                 }.getOrDefault(false)
                 val softwareStackCaptureRequested = !rawCaptureActive && !livePhotoEnabled &&
-                    (lunaDreamRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
+                    (lunaNovaRequestedInPrefs || (mode == "Pro" && nightShotMode != "off"))
                 val filterPresetForCapture = (appPrefs.getString("selected_filter", "None") ?: "None").trim()
                 val filmLookRequestedForCapture = !isNeutralFilmLookPreset(filterPresetForCapture)
                 val postCaptureProcessingRequested = WatermarkPreferences.isEnabled(appPrefs) ||
                     filmLookRequestedForCapture
-                val zslRequestAllowed = LunaDreamCapturePolicy.shouldEnableCamera2Zsl(
+                val zslRequestAllowed = LunaNovaCapturePolicy.shouldEnableCamera2Zsl(
                     zslSupported = zslSupported,
                     multiFrameStackSelected = softwareStackCaptureRequested,
                     postCaptureProcessingRequested = postCaptureProcessingRequested,
@@ -3536,7 +3610,7 @@ fun CameraScreen(
                     // between requests on some devices, cancelling capture on a closed graph.
                     val zslDisabledMode = when {
                         !softwareStackCaptureRequested -> "ordinary"
-                        lunaDreamRequestedInPrefs -> "LunaDream"
+                        lunaNovaRequestedInPrefs -> "LunaNova"
                         else -> "Night Shot"
                     }
                     android.util.Log.i(
@@ -3637,7 +3711,7 @@ fun CameraScreen(
                 // Pro exposure is sent through dynamic CameraControl options. CameraX copies
                 // repeating options into one-shot still captures; avoid stale builder values.
                 val isComputationalHighResolution = !livePhotoEnabled &&
-                    (lunaDreamRequestedInPrefs || uhdCaptureEnabled || fhdCaptureEnabled ||
+                    (lunaNovaRequestedInPrefs || uhdCaptureEnabled || fhdCaptureEnabled ||
                         uhdPlusCaptureEnabled || (mode == "Pro" && nightShotMode == "night"))
                 val isOrdinaryPhotoJpeg = mode == "Pro" &&
                     (nightShotMode == "off" || livePhotoEnabled) &&
@@ -4234,7 +4308,8 @@ fun CameraScreen(
                 boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
                 evIndex = appPrefs.getInt("pro_ev_index", 0)
                 val zoomStateOnBind = bound.cameraInfo.zoomState.value
-                val savedZoom = appPrefs.getFloat("camera_zoom_ratio", 1f)
+                val savedZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio()
+                    else appPrefs.getFloat("camera_zoom_ratio", 1f)
                 val cameraXZoomMaximum = zoomStateOnBind?.maxZoomRatio ?: 1f
                 val zoomAssessment = Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
                 val cameraReportedZoomMaximum = Camera2Info.cameraReportedZoomMax(activeCameraDetails, cameraXZoomMaximum)
@@ -4272,14 +4347,15 @@ fun CameraScreen(
                     requestedTotalZoomRatio = savedZoom,
                     defaultCameraId = zoomDefaultCameraId,
                     mainEquivalent35Mm = zoomAssessment.mainEquivalent35Mm,
-                    availableLenses = zoomCameraLensOptions
+                    availableLenses = zoomCameraLensOptions,
+                    activeCameraId = actualCameraId
                 )?.takeIf { it.cameraId == actualCameraId }
                 val restoredControlRatio = restoredLensRoute?.cameraControlZoomRatio
                     ?: restoredPlan.cameraControlZoomRatio
                 val restoredCropRatio = restoredLensRoute?.digitalCropRatio
                     ?: restoredPlan.digitalCropRatio
-                val restoredZoom = restoredLensRoute?.effectiveTotalZoomRatio
-                    ?: restoredPlan.effectiveZoomRatio
+                val restoredZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio()
+                    else restoredLensRoute?.effectiveTotalZoomRatio ?: restoredPlan.effectiveZoomRatio
                 zoomSel = restoredZoom
                 zoomBarDrawRatio.floatValue = restoredZoom
                 actualZoomRatio = restoredZoom
@@ -4975,8 +5051,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
     fun startContinuousBurst() {
         if (burstMode || burstSessionJob?.isActive == true) return
-        if (lunaDreamMode != "off" || rawCaptureMode == "raw_dream") {
-            android.util.Log.d("FUJI_BURST", "Long-press burst ignored while LunaDream is selected")
+        if (lunaNovaMode != "off" || rawCaptureMode == "raw") {
+            android.util.Log.d("FUJI_BURST", "Long-press burst ignored while LunaNova is selected")
             return
         }
         if (nightShotMode == "star_trails" || starTrailCaptureInProgress) {
@@ -5239,7 +5315,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         droppedFrameReportsAtCapture = CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount()
         val needsCriticalBatteryProtection = !batteryCharging &&
             batteryPercent in 0..5 &&
-            (nightShotMode != "off" || lunaDreamMode == "luna20" || starTrailCaptureInProgress)
+            (nightShotMode != "off" || lunaNovaMode == "nova1" || starTrailCaptureInProgress)
         if (needsCriticalBatteryProtection) {
             localizedToast(
                 context,
@@ -5248,35 +5324,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             ).show()
             return
         }
-        if (xPro3ModeEnabled && rawCaptureMode == "raw_dream") {
-            localizedToast(context, "RAW kết hợp LunaDream 2.0 không khả dụng trong giao diện X-Pro 3. Hãy chọn JPEG hoặc RAW thường.", Toast.LENGTH_LONG).show()
-            return
-        }
         val rawModeConflictsWithComputationalCapture = !nativeImageProcessingEnabled && (
             (mode == "Pro" && rawCaptureMode == "raw" &&
-                (nightShotMode != "off" || lunaDreamMode != "off" || uhdCaptureEnabled || fhdCaptureEnabled ||
+                (nightShotMode != "off" || lunaNovaMode != "off" || uhdCaptureEnabled || fhdCaptureEnabled ||
                     uhdPlusCaptureEnabled || burstMode || hdrBracketMode || focusBracketMode)) ||
-            (mode == "Pro" && rawCaptureMode == "raw_dream" &&
+            (mode == "Pro" && rawCaptureMode == "raw" &&
                 (nightShotMode != "off" || uhdCaptureEnabled || fhdCaptureEnabled ||
                     uhdPlusCaptureEnabled || burstMode || hdrBracketMode || focusBracketMode))
         )
-        if (LunaDreamCapturePolicy.shouldRejectRawDreamFormatMismatch(
-                cameraMode = mode,
-                rawDreamSelected = !nativeImageProcessingEnabled && rawCaptureMode == "raw_dream",
-                imageCaptureUsesRawJpeg = imageCapture?.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-            )
-        ) {
-            localizedToast(
-                context,
-                "Camera không hỗ trợ RAW + JPEG đồng thời. LunaDream 2.0 chưa chụp; ảnh không bị chuyển âm thầm sang JPEG thường.",
-                Toast.LENGTH_LONG
-            ).show()
-            return
-        }
         if (rawModeConflictsWithComputationalCapture) {
             localizedToast(
                 context,
-                "RAW không kết hợp với LunaDream, Night Shot, Burst hoặc Bracketing. Hãy tắt chế độ tính toán hoặc chuyển định dạng về JPEG.",
+                "RAW không kết hợp với LunaNova, Night Shot, Burst hoặc Bracketing. Hãy tắt chế độ tính toán hoặc chuyển định dạng về JPEG.",
                 Toast.LENGTH_LONG
             ).show()
             return
@@ -5291,7 +5350,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         }
         if (!livePhotoEnabled && (hdrBracketMode || focusBracketMode) &&
             mode == "Pro" && nightShotMode == "off" &&
-            rawCaptureMode == "jpeg" && lunaDreamMode == "off" &&
+            rawCaptureMode == "jpeg" && lunaNovaMode == "off" &&
             !uhdCaptureEnabled && !fhdCaptureEnabled && !uhdPlusCaptureEnabled
         ) {
             if (!captureSetupReady || camera == null || imageCapture == null || isProcessing ||
@@ -5590,15 +5649,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 capture.outputFormat != ImageCapture.OUTPUT_FORMAT_RAW_JPEG
             val captureUseLivePhoto = livePhotoEnabled
             val captureRawOnly = capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW
-            val captureRawPlus = capture.outputFormat == ImageCapture.OUTPUT_FORMAT_RAW_JPEG
-            val captureUseRawDream20 = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                mode == "Pro" && rawCaptureMode == "raw_dream"
-            val lunaDreamSelected = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                (mode == "Photo" || mode == "Pro") &&
-                (lunaDreamMode != "off" || captureUseRawDream20)
-            val lunaDreamJpegCaptureAllowed = LunaDreamCapturePolicy.supportsStackedJpegCapture(
+            val lunaNovaSelected = !nativeImageProcessingEnabled && !livePhotoEnabled &&
+                mode in setOf("Photo", "Pro") &&
+                lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1
+            val novaJpegCaptureAllowed = LunaNovaCapturePolicy.supportsStackedJpegCapture(
                 cameraMode = mode,
-                imageCaptureUsesRaw = captureRawPlus || captureRawOnly,
+                // Nova 1 is JPEG-only; reject both RAW and RAW+JPEG output formats.
+                imageCaptureUsesRaw = capture.outputFormat != ImageCapture.OUTPUT_FORMAT_JPEG,
                 ultraHdr = captureIsUltraHdr,
                 burstMode = burstMode,
                 hdrBracketMode = hdrBracketMode,
@@ -5606,50 +5663,26 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nativeProcessingEnabled = nativeImageProcessingEnabled,
                 livePhotoEnabled = livePhotoEnabled
             )
-            val captureUseLunaDream10 = lunaDreamSelected && lunaDreamJpegCaptureAllowed &&
-                lunaDreamMode == "luna10"
-            val captureUseLunaDream20 = lunaDreamSelected && lunaDreamJpegCaptureAllowed &&
-                lunaDreamMode == "luna20"
-            val captureUseLunaDream = captureUseLunaDream10 || captureUseLunaDream20 || captureUseRawDream20
-            val captureUseLunaDream20Stack = captureUseLunaDream20 || captureUseRawDream20
-            val captureLunaDreamModeLabel = when {
-                captureUseLunaDream10 -> "LunaDream 1.0"
-                captureUseRawDream20 -> "LunaDream 2.0"
-                captureUseLunaDream20 -> "LunaDream 2.0"
-                else -> "LunaDream"
-            }
-            if (lunaDreamSelected && !captureUseLunaDream) {
-                LunaDreamDiagnostics.record(
-                    context,
-                    "CAPTURE_REJECTED",
-                    "selectedMode=$lunaDreamMode; rawMode=$rawCaptureMode; photoMode=$mode; " +
-                        "ultraHdr=$captureIsUltraHdr; burst=$burstMode; hdrBracket=$hdrBracketMode; focusBracket=$focusBracketMode"
-                )
-                localizedToast(
-                    context,
-                    "LunaDream cần Photo hoặc Pro ở định dạng JPEG; LunaDream 2.0 cần Photo và RAW + JPEG được camera hỗ trợ. Hãy tắt Ultra HDR, Burst và Bracketing.",
-                    Toast.LENGTH_LONG
-                ).show()
+            val captureUseLunaNova = lunaNovaSelected && novaJpegCaptureAllowed
+            val captureLunaNovaModeLabel = "Luna Nova 1"
+            if (lunaNovaSelected && !captureUseLunaNova) {
+                val reason = "Luna Nova 1 cần Photo/Pro, JPEG thường, không RAW, không Burst hoặc Bracketing."
+                LunaNovaDiagnostics.record(context, "CAPTURE_REJECTED", reason)
+                localizedToast(context, reason, Toast.LENGTH_LONG).show()
                 return@launch
             }
-            if (captureUseLunaDream) {
-                LunaDreamDiagnostics.record(
+            if (captureUseLunaNova) {
+                LunaNovaDiagnostics.record(
                     context,
                     "CAPTURE_REQUESTED",
-                    "mode=" + (when {
-                        captureUseRawDream20 -> "LunaDream 2.0"
-                        captureUseLunaDream10 -> "LunaDream 1.0"
-                        captureUseLunaDream20 -> "LunaDream 2.0"
-                        else -> "LunaDream 2.0"
-                    }) + "; cameraMode=$mode; zoom=$zoomSel; rawMode=$rawCaptureMode; " +
-                        "captureOutputFormat=${capture.outputFormat}; ultraHdr=$captureIsUltraHdr"
+                    "mode=Luna Nova 1; cameraMode=$mode; frames=8; output=60MP; zoom=$zoomSel"
                 )
             }
             val captureUseNightShot = !nativeImageProcessingEnabled && !livePhotoEnabled &&
-                mode == "Pro" && nightShotMode == "night" && !captureUseLunaDream
+                mode == "Pro" && nightShotMode == "night" && !captureUseLunaNova
             val captureUseMilkyWayStack = captureUseNightShot && !front &&
                 kotlin.math.abs(zoomSel - 1f) < 0.08f && milkyWayStackEnabled &&
-                rawCaptureMode == "jpeg" && !captureRawPlus && !captureRawOnly &&
+                rawCaptureMode == "jpeg" && !captureRawOnly &&
                 !burstMode && !hdrBracketMode && !focusBracketMode
             if (milkyWayStackEnabled && captureUseNightShot && !captureUseMilkyWayStack) {
                 localizedToast(
@@ -5662,16 +5695,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureUseUhdPlusAlgorithm = false
             val captureUseUhdAlgorithm = false
             val captureUseFhdAlgorithm = false
-            val captureAtOneX = captureUseLunaDream ||
+            val captureAtOneX = captureUseLunaNova ||
                 kotlin.math.abs(zoomSel - 1f) < 0.08f
             val captureNightShotExtension = false
             val captureNightDurationSeconds = nightShotDurationSeconds.coerceIn(3, 10)
             val captureNightTargetFrames = NightShotFramePlan.targetFrames(captureNightDurationSeconds)
             val captureNightStartedAtNanos = SystemClock.elapsedRealtimeNanos()
-            // LunaDream 1.0 is a bounded five-frame stack. Version 2.0 and RawDream
-            // keep their existing eight-frame stack depth.
-            val captureUseFiveFrameStack = false
-            val captureUsesMultiFrameStack = captureUseLunaDream ||
+            // Luna Nova 1 uses one eight-frame native stack.
+                        val captureUsesMultiFrameStack = captureUseLunaNova ||
                 (captureUseNightShot && !captureNightShotExtension)
             var temporaryAeLockApplied = false
             var temporaryAwbLockApplied = false
@@ -5697,19 +5728,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 aeLockedAtCapture = aeLocked || temporaryAeLockApplied
                 afLockedAtCapture = focusLocked || temporaryAfLockApplied
                 CrashContextDiagnostics.recordUiEvent(
-                    "MULTIFRAME_LOCKS_APPLIED mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +
+                    "MULTIFRAME_LOCKS_APPLIED mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} " +
                         "AE=$temporaryAeLockApplied AWB=$temporaryAwbLockApplied AF=$temporaryAfLockApplied"
                 )
                 if (temporaryAeLockApplied || temporaryAwbLockApplied || temporaryAfLockApplied) {
                     // XPAN applies a short sensor-settle interval before a still.
-                    // Keep the validated LunaDream capture timing unchanged.
+                    // Keep the validated LunaNova capture timing unchanged.
                     delay(if (captureUseNightShot) 250L else 50L)
                 }
             }
             // Haptic feedback is synchronous and does not wait for camera capture.
             localView.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
             if (appPrefs.getBoolean("shutter_sound_enabled", true)) {
-                if (captureUseLunaDream || captureUseNightShot) {
+                if (captureUseLunaNova || captureUseNightShot) {
                     CameraSoundEngine.playBurstShutter(context)
                 } else {
                     playConfiguredShutterSound(context)
@@ -5732,8 +5763,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureIsLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(captureRotation)
             // One height/width ratio source is shared by the Preview frame and saved-photo crop.
             // Landscape uses the reciprocal height/width ratio; the selected crop still applies.
-            val selectedFrameHeightOverWidth =
+            val selectedFrameHeightOverWidth = if (xHalfModeEnabled) {
+                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+            } else {
                 aspectRatioForOrientation(ratioIdx, captureIsLandscape)
+            }
             val outputHeightOverWidth = selectedFrameHeightOverWidth
             // Orientation detection uses the camera's neutral width/height ratio and never crops to it.
             val expectedOrientationAspectRatio = if (captureIsLandscape) 4f / 3f else 3f / 4f
@@ -5770,7 +5804,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nightShotCapturedFrameCount = 0
                 nightShotTargetFrameCount = captureNightTargetFrames
             }
-            if (captureUseLunaDream || captureUseNightShot) {
+            if (captureUseLunaNova || captureUseNightShot) {
                 val previewSnapshot = runCatching { previewView.bitmap }.getOrNull()
                 val previewSnapshotUsable = previewSnapshot?.let { snapshot ->
                     runCatching {
@@ -5797,7 +5831,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 // Freeze only a real frame with visible pixel information. A null or
                 // all-black Surface snapshot must never cover the live camera preview.
                 previewFreezeEffect = if (previewSnapshotUsable) {
-                    if (captureUseNightShot) "night" else "luna"
+                    if (captureUseNightShot) "night" else "nova"
                 } else {
                     "off"
                 }
@@ -5812,16 +5846,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 multiFrameCapturedFrames = 0
                 multiFrameTargetFrames = when {
                     captureUseNightShot -> captureNightTargetFrames
-                    captureUseLunaDream10 -> 5
-                    else -> 8
+                    captureUseLunaNova -> LunaNovaCapturePolicy.FRAME_COUNT
+                    else -> 1
                 }
                 isProcessing = true
                 processingProgress = 0
                 processingEtaSeconds = -1
                 processingLabel = when {
-                    captureUseLunaDream10 -> "LunaDream 1.0 · đang chụp khung đầu tiên"
-                    captureUseRawDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
-                    captureUseLunaDream20 -> "LunaDream 2.0 · đang chụp khung đầu tiên"
+                    captureUseLunaNova -> "Luna Nova 1 · đang chụp khung đầu tiên"
                     else -> "Night Shot · đang chụp khung đầu tiên"
                 }
             }
@@ -5915,9 +5947,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             val supirRequested = appPrefs.getBoolean("uhd_coming_soon", false)
                             processingLabel = when {
                                 captureIsUltraHdr -> "Đang giữ nguyên dữ liệu Ultra HDR"
-                                captureUseLunaDream10 -> "LunaDream 1.0 · chuẩn bị ghép tối đa 5 khung"
-                                captureUseRawDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung, giữ DNG gốc"
-                                captureUseLunaDream20 -> "LunaDream 2.0 · chuẩn bị ghép 8 khung"
+                                captureUseLunaNova -> "Luna Nova 1 · chuẩn bị ghép 8 khung"
+                                captureUseLunaNova -> "Luna Nova 1 · chuẩn bị ghép 8 khung"
+                                captureUseLunaNova -> "Luna Nova 1 · chuẩn bị ghép 8 khung"
                                 captureUseMilkyWayStack -> "Night Shot Milky Way · chuẩn bị căn chỉnh 8 khung"
                                 captureUseNightShot -> "Night Shot · chuẩn bị căn chỉnh và ghép nhiều khung"
                                 captureUseSoftwareHdr -> "Đang xử lý Software HDR"
@@ -5952,7 +5984,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         (exportStageDurations[stage] ?: 0L) + duration.coerceAtLeast(0L)
                                 }
                                 suspend fun recordStageDimensions(stage: String) {
-                                    if (!captureUseLunaDream) return
+                                    if (!captureUseLunaNova) return
                                     val dimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
@@ -5979,12 +6011,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 )
                                 recordStageDimensions("JPEG CameraX ban đầu")
                                 var nightShotMerged = false
-                                var lunaDreamCapturedFrameCount = 0
-                                var lunaDreamFailureReason: String? = null
-                                var lunaDreamStackFallbackApplied = false
-                                if ((captureUseNightShot || captureUseFiveFrameStack ||
-                                        captureUseLunaDream10 || captureUseLunaDream20Stack) &&
-                                    (!captureNightShotExtension || captureUseLunaDream10 || captureUseLunaDream20Stack)
+                                var lunaNovaCapturedFrameCount = 0
+                                var lunaNovaFailureReason: String? = null
+                                if ((captureUseNightShot || captureUseLunaNova) &&
+                                    (!captureNightShotExtension || captureUseLunaNova)
                                 ) {
                                     val stackedFrames = mutableListOf<File>()
                                     val bufferedFrames = ArrayList<Triple<Int, File, NightShotFrameCaptureResult>>()
@@ -6003,9 +6033,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             var acceptedFrameCount = 1
                                             val maxFrames = when {
                                                 captureUseNightShot -> captureNightTargetFrames
-                                                captureUseLunaDream20Stack -> 8
-                                                captureUseLunaDream10 -> 5
-                                                else -> 5
+                                                captureUseLunaNova -> LunaNovaCapturePolicy.FRAME_COUNT
+                                                else -> 1
                                             }
                                             withContext(Dispatchers.Main.immediate) {
                                                 multiFrameCapturedFrames = stackedFrames.size
@@ -6038,8 +6067,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // The exclusive Camera2 session destroyed/recreated the preview surface,
                                             // which caused gray blocks and intermittent camera loss.
                                             val deepBurstEligible = false
-                                            if (captureUseNightShot || captureUseLunaDream10 ||
-                                                captureUseLunaDream20 || captureUseLunaDream20 || captureUseLunaDream20
+                                            if (captureUseNightShot || captureUseLunaNova
                                             ) {
                                                 android.util.Log.i(
                                                     "FUJI_DEEP_BURST",
@@ -6056,7 +6084,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     }
                                                     val deepRequestedFrames = when {
                                                         captureUseNightShot -> captureNightTargetFrames.coerceIn(2, 80)
-                                                        captureUseLunaDream10 -> 5
+                                                        captureUseLunaNova -> LunaNovaCapturePolicy.MINIMUM_FRAMES
                                                         else -> 8
                                                     }
                                                     val deepWindowMs = if (captureUseNightShot) {
@@ -6128,11 +6156,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // reduces HAL/ImageReader pressure without changing resolution or JPEG quality.
                                             // CameraX/HAL still controls actual sensor exposure cadence.
                                             val maxInFlightCaptures = if (
-                                                captureUseLunaDream || captureUseNightShot || captureUseMilkyWayStack
+                                                captureUseLunaNova || captureUseNightShot || captureUseMilkyWayStack
                                             ) 2 else 1
                                             android.util.Log.i(
                                                 "FUJI_BURST_PIPELINE",
-                                                "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} " +
+                                                "mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} " +
                                                     "targetFps=8 queueDepth=$maxInFlightCaptures captureMode=MINIMIZE_LATENCY " +
                                                     "zslRequested=true noiseReduction=FAST_OR_HAL_FAST edge=FAST"
                                             )
@@ -6154,7 +6182,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         break
                                                     }
                                                     if ((captureUseNightShot || captureUseMilkyWayStack ||
-                                                            captureUseLunaDream20Stack) &&
+                                                            captureUseLunaNova) &&
                                                         !batteryCharging && batteryPercent in 0..5
                                                     ) {
                                                         stoppedForBattery = true
@@ -6173,7 +6201,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         context.cacheDir,
                                                         "fuji-stack-" + System.nanoTime() + "-" + frameNumber + ".jpg"
                                                     )
-                                                    if (captureUseLunaDream || captureUseNightShot) {
+                                                    if (captureUseLunaNova || captureUseNightShot) {
                                                         CameraSoundEngine.playBurstShutter(context)
                                                     }
                                                     pendingCaptures.addLast(async(Dispatchers.IO) {
@@ -6191,22 +6219,22 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 withContext(Dispatchers.Main) {
                                                         val expectedFrame = acceptedFrameCount + pendingCaptures.size
                                                         processingLabel = when {
-                                                            captureUseLunaDream10 ->
-                                                                "LunaDream 1.0: thu khung $expectedFrame/$maxFrames"
-                                                            captureUseRawDream20 ->
-                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
-                                                            captureUseLunaDream20 ->
-                                                                "LunaDream 2.0: thu khung $expectedFrame/$maxFrames"
+                                                            captureUseLunaNova ->
+                                                                "Luna Nova 1: thu khung $expectedFrame/$maxFrames"
+                                                            captureUseLunaNova ->
+                                                                "Luna Nova 1: thu khung $expectedFrame/$maxFrames"
+                                                            captureUseLunaNova ->
+                                                                "Luna Nova 1: thu khung $expectedFrame/$maxFrames"
                                                             captureUseMilkyWayStack ->
                                                                 "Night Shot Milky Way: thu khung $expectedFrame/$maxFrames"
                                                             captureUseNightShot ->
                                                                 "Night Shot: thu khung $expectedFrame/$maxFrames"
-                                                            else -> "Multi-frame: chụp khung $expectedFrame/5"
+                                                            else -> "Multi-frame: chụp khung $expectedFrame/$maxFrames"
                                                         }
                                                         processingProgress = if (captureUseNightShot) {
                                                             (5 + acceptedFrameCount * 19 / maxFrames).coerceAtMost(24)
-                                                        } else if (captureUseMilkyWayStack || captureUseLunaDream10 ||
-                                                            captureUseLunaDream20Stack
+                                                        } else if (captureUseMilkyWayStack || captureUseLunaNova ||
+                                                            captureUseLunaNova
                                                         ) {
                                                             (8 + acceptedFrameCount * 16 / maxFrames).coerceAtMost(24)
                                                         } else (8 + acceptedFrameCount * 3).coerceAtMost(24)
@@ -6218,12 +6246,12 @@ withContext(Dispatchers.Main) {
                                                 val (frameNumber, nextFrame, captureResult) = pendingCaptures.removeFirst().await()
                                                 if (!captureResult.success) {
                                                     runCatching { nextFrame.delete() }
-                                                    if (captureUseLunaDream) {
-                                                        LunaDreamDiagnostics.record(
+                                                    if (captureUseLunaNova) {
+                                                        LunaNovaDiagnostics.record(
                                                             context,
                                                             "FRAME_CAPTURE_FAILED",
                                                             "frameAttempt=$frameNumber; validFrames=$acceptedFrameCount; " +
-                                                                "mode=" + captureLunaDreamModeLabel
+                                                                "mode=" + captureLunaNovaModeLabel
                                                         )
                                                     }
                                                     consecutiveCaptureFailures++
@@ -6282,10 +6310,10 @@ withContext(Dispatchers.Main) {
                                                     frameSensorTimestamps += sensorTimestamp
                                                     android.util.Log.i(
                                                         "FUJI_SENSOR_TIMESTAMP",
-                                                        "mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} frame=$frameNumber timestampNs=$sensorTimestamp"
+                                                        "mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} frame=$frameNumber timestampNs=$sensorTimestamp"
                                                     )
                                                     CrashContextDiagnostics.recordUiEvent(
-                                                        "SENSOR_TIMESTAMP mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} frame=$frameNumber ns=$sensorTimestamp"
+                                                        "SENSOR_TIMESTAMP mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} frame=$frameNumber ns=$sensorTimestamp"
                                                     )
                                                 }
                                                 val captureProgressUiNow = SystemClock.elapsedRealtime()
@@ -6342,7 +6370,7 @@ withContext(Dispatchers.Main.immediate) {
                                                 "FRAME_BUFFER_FLUSH frames=${stackedFrames.size} elapsedMs=$cacheStageElapsedMs captureElapsedMs=$burstElapsedMs"
                                             )
                                             CrashContextDiagnostics.recordUiEvent(
-                                                "FRAME_BUFFER_FLUSH mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} frames=${stackedFrames.size} cacheStageMs=$cacheStageElapsedMs captureMs=$burstElapsedMs"
+                                                "FRAME_BUFFER_FLUSH mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} frames=${stackedFrames.size} cacheStageMs=$cacheStageElapsedMs captureMs=$burstElapsedMs"
                                             )
                                             val actualStackFrameCount = if (deepBurstUsed) {
                                                 deepBurstCapturedFrames
@@ -6360,7 +6388,7 @@ withContext(Dispatchers.Main.immediate) {
                                             val intervalMedianMs = sensorIntervalsMs.sorted().let { sorted ->
                                                 if (sorted.isEmpty()) -1.0 else sorted[sorted.size / 2]
                                             }
-                                            val frameModeForTiming = if (captureUseNightShot) "NightShot" else lunaDreamMode
+                                            val frameModeForTiming = if (captureUseNightShot) "NightShot" else lunaNovaMode
                                             if (frameSensorTimestamps.isNotEmpty()) {
                                                 android.util.Log.i(
                                                     "FUJI_SENSOR_BURST",
@@ -6378,18 +6406,18 @@ withContext(Dispatchers.Main.immediate) {
                                                     "mode=$frameModeForTiming no ImageProxy sensor timestamps were returned (RAW+JPEG capture path)"
                                                 )
                                             }
-                                            if (burstElapsedMs > 1_300L && (captureUseLunaDream || captureUseNightShot)) {
+                                            if (burstElapsedMs > 1_300L && (captureUseLunaNova || captureUseNightShot)) {
                                                 val camWarning = if (captureUseNightShot) {
                                                     "CAM: Night Shot thu ${actualStackFrameCount} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP, thời gian phơi sáng và giới hạn HAL; không thể ép cảm biến vượt thời gian phơi sáng vật lý."
                                                 } else {
-                                                    "CAM: LunaDream thu ${actualStackFrameCount} khung mất ${burstElapsedMs}ms (>1.3s). " +
+                                                    "CAM: LunaNova thu ${actualStackFrameCount} khung mất ${burstElapsedMs}ms (>1.3s). " +
                                                         "Kiểm tra SENSOR_TIMESTAMP và giới hạn tốc độ của HAL."
                                                 }
                                                 android.util.Log.w("FUJI_CAM_WARNING", camWarning)
                                                 CaptureDiagnostics.recordWarning(context, camWarning)
                                                 CrashContextDiagnostics.recordUiEvent(
-                                                    "CAM_WARNING mode=${if (captureUseNightShot) "NightShot" else lunaDreamMode} elapsedMs=$burstElapsedMs targetMs=1300"
+                                                    "CAM_WARNING mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} elapsedMs=$burstElapsedMs targetMs=1300"
                                                 )
                                             }
                                             if (captureUseNightShot) {
@@ -6423,24 +6451,23 @@ withContext(Dispatchers.Main.immediate) {
                                                         " frames; valid partial Night Shot frames can still be merged"
                                                 )
                                             }
-                                            // LunaDream keeps its validated full stack requirement.
+                                            // LunaNova keeps its validated full stack requirement.
                                             // Night Shot is duration-based and merges every valid frame
                                             // captured inside its 3/5/10-second window; at least two frames are required.
                                             val minimumFramesRequired = when {
                                                 deepBurstUsed -> 2
                                                 captureUseNightShot -> 2
-                                                captureUseLunaDream10 -> 5
-                                                captureUseLunaDream20Stack -> 8
+                                                captureUseLunaNova -> LunaNovaCapturePolicy.MINIMUM_FRAMES
                                                 else -> maxFrames
                                             }
-                                            lunaDreamCapturedFrameCount = if (deepBurstUsed) {
+                                            lunaNovaCapturedFrameCount = if (deepBurstUsed) {
                                                 deepBurstCapturedFrames
                                             } else {
                                                 stackedFrames.size
                                             }
-                                            if (captureUseLunaDream) {
+                                            if (captureUseLunaNova) {
                                                 val captureStageSummary =
-                                                    "mode=" + captureLunaDreamModeLabel +
+                                                    "mode=" + captureLunaNovaModeLabel +
                                                     "; validFrames=" + stackedFrames.size +
                                                     "; targetFrames=" + maxFrames +
                                                     "; minimumRequired=" + minimumFramesRequired +
@@ -6448,11 +6475,11 @@ withContext(Dispatchers.Main.immediate) {
                                                     "; AE=" + temporaryAeLockApplied +
                                                     "; AWB=" + temporaryAwbLockApplied +
                                                     "; AF=" + temporaryAfLockApplied
-                                                android.util.Log.i("FUJI_LUNADREAM", "CAPTURE_BURST_COMPLETE " + captureStageSummary)
-                                                LunaDreamDiagnostics.record(
+                                                android.util.Log.i("FUJI_LUNANOVA", "CAPTURE_BURST_COMPLETE " + captureStageSummary)
+                                                LunaNovaDiagnostics.record(
                                                     context,
                                                     "FRAME_CAPTURE_SUMMARY",
-                                                    "mode=" + captureLunaDreamModeLabel +
+                                                    "mode=" + captureLunaNovaModeLabel +
                                                         "; validFrames=$actualStackFrameCount; targetFrames=$maxFrames; minimumRequired=$minimumFramesRequired; " +
                                                         "captureElapsed=${burstElapsedMs}ms; stoppedForStorage=$stoppedForStorage"
                                                 )
@@ -6465,15 +6492,15 @@ withContext(Dispatchers.Main.immediate) {
                                                 CaptureDiagnostics.recordWarning(context, reason)
                                                 error("NIGHTSHOT_FRAME_COUNT_REJECTED: $reason")
                                             }
-                                            if (stackedFrames.size < minimumFramesRequired && captureUseLunaDream) {
-                                                lunaDreamFailureReason =
+                                            if (stackedFrames.size < minimumFramesRequired && captureUseLunaNova) {
+                                                lunaNovaFailureReason =
                                                     "Chỉ thu được ${stackedFrames.size}/$minimumFramesRequired khung hình hợp lệ"
-                                                android.util.Log.e("FUJI_LUNADREAM", lunaDreamFailureReason!!)
-                                                LunaDreamDiagnostics.record(
+                                                android.util.Log.e("FUJI_LUNANOVA", lunaNovaFailureReason!!)
+                                                LunaNovaDiagnostics.record(
                                                     context,
                                                     "FRAME_COUNT_INSUFFICIENT",
-                                                    "mode=" + captureLunaDreamModeLabel +
-                                                        "; validFrames=${stackedFrames.size}; required=$minimumFramesRequired; reason=${lunaDreamFailureReason}"
+                                                    "mode=" + captureLunaNovaModeLabel +
+                                                        "; validFrames=${stackedFrames.size}; required=$minimumFramesRequired; reason=${lunaNovaFailureReason}"
                                                 )
                                             }
                                             if (stackedFrames.size >= minimumFramesRequired) {
@@ -6481,12 +6508,12 @@ withContext(Dispatchers.Main.immediate) {
                                                     multiFrameHoldActive = false
                                                     multiFrameRenderStarted = true
                                                     processingLabel = when {
-                                                        captureUseLunaDream10 ->
-                                                            "LunaDream 1.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/5 khung"
-                                                        captureUseRawDream20 ->
-                                                            "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
-                                                        captureUseLunaDream20 ->
-                                                            "LunaDream 2.0: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
+                                                        captureUseLunaNova ->
+                                                            "Luna Nova 1: căn chỉnh và khử nhiễu " + stackedFrames.size + "/5 khung"
+                                                        captureUseLunaNova ->
+                                                            "Luna Nova 1: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
+                                                        captureUseLunaNova ->
+                                                            "Luna Nova 1: căn chỉnh và khử nhiễu " + stackedFrames.size + "/8 khung"
                                                         captureUseMilkyWayStack ->
                                                             "Night Shot Milky Way: căn chỉnh và gộp " + stackedFrames.size + "/8 khung"
                                                         captureUseNightShot ->
@@ -6498,124 +6525,122 @@ withContext(Dispatchers.Main.immediate) {
                                                 val mergeStartedAtMs = SystemClock.elapsedRealtime()
                                                 var mergeFailureReason: String? = null
                                                 val lastMergeProgressPosted = java.util.concurrent.atomic.AtomicInteger(-1)
-                                                nightShotMerged = withContext(Dispatchers.Default) {
-                                                    NightShotProcessor.mergeFramesIntoUri(
-                                                        context, stackedFrames, saved,
-                                                        when {
-                                                            captureUseLunaDream10 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_10
-                                                            captureUseMilkyWayStack ->
-                                                                NightShotProcessor.MergeMode.MILKY_WAY_STACK
-                                                            captureUseNightShot ->
-                                                                NightShotProcessor.MergeMode.NIGHT_SHOT
-                                                            captureUseRawDream20 || captureUseLunaDream20 ->
-                                                                NightShotProcessor.MergeMode.LUNA_DREAM_20
-                                                            else -> NightShotProcessor.MergeMode.NIGHT_SHOT
-                                                        },
-                                                        onFailure = { reason, failure ->
-                                                            // The merge now runs off-main; defer Compose state writes until
-                                                            // withContext returns to the camera coroutine's Main dispatcher.
-                                                            mergeFailureReason = reason
-                                                            if (captureUseLunaDream) {
-                                                                LunaDreamDiagnostics.record(
-                                                                    context,
-                                                                    "MERGE_CALLBACK_FAILURE",
-                                                                    "mode=" + captureLunaDreamModeLabel +
-                                                                        "; reason=$reason; validFrames=${stackedFrames.size}",
-                                                                    failure
-                                                                )
+                                                fun dispatchMergeProgress(mergeProgress: Int) {
+                                                    val boundedProgress = mergeProgress.coerceIn(0, 100)
+                                                    var previousProgress = lastMergeProgressPosted.get()
+                                                    var shouldDispatchProgress = false
+                                                    while (
+                                                        boundedProgress > previousProgress &&
+                                                        (boundedProgress == 100 || boundedProgress - previousProgress >= 2) &&
+                                                        !shouldDispatchProgress
+                                                    ) {
+                                                        shouldDispatchProgress = lastMergeProgressPosted.compareAndSet(
+                                                            previousProgress,
+                                                            boundedProgress
+                                                        )
+                                                        if (!shouldDispatchProgress) previousProgress = lastMergeProgressPosted.get()
+                                                    }
+                                                    if (shouldDispatchProgress) {
+                                                        mainExecutor.execute {
+                                                            processingLabel = when {
+                                                                captureUseLunaNova && boundedProgress >= 90 ->
+                                                                    "Luna Nova 1 · khử nhiễu và phục hồi chi tiết"
+                                                                captureUseLunaNova ->
+                                                                    "Luna Nova 1 · căn chỉnh và ghép ${stackedFrames.size}/8 khung"
+                                                                captureUseNightShot -> "Night Shot · căn khung và giảm nhiễu"
+                                                                captureUseMilkyWayStack -> "Milky Way · căn chỉnh sao và giảm nhiễu"
+                                                                else -> "Multi-frame · đang ghép"
                                                             }
-                                                            android.util.Log.e(
-                                                                if (captureUseNightShot) "FUJI_NIGHTSHOT" else "FUJI_LUNADREAM",
-                                                                if (captureUseNightShot) {
-                                                                    "LunaDream 2.0 merge failed; selected Night Shot output will be rejected: $reason"
-                                                                } else {
-                                                                    "Merge failed; preserving original JPEG as fallback: $reason"
-                                                                },
-                                                                failure
+                                                            processingProgress = maxOf(
+                                                                processingProgress,
+                                                                (27 + boundedProgress * 0.55f).toInt().coerceIn(27, 82)
                                                             )
-                                                        },
-                                                        onProgress = { mergeProgress ->
-                                                            val boundedProgress = mergeProgress.coerceIn(0, 100)
-                                                            var previousProgress = lastMergeProgressPosted.get()
-                                                            var shouldDispatchProgress = false
-                                                            while (
-                                                                boundedProgress > previousProgress &&
-                                                                (boundedProgress == 100 || boundedProgress - previousProgress >= 2) &&
-                                                                !shouldDispatchProgress
-                                                            ) {
-                                                                shouldDispatchProgress =
-                                                                    lastMergeProgressPosted.compareAndSet(
-                                                                        previousProgress,
-                                                                        boundedProgress
-                                                                    )
-                                                                if (!shouldDispatchProgress) {
-                                                                    previousProgress = lastMergeProgressPosted.get()
-                                                                }
-                                                            }
-                                                            if (shouldDispatchProgress) {
-                                                                mainExecutor.execute {
-                                                                    processingLabel = when {
-                                                                    captureUseLunaDream10 && mergeProgress >= 90 ->
-                                                                        "LunaDream 1.0 Render · khử nhiễu và phục hồi chi tiết"
-                                                                    captureUseLunaDream10 ->
-                                                                        "LunaDream 1.0 · căn chỉnh và ghép ${stackedFrames.size}/5 khung"
-                                                                    captureUseRawDream20 && mergeProgress >= 90 ->
-                                                                        "LunaDream 2.0 Render · hoàn thiện ảnh JPEG"
-                                                                    captureUseRawDream20 ->
-                                                                        "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                                    captureUseLunaDream20 && mergeProgress >= 90 ->
-                                                                        "LunaDream 2.0 Render · khử nhiễu và phục hồi vi chi tiết"
-                                                                    captureUseLunaDream20 ->
-                                                                        "LunaDream 2.0 · căn chỉnh và ghép 8 khung"
-                                                                    captureUseNightShot -> "Night Shot: căn khung và giảm nhiễu"
-                                                                    captureUseMilkyWayStack -> "Milky Way: căn chỉnh sao và giảm nhiễu"
-                                                                    else -> "Multi-frame: ghép 5 khung"
-                                                                }
-                                                                    processingProgress = maxOf(
-                                                                        processingProgress,
-                                                                        (27 + boundedProgress * 0.55f).toInt().coerceIn(27, 82)
-                                                                    )
-                                                                }
-                                                            }
                                                         }
-                                                    )
+                                                    }
+                                                }
+
+                                                nightShotMerged = if (captureUseLunaNova) {
+                                                    try {
+                                                        withContext(Dispatchers.Default) {
+                                                            LunaNovaCaptureProcessor.mergeFramesIntoUri(
+                                                                context = context,
+                                                                frames = stackedFrames,
+                                                                target = saved,
+                                                                onProgress = ::dispatchMergeProgress
+                                                            )
+                                                        }
+                                                    } catch (failure: kotlinx.coroutines.CancellationException) {
+                                                        throw failure
+                                                    } catch (failure: Throwable) {
+                                                        mergeFailureReason = failure.message ?: failure.javaClass.simpleName
+                                                        lunaNovaFailureReason = mergeFailureReason
+                                                        LunaNovaDiagnostics.record(
+                                                            context,
+                                                            "NATIVE_MERGE_FAILED",
+                                                            "mode=$captureLunaNovaModeLabel; frames=${stackedFrames.size}; reason=$mergeFailureReason",
+                                                            failure
+                                                        )
+                                                        android.util.Log.e(
+                                                            "FUJI_LUNANOVA",
+                                                            "Native Luna Nova 1 merge failed; no legacy fallback is allowed.",
+                                                            failure
+                                                        )
+                                                        false
+                                                    }
+                                                } else {
+                                                    withContext(Dispatchers.Default) {
+                                                        NightShotProcessor.mergeFramesIntoUri(
+                                                            context,
+                                                            stackedFrames,
+                                                            saved,
+                                                            if (captureUseMilkyWayStack) {
+                                                                NightShotProcessor.MergeMode.MILKY_WAY_STACK
+                                                            } else {
+                                                                NightShotProcessor.MergeMode.NIGHT_SHOT
+                                                            },
+                                                            onFailure = { reason, failure ->
+                                                                mergeFailureReason = reason
+                                                                android.util.Log.e("FUJI_NIGHTSHOT", "Night Shot/Milky Way merge failed: $reason", failure)
+                                                            },
+                                                            onProgress = ::dispatchMergeProgress
+                                                        )
+                                                    }
                                                 }
                                                 if (captureUseNightShot && (!nightShotMerged || mergeFailureReason != null)) {
                                                     val reason = mergeFailureReason
-                                                        ?: "LunaDream 2.0 merge returned false without a failure detail."
+                                                        ?: "Luna Nova 1 merge returned false without a failure detail."
                                                     captureRejectionReason = CaptureRejectionReason.NIGHT_SHOT_MERGE
                                                     CaptureDiagnostics.recordWarning(context, "Night Shot merge failed: $reason")
                                                     error("NIGHTSHOT_MERGE_FAILED: $reason")
                                                 }
-                                                if (captureUseLunaDream && mergeFailureReason != null) {
-                                                    lunaDreamFailureReason = mergeFailureReason
+                                                if (captureUseLunaNova && mergeFailureReason != null) {
+                                                    lunaNovaFailureReason = mergeFailureReason
                                                 }
                                                 mergeDurationMs = SystemClock.elapsedRealtime() - mergeStartedAtMs
-                                                if (captureUseLunaDream) {
+                                                if (captureUseLunaNova) {
                                                     captureStageDurationMs = burstElapsedMs
                                                     recordStageDimensions("Sau ghép")
                                                 }
-                                                if (!nightShotMerged && captureUseLunaDream20Stack) {
-                                                    val failure = lunaDreamFailureReason
-                                                        ?: "Selected LunaDream model returned no successful output"
-                                                    lunaDreamFailureReason = failure
-                                                    LunaDreamDiagnostics.record(
+                                                if (!nightShotMerged && captureUseLunaNova) {
+                                                    val failure = lunaNovaFailureReason
+                                                        ?: "Selected LunaNova model returned no successful output"
+                                                    lunaNovaFailureReason = failure
+                                                    LunaNovaDiagnostics.record(
                                                         context,
                                                         "MODEL_FAILED_NO_DOWNGRADE",
-                                                        "selectedMode=$lunaDreamMode; validFrames=${stackedFrames.size}; reason=$failure"
+                                                        "selectedMode=$lunaNovaMode; validFrames=${stackedFrames.size}; reason=$failure"
                                                     )
                                                     android.util.Log.e(
-                                                        "FUJI_LUNADREAM",
-                                                        "Selected model failed; no lower-quality model was substituted. mode=$lunaDreamMode reason=$failure"
+                                                        "FUJI_LUNANOVA",
+                                                        "Selected model failed; no lower-quality model was substituted. mode=$lunaNovaMode reason=$failure"
                                                     )
                                                 }                                            }
                                             android.util.Log.i(
                                                 "FUJI_FRAME_STACK",
                                                 "mode=" + (when {
-                                                    captureUseLunaDream10 -> "LunaDream-1.0"
-                                                    captureUseRawDream20 -> "LunaDream-2.0"
-                                                    captureUseLunaDream20 -> "LunaDream-2.0"
+                                                    captureUseLunaNova -> "LunaNova-1"
+                                                    captureUseLunaNova -> "LunaNova-1"
+                                                    captureUseLunaNova -> "LunaNova-1"
                                                     captureUseNightShot -> "NightShotMode-" + captureNightDurationSeconds + "s"
                                                     captureUseMilkyWayStack -> "MilkyWay-8"
                                                     captureUseUhdPlusAlgorithm -> "UHD+"
@@ -6624,8 +6649,8 @@ withContext(Dispatchers.Main.immediate) {
                                                 }) + " actualFrames=" + stackedFrames.size
                                             )
                                         }
-                                        if (captureUseLunaDream && !nightShotMerged && lunaDreamFailureReason == null) {
-                                            lunaDreamFailureReason = "Could not copy the first captured JPEG into the processing cache"
+                                        if (captureUseLunaNova && !nightShotMerged && lunaNovaFailureReason == null) {
+                                            lunaNovaFailureReason = "Could not copy the first captured JPEG into the processing cache"
                                         }
                                     } finally {
                                         releaseStackCaptureLocks()
@@ -6634,7 +6659,7 @@ withContext(Dispatchers.Main.immediate) {
                                         stackedFrames.forEach { runCatching { it.delete() } }
                                         withContext(Dispatchers.Main) {
                                             if (captureUseNightShot) nightShotCaptureInProgress = false
-                                            if (captureUseLunaDream || captureUseNightShot) {
+                                            if (captureUseLunaNova || captureUseNightShot) {
                                                 // Frame acquisition has ended; merge/render now runs in the background.
                                                 multiFrameHoldActive = false
                                                 multiFrameRenderStarted = true
@@ -6681,66 +6706,50 @@ withContext(Dispatchers.Main.immediate) {
                                     error(reason)
                                 }
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 35) }
-                                // RawDream preserves the first sensor DNG as the true RAW master. Its JPEG
-                                // companion is fused from eight JPEG frames using LunaDream 2.0.
-                                // LunaDream 1.0 is successful only after its bounded stack merges.
-                                val rawDream20Processed = captureUseRawDream20 && nightShotMerged
-                                val lunaDream10Processed = captureUseLunaDream10 && nightShotMerged
-                                val lunaDreamApplied = when {
-                                    captureUseLunaDream10 -> lunaDream10Processed
-                                    captureUseRawDream20 -> rawDream20Processed
-                                    captureUseLunaDream20 || captureUseNightShot -> nightShotMerged
-                                    else -> false
-                                }
+                                // Luna Nova 1 succeeds only after its native eight-frame processor returns a valid JPEG.
+                                val multiFrameMerged =
+                                    (captureUseLunaNova || captureUseNightShot) && nightShotMerged
                                 val strictHighResolutionModelSelected =
-                                    captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot
+                                    captureUseLunaNova || captureUseNightShot
                                 if (strictHighResolutionModelSelected &&
-                                    (!lunaDreamApplied || lunaDreamStackFallbackApplied)
+                                    !multiFrameMerged
                                 ) {
                                     captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
-                                    lunaDreamFailureReason =
-                                        "Model đã chọn ($captureLunaDreamModeLabel) không hoàn tất hoặc đã fallback; không thay bằng model khác."
-                                    LunaDreamDiagnostics.record(
+                                    lunaNovaFailureReason =
+                                        "Luna Nova 1 không hoàn tất; không có fallback sang bộ xử lý khác."
+                                    LunaNovaDiagnostics.record(
                                         context,
                                         "SELECTED_MODEL_REJECTED",
-                                        "mode=$captureLunaDreamModeLabel; merged=$nightShotMerged; " +
-                                            "fallbackApplied=$lunaDreamStackFallbackApplied; reason=$lunaDreamFailureReason"
+                                        "mode=$captureLunaNovaModeLabel; merged=$nightShotMerged; " +
+                                            "reason=$lunaNovaFailureReason"
                                     )
-                                    error("LUNADREAM_SELECTED_MODEL_REJECTED: $lunaDreamFailureReason")
+                                    error("LUNANOVA_SELECTED_MODEL_REJECTED: $lunaNovaFailureReason")
                                 }
-                                if (captureUseLunaDream) {
-                                    LunaDreamDiagnostics.record(
+                                if (captureUseLunaNova) {
+                                    LunaNovaDiagnostics.record(
                                         context,
-                                        if (lunaDreamApplied) "CAPTURE_PROCESSING_COMPLETE" else "CAPTURE_PROCESSING_INCOMPLETE",
-                                        "mode=" + captureLunaDreamModeLabel +
-                                            "; validFrames=$lunaDreamCapturedFrameCount; fallbackApplied=$lunaDreamStackFallbackApplied; " +
-                                            "merged=$nightShotMerged; reason=${lunaDreamFailureReason ?: "none"}"
+                                        if (multiFrameMerged) "CAPTURE_PROCESSING_COMPLETE" else "CAPTURE_PROCESSING_INCOMPLETE",
+                                        "mode=" + captureLunaNovaModeLabel +
+                                            "; validFrames=$lunaNovaCapturedFrameCount; " +
+                                            "merged=$nightShotMerged; reason=${lunaNovaFailureReason ?: "none"}"
                                     )
                                 }
                                 withContext(Dispatchers.Main) {
-                                    if (captureUseLunaDream || captureUseNightShot) {
+                                    if (captureUseLunaNova || captureUseNightShot) {
                                         multiFrameHoldActive = false
                                         multiFrameRenderStarted = true
                                     }
                                     processingLabel = when {
-                                        captureUseLunaDream10 && lunaDreamApplied ->
-                                            "LunaDream 1.0 Render · đang phục hồi chi tiết"
-                                        captureUseRawDream20 && lunaDreamStackFallbackApplied ->
-                                            "LunaDream 2.0 · đang hoàn tất JPEG bằng dự phòng LunaDream 1.0"
-                                        captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
-                                            "LunaDream 2.0 · đang hoàn tất bằng dự phòng 1.0"
-                                        captureUseRawDream20 && lunaDreamApplied ->
-                                            "LunaDream Render · LunaDream 2.0 đang xử lý JPEG ghép"
-                                        captureUseLunaDream20 && lunaDreamApplied ->
-                                            "LunaDream 2.0 Render · đang phục hồi vi chi tiết"
-                                        captureUseNightShot && (nightShotMerged || captureNightShotExtension) ->
-                                            "NightShot Render · đang hoàn tất ảnh đã ghép"
-                                        captureUseLunaDream ->
-                                            localizedUiText(context, "LunaDream không thể hoàn tất; ảnh gốc đã được giữ. Lý do:") +
-                                                " " + (lunaDreamFailureReason ?: "No valid multi-frame result was produced")
+                                        captureUseLunaNova && multiFrameMerged ->
+                                            "Luna Nova 1 · đang hoàn thiện JPEG 60MP"
+                                        captureUseNightShot && nightShotMerged ->
+                                            "Night Shot · đang hoàn thiện ảnh ghép"
+                                        captureUseLunaNova ->
+                                            "Luna Nova 1 không hoàn tất; ảnh bị từ chối: " +
+                                                (lunaNovaFailureReason ?: "native merge failed")
                                         else -> "Đang hoàn tất ảnh"
                                     }
                                     processingProgress = if (multiFrameRenderStarted) {
@@ -6815,17 +6824,10 @@ withContext(Dispatchers.Main.immediate) {
                                 // Stamp/filter the merged working-resolution JPEG before large resampling.
                                 // The resize path remaps the verification rectangle so the finalizer can
                                 // verify the stored watermark without decoding another huge output bitmap.
-                                val highResolutionLunaDream = captureUseRawDream20 || captureUseLunaDream20
-                                val lunaDreamHighResPreflightNeeded = highResolutionLunaDream &&
-                                    lunaDreamApplied && !captureIsUltraHdr
-                                val lunaDream10TilePreflightNeeded = captureUseLunaDream10 && lunaDreamApplied && !captureIsUltraHdr
+                                val highResolutionNova = captureUseLunaNova
+                                val novaTilePreflightNeeded = captureUseLunaNova && multiFrameMerged && !captureIsUltraHdr
                                 val nightShotTilePreflightNeeded = captureUseNightShot && nightShotMerged && !captureIsUltraHdr
-                                val finalCanvasPreflightNeeded = lunaDreamHighResPreflightNeeded ||
-                                    lunaDream10TilePreflightNeeded || nightShotTilePreflightNeeded
-                                // When watermarking is enabled, crop the merged working-resolution photo
-                                // to the selected frame BEFORE the watermark/footer is rendered. The later
-                                // 50/108MP tile pass must preserve that complete watermarked canvas; it
-                                // cannot safely crop the footer after preflight.
+                                val finalCanvasPreflightNeeded = novaTilePreflightNeeded || nightShotTilePreflightNeeded
                                 val selectedFramePreflightCropRequired =
                                     finalCanvasPreflightNeeded &&
                                         WatermarkPreferences.isEnabled(appPrefs) &&
@@ -6864,16 +6866,16 @@ withContext(Dispatchers.Main.immediate) {
                                         true
                                     }
                                 if (!selectedFramePreflightCropReady) {
-                                    lunaDreamFailureReason =
+                                    lunaNovaFailureReason =
                                         "Không thể cắt khung ảnh đã chọn trước khi đóng watermark: " +
                                             selectedFramePreflightCropFailure
-                                    CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
-                                    android.util.Log.e("FUJI_OUTPUT", lunaDreamFailureReason!!)
-                                } else if (captureUseLunaDream) {
+                                    CaptureDiagnostics.recordWarning(context, lunaNovaFailureReason!!)
+                                    android.util.Log.e("FUJI_OUTPUT", lunaNovaFailureReason!!)
+                                } else if (captureUseLunaNova) {
                                     recordStageDimensions("Sau cắt tỷ lệ")
                                 }
                                 var filterCommittedDuringPreflight = false
-                                val lunaDreamTilePreflightReady =
+                                val novaTilePreflightReady =
                                     if (finalCanvasPreflightNeeded && selectedFramePreflightCropReady) {
                                     val preflightStartedAtMs = SystemClock.elapsedRealtime()
                                     var preflightFailureReason: String? = null
@@ -6908,20 +6910,20 @@ withContext(Dispatchers.Main.immediate) {
                                     exportStageDurations["Final canvas preflight"] =
                                         SystemClock.elapsedRealtime() - preflightStartedAtMs
                                     if (preflightFailureReason != null) {
-                                        lunaDreamFailureReason = preflightFailureReason
+                                        lunaNovaFailureReason = preflightFailureReason
                                     } else if (!preflightReady) {
-                                        lunaDreamFailureReason =
-                                            lunaDreamFailureReason
+                                        lunaNovaFailureReason =
+                                            lunaNovaFailureReason
                                                 ?: "Không xác minh được ảnh ghép trước khi nâng tile."
-                                        CaptureDiagnostics.recordWarning(context, lunaDreamFailureReason!!)
+                                        CaptureDiagnostics.recordWarning(context, lunaNovaFailureReason!!)
                                     }
                                     preflightReady
                                 } else {
                                     false
                                 }
                                 watermarkVerifiedForCapture =
-                                    watermarkExpectedForCapture && lunaDreamTilePreflightReady
-                                if (captureUseLunaDream) {
+                                    watermarkExpectedForCapture && novaTilePreflightReady
+                                if (captureUseLunaNova) {
                                     recordStageDimensions("Sau look/watermark preflight")
                                 }
                                 // Filter commitment is independent from watermark/preflight success:
@@ -6932,34 +6934,28 @@ withContext(Dispatchers.Main.immediate) {
                                 android.util.Log.i(
                                     "FUJI_FILTER",
                                     "MERGED_FILTER_PREFLIGHT requested=$lookRequested committed=$filterCommittedDuringPreflight " +
-                                        "preflightReady=$lunaDreamTilePreflightReady finalizerWillApply=" +
+                                        "preflightReady=$novaTilePreflightReady finalizerWillApply=" +
                                         shouldApplyCameraLookInFinalizer(lookRequested, finalCanvasLookPreApplied)
                                 )
                                 val finalCanvasStamped = finalCanvasPreflightNeeded &&
-                                    lunaDreamTilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
+                                    novaTilePreflightReady && WatermarkPreferences.isEnabled(appPrefs)
 
                                 withContext(Dispatchers.Main) { processingProgress = maxOf(processingProgress, 72) }
 
                                 val outputResolutionStartedAtMs = SystemClock.elapsedRealtime()
                                 val outputResolutionResult = if (
                                     !captureIsUltraHdr &&
-                                    !captureRawOnly && (!captureRawPlus || captureUseRawDream20)
+                                    !captureRawOnly
                                 ) {
                                                             val requestedMp = when {
-                                        captureUseLunaDream10 && lunaDreamApplied ->
-                                            lunaDreamOutputTarget("luna10")?.targetPixels
-                                        captureUseRawDream20 && lunaDreamApplied ->
-                                            lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseLunaDream20 && lunaDreamApplied ->
-                                            lunaDreamOutputTarget("luna20")?.targetPixels
-                                        captureUseNightShot && nightShotMerged ->
-                                            lunaDreamOutputTarget("luna20")?.targetPixels
+                                        captureUseLunaNova && multiFrameMerged -> LunaNovaCapturePolicy.OUTPUT_PIXELS
+                                        captureUseNightShot && nightShotMerged -> Tuning.NIGHT_SHOT_OUTPUT_PIXELS
                                         else -> null
                                     }
-                                    val failureReasonBeforeOutput = lunaDreamFailureReason
+                                    val failureReasonBeforeOutput = lunaNovaFailureReason
                                     withContext(Dispatchers.Main) {
                                         processingLabel = if (requestedMp != null) {
-                                            "LunaDream đang tối ưu kích thước ${requestedMp / 1_000_000L}MP"
+                                            "Đang xuất ảnh ${requestedMp / 1_000_000L}MP bằng bộ mã hóa tile"
                                         } else {
                                             "Đang giữ trọn khung ảnh theo tỷ lệ đã chọn"
                                         }
@@ -6969,11 +6965,10 @@ withContext(Dispatchers.Main.immediate) {
                                     val outputResolutionOutcome = withContext(Dispatchers.IO) {
                                         var outputFailureReason: String? = null
                                         val result = runCatching {
-                                            val tilePreflightRequired = highResolutionLunaDream ||
-                                                captureUseLunaDream10 || (captureUseNightShot && nightShotMerged)
-                                            if (!shouldProceedWithLunaDreamTileExport(
+                                            val tilePreflightRequired = (captureUseLunaNova || captureUseNightShot) && multiFrameMerged
+                                            if (!shouldProceedWithTileExport(
                                                     tilePreflightRequired = tilePreflightRequired,
-                                                    preflightVerified = lunaDreamTilePreflightReady
+                                                    preflightVerified = novaTilePreflightReady
                                                 )
                                             ) {
                                                 error(
@@ -6983,20 +6978,17 @@ withContext(Dispatchers.Main.immediate) {
                                                 )
                                             }
                                             if (requestedMp != null) {
-                                                val selectedUpscaleMode = if (captureUseLunaDream10) "luna10" else "luna20"
-                                                val tileResampler = lunaDreamTileResampler(selectedUpscaleMode)
+                                                val tileResampler = JpegTileResampler.LANCZOS3
                                                 val tileModeLabel = when {
-                                                    captureUseNightShot -> "Night Shot · LunaDream 2.0"
-                                                    captureUseRawDream20 -> "LunaDream 2.0"
-                                                    captureUseLunaDream10 -> "LunaDream 1.0"
-                                                    captureUseLunaDream20 -> "LunaDream 2.0"
+                                                    captureUseLunaNova -> "Luna Nova 1 · 60MP"
+                                                    captureUseNightShot -> "Night Shot"
                                                     else -> null
                                                 }
                                                 PhotoOutputResolution.interpolateToMp(
                                                     context, saved, requestedMp,
                                                     targetHeightOverWidth = if (finalCanvasStamped) null else outputHeightOverWidth,
                                                     adaptiveMinimumPixels = null,
-                                                    useNativeTileEncoder = captureUseNightShot || captureUseLunaDream10 || captureUseRawDream20 || captureUseLunaDream20,
+                                                    useNativeTileEncoder = captureUseNightShot || captureUseLunaNova,
                                                     tileModeLabel = tileModeLabel,
                                                     tileResampler = tileResampler,
                                                 onStageDuration = { stage, duration ->
@@ -7013,13 +7005,13 @@ withContext(Dispatchers.Main.immediate) {
                                         }.onFailure {
                                             val reason = it.message?.takeIf { detail -> detail.isNotBlank() }
                                                 ?: it.javaClass.simpleName
-                                            if (captureUseLunaDream10 || captureUseLunaDream20 ||
-                                                captureUseNightShot || captureUseRawDream20
+                                            if (captureUseLunaNova ||
+                                                captureUseNightShot || captureUseLunaNova
                                             ) {
                                                 outputFailureReason = reason
                                                 CaptureDiagnostics.recordWarning(
                                                     context,
-                                                    "$captureLunaDreamModeLabel high-resolution tile export failed: $reason"
+                                                    "$captureLunaNovaModeLabel high-resolution tile export failed: $reason"
                                                 )
                                             }
                                             android.util.Log.e(
@@ -7032,80 +7024,54 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                     val result = outputResolutionOutcome.first
                                     if (outputResolutionOutcome.second != null) {
-                                        lunaDreamFailureReason = outputResolutionOutcome.second
+                                        lunaNovaFailureReason = outputResolutionOutcome.second
                                     }
                                     result
                                 } else null
                                 outputResolutionDurationMs = SystemClock.elapsedRealtime() - outputResolutionStartedAtMs
-                                if (captureUseLunaDream && outputResolutionResult != null) {
+                                if (captureUseLunaNova && outputResolutionResult != null) {
                                     recordStageDimensions("Sau nâng tile")
                                 }
                                 val outputResolutionApplied = outputResolutionResult != null
-                                if (strictHighResolutionModelSelected && lunaDreamApplied && !outputResolutionApplied) {
+                                if (strictHighResolutionModelSelected && !outputResolutionApplied) {
                                     rejectedOutputDimensions = withContext(Dispatchers.IO) {
                                         CaptureDiagnostics.readImageDimensions(context, saved)
                                     }
-                                    val preflightRejected = !lunaDreamTilePreflightReady
+                                    val preflightRejected = !novaTilePreflightReady
                                     captureRejectionReason = if (preflightRejected) {
                                         CaptureRejectionReason.OUTPUT_PREFLIGHT
                                     } else {
                                         CaptureRejectionReason.OUTPUT_PROCESSING
                                     }
-                                    lunaDreamFailureReason = if (preflightRejected) {
-                                        "Ảnh ghép chưa vượt qua xác minh bộ lọc/watermark trước khi nâng $captureLunaDreamModeLabel; không được chạy tile hoặc lưu ảnh chưa xác minh."
+                                    lunaNovaFailureReason = if (preflightRejected) {
+                                        "Ảnh ghép chưa vượt qua xác minh bộ lọc/watermark trước khi nâng $captureLunaNovaModeLabel; không được chạy tile hoặc lưu ảnh chưa xác minh."
                                     } else {
-                                        "Không hoàn tất bước nâng/xuất JPEG của $captureLunaDreamModeLabel; ảnh nguồn chưa đạt điều kiện đầu ra nên không được lưu."
+                                        "Không hoàn tất bước nâng/xuất JPEG của $captureLunaNovaModeLabel; ảnh nguồn chưa đạt điều kiện đầu ra nên không được lưu."
                                     }
-                                    LunaDreamDiagnostics.record(
+                                    LunaNovaDiagnostics.record(
                                         context,
                                         if (preflightRejected) "OUTPUT_PREFLIGHT_REJECTED" else "OUTPUT_PROCESSING_FAILED",
-                                        "mode=$captureLunaDreamModeLabel; preflightVerified=$lunaDreamTilePreflightReady; " +
-                                            "dimensions=${rejectedOutputDimensions.first}x${rejectedOutputDimensions.second}; reason=$lunaDreamFailureReason"
+                                        "mode=$captureLunaNovaModeLabel; preflightVerified=$novaTilePreflightReady; " +
+                                            "dimensions=${rejectedOutputDimensions.first}x${rejectedOutputDimensions.second}; reason=$lunaNovaFailureReason"
                                     )
                                     error(
-                                        (if (preflightRejected) "LUNADREAM_PREFLIGHT_REJECTED: "
-                                        else "LUNADREAM_OUTPUT_PROCESSING_REJECTED: ") + lunaDreamFailureReason
+                                        (if (preflightRejected) "LUNANOVA_PREFLIGHT_REJECTED: "
+                                        else "LUNANOVA_OUTPUT_PROCESSING_REJECTED: ") + lunaNovaFailureReason
                                     )
                                 }
-                                if (captureUseLunaDream20 || captureUseNightShot) {
+                                if (captureUseLunaNova || captureUseNightShot) {
                                     val actualPixels = outputResolutionResult?.actualPixels ?: runCatching {
                                         val dimensions = CaptureDiagnostics.readImageDimensions(context, saved)
                                         dimensions.first.toLong() * dimensions.second.toLong()
                                     }.getOrDefault(0L)
-                                    val requestedPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS
+                                    val requestedPixels = if (captureUseLunaNova) LunaNovaCapturePolicy.OUTPUT_PIXELS else Tuning.NIGHT_SHOT_OUTPUT_PIXELS
                                     val outputDetails = "cameraMode=$mode; merged=$nightShotMerged; " +
-                                        "requestedPixels=$requestedPixels; minimumAcceptedPixels=${(Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 990L / 1000L)}; " +
+                                        "requestedPixels=$requestedPixels; minimumAcceptedPixels=${requestedPixels * 990L / 1000L}; " +
                                         "actualPixels=$actualPixels; " +
                                         "memoryAdaptive=${outputResolutionResult != null && !outputResolutionResult.reachedRequestedSize}; " +
                                         "outputSizeApplied=$outputResolutionApplied"
-                                    android.util.Log.i("FUJI_LUNADREAM_20", "OUTPUT_RESULT $outputDetails")
-                                    LunaDreamDiagnostics.record(context, "LUNADREAM_20_OUTPUT", outputDetails)
-                                }
-
-                                if (captureUseLunaDream && lunaDreamApplied && !outputResolutionApplied) {
-                                    // Keep the last valid LunaDream image, but do not skip the
-                                    // common post-processing stage: watermarking and metadata
-                                    // finalization must run for every successful model output.
-                                    android.util.Log.w(
-                                        "FUJI_OUTPUT",
-                                        "Requested LunaDream MP target was unavailable; preserving actual-sized output and continuing watermark processing"
-                                    )
-                                    runCatching {
-                                        context.contentResolver.update(
-                                            saved,
-                                            ContentValues().apply {
-                                                put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/FujifilmMode/Unprocessed")
-                                            },
-                                            null,
-                                            null
-                                        )
-                                    }.onFailure {
-                                        android.util.Log.e(
-                                            "FUJI_OUTPUT",
-                                            "Could not mark undersized LunaDream output as Unprocessed",
-                                            it
-                                        )
-                                    }
+                                    android.util.Log.i("FUJI_MULTIFRAME_OUTPUT", "OUTPUT_RESULT $outputDetails")
+                                    LunaNovaDiagnostics.record(context, "MULTIFRAME_OUTPUT", outputDetails)
                                 }
 
                                 // Verify watermark after resampling; finalization renders only when
@@ -7129,7 +7095,7 @@ withContext(Dispatchers.Main.immediate) {
                                                  filterCommittedDuringPreflight = finalCanvasLookPreApplied
                                              ),
                                              requirePhotoContentRect = watermarkExpectedForCapture &&
-                                                 (captureUseLunaDream || captureUseNightShot)
+                                                 (captureUseLunaNova || captureUseNightShot)
                                         )
                                     }.onFailure {
                                         android.util.Log.e("FUJI_WATERMARK", "Final watermark verification failed", it)
@@ -7139,7 +7105,7 @@ withContext(Dispatchers.Main.immediate) {
                                 if (watermarkExpectedForCapture) {
                                     watermarkVerifiedForCapture = stamped
                                 }
-                                if (captureUseLunaDream && stamped) {
+                                if (captureUseLunaNova && stamped) {
                                     recordStageDimensions("JPEG cuối đã xác minh")
                                 }
                                 val lookApplied = lookRequested && stamped
@@ -7158,12 +7124,12 @@ withContext(Dispatchers.Main.immediate) {
                                     error("FINAL_IMAGE_EXPORT_REJECTED: watermark/filter finalizer did not verify output.")
                                 }
 
-                                if (captureUseLunaDream && !lunaDreamApplied) {
+                                if (captureUseLunaNova && !multiFrameMerged) {
                                     captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
                                     CrashContextDiagnostics.recordUiEvent(
-                                        "LUNADREAM_REJECTED reason=model_not_applied no_gallery_publish=true"
+                                        "LUNANOVA_REJECTED reason=model_not_applied no_gallery_publish=true"
                                     )
-                                    error("LunaDream không hoàn tất đúng model đã chọn; ảnh đã bị hủy và không được lưu.")
+                                    error("LunaNova không hoàn tất đúng model đã chọn; ảnh đã bị hủy và không được lưu.")
                                 }
 
                                 val metadataPublished = withContext(Dispatchers.IO) {
@@ -7202,40 +7168,40 @@ withContext(Dispatchers.Main.immediate) {
                                 val finalPhotoContentPixelsFromExif = withContext(Dispatchers.IO) {
                                     PhotoOutputResolution.readWatermarkedPhotoContentPixels(context, saved)
                                 }
-                                // LunaDream's 50/108MP contract applies to photographed pixels.
+                                // Luna Nova 1 targets 60MP photographed pixels; Night Shot has a separate output contract.
                                 // The separately stored canvas may be larger because a watermark adds
                                 // a real footer/border; it must not consume the model's photo-pixel budget.
-                                val finalLunaDreamPhotoPixels =
+                                val finalPhotoPixels =
                                     finalPhotoContentPixelsFromExif ?: finalJpegPixelsFromHeader
-                                val requestedLunaDreamPixels = when {
-                                    captureUseLunaDream10 -> 50_000_000L
-                                    captureUseRawDream20 || captureUseLunaDream20 || captureUseNightShot -> 108_000_000L
+                                val requestedNovaPixels = when {
+                                    captureUseLunaNova && multiFrameMerged -> LunaNovaCapturePolicy.OUTPUT_PIXELS
+                                    captureUseNightShot && multiFrameMerged -> Tuning.NIGHT_SHOT_OUTPUT_PIXELS
                                     else -> null
                                 }
-                                if (requestedLunaDreamPixels != null && lunaDreamApplied) {
+                                if (requestedNovaPixels != null && multiFrameMerged) {
                                     val withinOnePercent = isWithinRequestedPixelTolerance(
-                                        finalLunaDreamPhotoPixels,
-                                        requestedLunaDreamPixels,
+                                        finalPhotoPixels,
+                                        requestedNovaPixels,
                                         tolerancePercent = 1
                                     )
-                                    val report = "mode=$captureLunaDreamModeLabel; requestedPhotoPixels=$requestedLunaDreamPixels; " +
-                                        "actualPhotoPixels=$finalLunaDreamPhotoPixels; " +
-                                        "actualPhotoMP=${"%.3f".format(Locale.US, finalLunaDreamPhotoPixels / 1_000_000.0)}; " +
+                                    val report = "mode=$captureLunaNovaModeLabel; requestedPhotoPixels=$requestedNovaPixels; " +
+                                        "actualPhotoPixels=$finalPhotoPixels; " +
+                                        "actualPhotoMP=${"%.3f".format(Locale.US, finalPhotoPixels / 1_000_000.0)}; " +
                                         "canvasPixels=$finalJpegPixelsFromHeader; " +
                                         "canvasMP=${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}; " +
                                         "width=${finalJpegDimensionsFromHeader.first}; height=${finalJpegDimensionsFromHeader.second}; " +
                                         "photoRectFromExif=${finalPhotoContentPixelsFromExif != null}; " +
                                         "withinOnePercent=$withinOnePercent; source=stored JPEG header+EXIF photo rectangle"
-                                    android.util.Log.i("FUJI_LUNADREAM_MP", "FINAL_JPEG_MP $report")
-                                    LunaDreamDiagnostics.record(context, "FINAL_JPEG_MP", report)
+                                    android.util.Log.i("FUJI_LUNANOVA_MP", "FINAL_JPEG_MP $report")
+                                    LunaNovaDiagnostics.record(context, "FINAL_JPEG_MP", report)
                                     if (!withinOnePercent) {
                                         captureRejectionReason = CaptureRejectionReason.FINAL_PIXEL_COUNT
                                         rejectedOutputDimensions = finalJpegDimensionsFromHeader
-                                        lunaDreamFailureReason =
-                                            "Vùng ảnh chụp thực ${"%.3f".format(Locale.US, finalLunaDreamPhotoPixels / 1_000_000.0)}MP " +
+                                        lunaNovaFailureReason =
+                                            "Vùng ảnh chụp thực ${"%.3f".format(Locale.US, finalPhotoPixels / 1_000_000.0)}MP " +
                                             "(canvas ${"%.3f".format(Locale.US, finalJpegPixelsFromHeader / 1_000_000.0)}MP) lệch quá ±1% " +
-                                            "so với mục tiêu ${requestedLunaDreamPixels / 1_000_000L}MP."
-                                        error("LUNADREAM_FINAL_JPEG_MP_REJECTED: $lunaDreamFailureReason")
+                                            "so với mục tiêu ${requestedNovaPixels / 1_000_000L}MP."
+                                        error("LUNANOVA_FINAL_JPEG_MP_REJECTED: $lunaNovaFailureReason")
                                     }
                                 }
                                 val diagnosticDimensions = finalJpegDimensionsFromHeader
@@ -7245,9 +7211,7 @@ withContext(Dispatchers.Main.immediate) {
                                 val watermarkWasRequested = WatermarkPreferences.isEnabled(appPrefs)
                                 val watermarkExpectedForThisCapture = watermarkWasRequested && !captureIsUltraHdr
                                 val diagnosticMode = when {
-                                    captureUseLunaDream10 -> "LunaDream 1.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
-                                    captureUseRawDream20 -> "LunaDream 2.0"
+                                    captureUseLunaNova -> "Luna Nova 1"
                                     captureUseNightShot -> "Night Shot"
                                     mode == "Pro" -> "Pro"
                                     else -> "Thường"
@@ -7277,8 +7241,8 @@ withContext(Dispatchers.Main.immediate) {
                                         hudRecompositions = (UiRecompositionCounters.hudCompositionCount() - hudRecompositionsAtCapture).coerceAtLeast(0L),
 zoomRecompositions = (UiRecompositionCounters.zoomCompositionCount() - zoomRecompositionsAtCapture).coerceAtLeast(0L),
 droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportCount() - droppedFrameReportsAtCapture).coerceAtLeast(0L),
-                                        errorMessage = if (captureUseLunaDream && !lunaDreamApplied) {
-                                            "LunaDream dừng: " + (lunaDreamFailureReason ?: "Không hoàn tất ghép ảnh")
+                                        errorMessage = if (captureUseLunaNova && !multiFrameMerged) {
+                                            "LunaNova dừng: " + (lunaNovaFailureReason ?: "Không hoàn tất ghép ảnh")
                                         } else null,
                                         stageDimensions = stageDimensions.toMap()
                                     )
@@ -7302,15 +7266,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 // No later rotation is allowed to move the frame away from the
                                 // final upright pixel coordinate system.
                                 val orientationLabelFixed = orientationNormalized && metadataPublished
-                                val inspectorLunaDreamStatus = when {
-                                    captureUseRawDream20 && lunaDreamStackFallbackApplied ->
-                                        "LunaDream 2.0 · JPEG fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
-                                    captureUseLunaDream20 && lunaDreamStackFallbackApplied ->
-                                        "LunaDream 2.0 · fallback LunaDream 1.0 · reason: " + (lunaDreamFailureReason ?: "unknown")
-                                    captureUseLunaDream10 && lunaDreamApplied -> "LunaDream 1.0 · ghép " + lunaDreamCapturedFrameCount + "/5 khung"
-                                    captureUseRawDream20 && lunaDreamApplied -> "LunaDream 2.0 · DNG gốc + JPEG ghép " + lunaDreamCapturedFrameCount + "/8 khung bằng LunaDream 2.0"
-                                    captureUseLunaDream20 && lunaDreamApplied -> "LunaDream 2.0 · ghép 8 khung và phục hồi vi chi tiết"
-                                    captureUseLunaDream -> "LunaDream fallback · " + (lunaDreamFailureReason ?: "engine failure")
+                                val inspectorNovaStatus = when {
+                                    captureUseLunaNova && multiFrameMerged ->
+                                        "Luna Nova 1 · ghép ${lunaNovaCapturedFrameCount}/8 khung · output 60MP"
+                                    captureUseLunaNova ->
+                                        "Luna Nova 1 rejected · " + (lunaNovaFailureReason ?: "native processor failed")
                                     captureUseNightShot && nightShotMerged -> "Night Shot · ghép đa khung"
                                     captureUseNightShot -> "Night Shot · chụp đêm"
                                     captureUseDeviceProcessing && deviceProcessingApplied -> "Xử lý ảnh gốc thiết bị · ISP + tối ưu tông/chi tiết"
@@ -7321,10 +7281,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     "${finalJpegDimensionsFromHeader.first}×${finalJpegDimensionsFromHeader.second} · " +
                                         "${(finalJpegPixelsFromHeader + 500_000L) / 1_000_000L}MP canvas" +
                                         (if (finalPhotoContentPixelsFromExif != null) {
-                                            " · ${(finalLunaDreamPhotoPixels + 500_000L) / 1_000_000L}MP photo"
+                                            " · ${(finalPhotoPixels + 500_000L) / 1_000_000L}MP photo"
                                         } else " · JPEG header")
                                 appPrefs.edit()
-                                    .putString("photo_lunadream_status:$saved", inspectorLunaDreamStatus)
+                                    .putString("photo_lunanova_status:$saved", inspectorNovaStatus)
                                     .putString("photo_camera_id:$saved", activeCameraDetails?.id ?: "Không công bố")
                                     .putString("photo_physical_camera_id:$saved", activePhysicalCameraId ?: "HAL không công bố")
                                     .putString("photo_output_size:$saved", inspectorOutputSize)
@@ -7359,24 +7319,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     val actualOutputMp =
                                         ((finalJpegPixelsFromHeader + 500_000L) / 1_000_000L).toInt()
                                     val message = when {
-                                        captureUseLunaDream10 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            "Đã lưu LunaDream 1.0 · 50MP."
-                                        captureUseRawDream20 && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            "Đã lưu LunaDream 2.0 · DNG gốc + JPEG LunaDream 2.0 · 108MP."
-                                        (captureUseLunaDream20 || captureUseNightShot) && lunaDreamApplied && outputResolutionApplied && orientationLabelFixed ->
-                                            "Đã lưu ${if (captureUseNightShot) "Night Shot · " else ""}LunaDream 2.0 · 108MP."
-                                        captureUseLunaDream && !lunaDreamApplied ->
-                                            "LunaDream không hoàn tất: " + (lunaDreamFailureReason ?: "không có kết quả fusion hợp lệ") + ". Ảnh gốc được giữ lại, không thay model."
-                                        captureUseRawDream20 && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream 2.0 giữ DNG gốc nhưng không thể xuất JPEG 108MP an toàn."
-                                        (captureUseLunaDream20 || captureUseNightShot) && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream 2.0 không thể xuất JPEG 108MP an toàn: " +
-                                                (lunaDreamFailureReason ?: "không tạo được ảnh đúng target") +
-                                                ". Ảnh ghép hợp lệ được giữ trong Unprocessed."
-                                        captureUseLunaDream10 && lunaDreamApplied && !outputResolutionApplied ->
-                                            "LunaDream 1.0 không thể xuất JPEG 50MP an toàn; ảnh đã xử lý được giữ trong Unprocessed."
-                                        captureUseNightShot && orientationLabelFixed ->
-                                            "Night Shot dùng chung LunaDream 2.0 · 108MP."
+                                        captureUseLunaNova && multiFrameMerged && outputResolutionApplied && orientationLabelFixed ->
+                                            "Đã lưu Luna Nova 1 · 60MP."
+                                        captureUseLunaNova && !multiFrameMerged ->
+                                            "Luna Nova 1 không hoàn tất: " +
+                                                (lunaNovaFailureReason ?: "không có kết quả fusion hợp lệ") +
+                                                ". Ảnh Nova bị từ chối, không thay bằng bộ xử lý cũ."
+                                        captureUseLunaNova && multiFrameMerged && !outputResolutionApplied ->
+                                            "Luna Nova 1 không thể xuất JPEG 60MP an toàn; ảnh bị từ chối."
+                                        captureUseNightShot && nightShotMerged && orientationLabelFixed ->
+                                            "Đã lưu Night Shot."
+                                        captureUseNightShot && !nightShotMerged ->
+                                            "Night Shot không hoàn tất; ảnh ghép bị từ chối."
                                         captureIsUltraHdr && watermarkRequested && orientationLabelFixed ->
                                             localizedUiText(context, "Đã lưu Ultra HDR nguyên bản và giữ gain map. Watermark được bỏ qua để bảo toàn gain map.")
                                         captureIsUltraHdr && orientationLabelFixed -> "Đã lưu Ultra HDR nguyên bản và giữ gain map."
@@ -7390,7 +7344,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         lookApplied && orientationLabelFixed -> "Đã lưu ảnh đúng tỉ lệ, đúng hướng và áp dụng bộ lọc màu."
                                         lookApplied -> "Đã áp dụng màu nhưng chưa xác minh được tỉ lệ/hướng ảnh."
                                         orientationLabelFixed && outputResolutionApplied -> "Đã lưu ảnh đã tối ưu kích thước đầu ra."
-                                        orientationLabelFixed && softwareHdrApplied -> "Đã lưu ảnh đúng hướng; đã áp dụng Software HDR."
                                         orientationLabelFixed -> "Đã lưu ảnh đúng tỉ lệ và chuẩn hóa metadata vào album."
                                         else -> "Ảnh đã lưu nhưng chưa xác minh được tỉ lệ/hướng metadata. Hãy kiểm tra lại ảnh."
                                     }
@@ -7411,14 +7364,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         deviceProcessingApplied -> " Xử lý ảnh gốc thiết bị đã hoàn tất: tối ưu dải sáng và độ sắc nét."
                                         else -> " Bước xử lý ảnh gốc thiết bị không hoàn tất; ảnh JPEG gốc vẫn được giữ."
                                     }
-                                    val lunaDreamStatusSuffix = when {
-                                        captureUseLunaDream10 && lunaDreamApplied -> " LunaDream 1.0 đã ghép " + lunaDreamCapturedFrameCount + " khung hình."
-                                        captureUseRawDream20 && lunaDreamApplied -> " LunaDream 2.0 giữ DNG cảm biến gốc và ghép " + lunaDreamCapturedFrameCount + " JPEG bằng thuật toán LunaDream 2.0."
-                                        captureUseLunaDream20 && lunaDreamApplied -> " LunaDream 2.0 đã ghép 8 khung và phục hồi vi chi tiết."
-                                        captureUseLunaDream -> " LunaDream vẫn được giữ làm chế độ đã chọn."
+                                    val lunaNovaStatusSuffix = when {
+                                        captureUseLunaNova && multiFrameMerged ->
+                                            " Luna Nova 1 đã ghép $lunaNovaCapturedFrameCount/8 khung và xuất JPEG 60MP."
+                                        captureUseLunaNova ->
+                                            " Luna Nova 1 không hoàn tất; ảnh đầu ra đã bị từ chối."
                                         else -> ""
                                     }
-                                    android.util.Log.i("FUJI_CAPTURE", finalMessage + deviceProcessingSuffix + lunaDreamStatusSuffix)
+                                    android.util.Log.i("FUJI_CAPTURE", finalMessage + deviceProcessingSuffix + lunaNovaStatusSuffix)
                                 }
                                 delay(450)
                                 withContext(Dispatchers.Main) {
@@ -7430,20 +7383,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 }
                             } catch (failure: Throwable) {
                                 if (failure is kotlinx.coroutines.CancellationException) throw failure
-                                if (captureUseLunaDream && captureRejectionReason == null) {
+                                if (captureUseLunaNova && captureRejectionReason == null) {
                                     captureRejectionReason = CaptureRejectionReason.SELECTED_MODEL
                                     CrashContextDiagnostics.recordUiEvent(
-                                        "LUNADREAM_REJECTED reason=unclassified_pipeline_failure no_gallery_publish=true"
+                                        "LUNANOVA_REJECTED reason=unclassified_pipeline_failure no_gallery_publish=true"
                                     )
                                 }
                                 runCatching { recordStageDimensions("Ảnh tại thời điểm lỗi") }
-                                    .onFailure { android.util.Log.w("FUJI_LUNADREAM", "Could not snapshot failed-stage dimensions", it) }
+                                    .onFailure { android.util.Log.w("FUJI_LUNANOVA", "Could not snapshot failed-stage dimensions", it) }
                                 val reason = failure.message?.takeIf { it.isNotBlank() }
                                     ?: failure.javaClass.simpleName
                                 android.util.Log.e(
-                                    "FUJI_LUNADREAM",
-                                    if (captureUseLunaDream) {
-                                        "Selected LunaDream output rejected; no fallback JPEG will be published. reason=$reason"
+                                    "FUJI_LUNANOVA",
+                                    if (captureUseLunaNova) {
+                                        "Selected LunaNova output rejected; no fallback JPEG will be published. reason=$reason"
                                     } else {
                                         "Capture processing pipeline failed; preserving the valid capture where permitted. reason=$reason"
                                     },
@@ -7461,8 +7414,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val failedRuntime = Runtime.getRuntime()
                                 val failedHeapBytes = (failedRuntime.totalMemory() - failedRuntime.freeMemory()).coerceAtLeast(0L)
                                 val failedMode = when {
-                                    captureUseLunaDream10 -> "LunaDream 1.0"
-                                    captureUseLunaDream20 -> "LunaDream 2.0"
+                                    captureUseLunaNova -> "Luna Nova 1"
+                                    captureUseLunaNova -> "Luna Nova 1"
                                     captureUseNightShot -> "Night Shot"
                                     mode == "Pro" -> "Pro"
                                     else -> "Thường"
@@ -7501,10 +7454,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             context.contentResolver.delete(saved, null, null)
                                         }
                                     }.onFailure {
-                                        android.util.Log.e("FUJI_LUNADREAM", "Could not delete rejected output", it)
+                                        android.util.Log.e("FUJI_LUNANOVA", "Could not delete rejected output", it)
                                     }.getOrDefault(0)
                                     android.util.Log.e(
-                                        "FUJI_LUNADREAM",
+                                        "FUJI_LUNANOVA",
                                         "REJECTED_OUTPUT_CLEANUP uri=$saved deletedRows=$deletedRows " +
                                             "reason=$captureRejectionReason; rejected IS_PENDING output is not published"
                                     )
@@ -7523,7 +7476,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             null
                                         )
                                     }.onFailure {
-                                        android.util.Log.e("FUJI_LUNADREAM", "Could not publish the preserved capture", it)
+                                        android.util.Log.e("FUJI_LUNANOVA", "Could not publish the preserved capture", it)
                                     }
                                 }
                                 withContext(Dispatchers.Main) {
@@ -7746,6 +7699,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
     val zoomHoldTimingNanos = remember { LongArray(2) }
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
+        if (xHalfModeEnabled) {
+            val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+            zoomSel = lockedZoom
+            zoomBarDrawRatio.floatValue = lockedZoom
+            actualZoomRatio = lockedZoom
+            digitalZoomCropScale = lockedZoom
+            return
+        }
         val now = SystemClock.elapsedRealtimeNanos()
         val previous = zoomHoldTimingNanos[0]
         // Camera commands are coalesced at 30 Hz below; avoid doing duplicate
@@ -7795,6 +7756,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         requestedTotalZoom: Float,
         active: androidx.camera.core.Camera
     ): Pair<ZoomCameraLensRoute?, Boolean> {
+        if (xHalfModeEnabled) {
+            runCatching { active.cameraControl.setZoomRatio(XHalfModePolicy.lockedZoomRatio()) }
+            return null to true
+        }
         if (front) return null to true
         val assessment = Camera2Info.opticalZoomAssessment(
             activeCameraDetails,
@@ -7803,11 +7768,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         )
         val mainEquivalent = assessment.mainEquivalent35Mm
             ?: zoomCameraLensOptions.firstOrNull { it.cameraId == zoomDefaultCameraId }?.equivalent35Mm
+        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
         val route = resolveIndependentZoomCameraRoute(
             requestedTotalZoomRatio = requestedTotalZoom,
             defaultCameraId = zoomDefaultCameraId,
             mainEquivalent35Mm = mainEquivalent,
-            availableLenses = zoomCameraLensOptions
+            availableLenses = zoomCameraLensOptions,
+            activeCameraId = currentId
         )
         val preferredId = route?.cameraId?.takeIf { it != zoomDefaultCameraId }
         if (preferredId != zoomPreferredCameraId) {
@@ -7825,7 +7792,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 "REQUEST total=$requestedTotalZoom cameraId=${preferredId ?: zoomDefaultCameraId ?: "default"}"
             )
         }
-        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
         val expectedId = preferredId ?: zoomDefaultCameraId
         val ready = expectedId == null || currentId == expectedId
         return route to ready
@@ -7915,7 +7881,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val zoomBarDetailsState = rememberUpdatedState(activeCameraDetails)
     val zoomBarPhysicalDetailsState = rememberUpdatedState(activePhysicalCameraDetails)
     val zoomBarInventoryState = rememberUpdatedState(camera2Inventory)
-    LaunchedEffect(zoomBarRequests) {
+    LaunchedEffect(zoomBarRequests, xHalfModeEnabled) {
         var lastZoomCameraCommandNs = 0L
         for (firstRequest in zoomBarRequests) {
             // Coalesce pointer movement and limit hardware zoom requests to 30Hz.
@@ -7928,6 +7894,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             while (true) {
                 val pending = zoomBarRequests.tryReceive().getOrNull() ?: break
                 latestRequest = pending
+            }
+            if (xHalfModeEnabled) {
+                val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                runCatching { zoomBarCameraState.value?.cameraControl?.setZoomRatio(lockedZoom) }
+                zoomSel = lockedZoom
+                actualZoomRatio = lockedZoom
+                digitalZoomCropScale = lockedZoom
+                zoomBarDrawRatio.floatValue = lockedZoom
+                appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
+                lastZoomCameraCommandNs = SystemClock.elapsedRealtimeNanos()
+                continue
             }
             val activeCamera = zoomBarCameraState.value ?: continue
             val cameraZoomState = activeCamera.cameraInfo.zoomState.value ?: continue
@@ -8932,11 +8909,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     showZebra = zebraOverlayEnabledState.value,
                                     zebraPoints = zebraPoints,
                                     showStatus = false,
-                                    resolutionText = when (lunaDreamMode) {
-                                        "luna10" -> "50MP"
-                                        "luna20" -> "108MP"
-                                        else -> "FHD"
-                                    },
+                                    resolutionText = if (lunaNovaMode == "nova1") "60MP" else "FHD",
                                     previewFps = measuredPreviewFps.takeIf { it.isFinite() && it > 0f },
                                     previewFpsTarget = previewFpsTarget.takeIf { it.isFinite() && it > 0f },
                                     batteryPercent = batteryPercent,
@@ -8970,7 +8943,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     dynamicRangeText = "",
                                     whiteBalanceText = toneText,
                                     filmSimulationText = activeFilter.takeIf { it != "None" }?.take(2)?.uppercase(Locale.US) ?: "",
-                                    outputSizeLabel = if (lunaDreamMode == "luna20" || lunaDreamMode == "luna10") "L" else "M",
+                                    outputSizeLabel = if (lunaNovaMode == "nova1") "L" else "M",
                                     whiteBalanceKelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
                                     touchAfEnabled = touchAfEnabled,
                                     manualExposure = manualExposure,
@@ -9217,19 +9190,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                         .animaTClickable { permissionLauncher.launch(Manifest.permission.CAMERA) }
                                 )
                             }
-                            val idleLunaEffect = cameraScreenVisible && lunaDreamMode != "off" && !isProcessing
+                            val idleNovaEffect = cameraScreenVisible && lunaNovaMode != "off" && !isProcessing
                             if (cameraScreenVisible &&
-                                ((previewFreezeVisible && previewFreezeEffect != "off") || idleLunaEffect)
+                                ((previewFreezeVisible && previewFreezeEffect != "off") || idleNovaEffect)
                             ) {
                                 CameraPreviewProcessingOverlay(
                                     modifier = Modifier.fillMaxSize(),
-                                    mode = if (previewFreezeVisible) previewFreezeEffect else "luna",
-                                    idleLunaEffect = idleLunaEffect,
+                                    mode = if (previewFreezeVisible) previewFreezeEffect else "nova",
+                                    idleNovaEffect = idleNovaEffect,
                                     progressPercent = processingProgress,
                                     reducedMotion = dispReducedMotion,
                                     simpleMode = appPrefs.getBoolean("simple_ui_mode_enabled", false) || performanceModeState.value,
                                     holdSteady = multiFrameHoldActive || nightShotCaptureInProgress,
-                                    activationProgress = lunaActivationProgress.asState(),
+                                    activationProgress = novaActivationProgress.asState(),
                                     freezeAlpha = previewFreezeAlpha.asState(),
                                     effectPosition = previewEffectPosition.asState(),
                                     freezeVisible = previewFreezeVisible,
@@ -9242,8 +9215,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 val nightMode = previewFreezeEffect == "night"
                                 val modeLabel = when {
                                     nightMode -> stringResource(R.string.mf_mode_night)
-                                    lunaDreamMode == "luna10" -> "LunaDream 1.0"
-                                    lunaDreamMode == "luna20" -> "LunaDream 2.0"
+                                    lunaNovaMode == "nova1" -> "Luna Nova 1 · 60MP"
                                     else -> "Multi-frame"
                                 }
                                 val isCapturingMultiFrame = multiFrameHoldActive || nightShotCaptureInProgress
@@ -10013,7 +9985,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 verticalArrangement = Arrangement.spacedBy(4.dp * designScale)
                             ) {
                                 Text(
-                                    if (lunaDreamMode == "off") "PRO CAMERA" else "LUNADREAM " + if (lunaDreamMode == "luna10") "1.0" else "2.0",
+                                    if (lunaNovaMode == "off") "PRO CAMERA" else "LUNA NOVA 1 · 60MP",
                                     color = foreground,
                                     fontSize = 12.sp * designScale,
                                     fontWeight = FontWeight.ExtraBold,
@@ -10026,11 +9998,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     fontSize = 10.sp * designScale,
                                     fontFamily = Fuji310Font
                                 )
-                                val miniOutputQuality = when (lunaDreamMode) {
-                                    "luna20" -> "108MP"
-                                    "luna10" -> "50MP"
-                                    else -> imageQuality.uppercase(Locale.US)
-                                }
+                                val miniOutputQuality = if (lunaNovaMode == "nova1") "60MP" else imageQuality.uppercase(Locale.US)
                                 val miniTargetFps = if (previewFpsTarget.isFinite() && previewFpsTarget > 0f) {
                                     "${previewFpsTarget.roundToInt()}FPS"
                                 } else "--FPS"
@@ -10102,15 +10070,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 nativeImageProcessingEnabled -> {
                                     nativeImageProcessingEnabled = false
                                     appPrefs.edit().putBoolean("native_image_processing_enabled", false).apply()
-                                    showLunaDream = true
+                                    showLunaNova = true
                                 }
-                                else -> showLunaDream = true
+                                else -> showLunaNova = true
                             }
                         },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "LUNADREAM 1.0 / 2.0",
+                        "LUNA NOVA 1 · 60MP",
                         color = if (lightUi) Color(0xFF161616) else Color.White,
                         fontFamily = Fuji310Font,
                         fontWeight = FontWeight.Bold,
@@ -10390,6 +10358,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
+                if (xHalfModeEnabled) {
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    return
+                }
                 beginZoomBarInteraction()
                 zoomInteractionGeneration[0]++
                 val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
@@ -10409,6 +10386,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val continuousZoomFilteredLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
 
             fun applyContinuousZoomDelta(delta: Float) {
+                if (xHalfModeEnabled) {
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    return
+                }
                 if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
                 val activeCamera = camera
                 val cameraZoomState = activeCamera?.cameraInfo?.zoomState?.value
@@ -10458,19 +10444,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
             val uiEvMin = ((evRange?.lower ?: -9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtMost(-1f)
             val uiEvMax = ((evRange?.upper ?: 9) * (evStep.takeIf { it > 0f } ?: (1f / 3f))).coerceAtLeast(1f)
-            val uiLunaLabel = when (lunaDreamMode) {
-                "off" -> null
-                "luna10" -> "1.0"
-                "luna20" -> "2.0"
-                else -> "3.0"
-            }
+            val uiNovaLabel = if (lunaNovaMode == "nova1") "NOVA 1 · 60MP" else null
             var remainingShotsEstimate by remember { mutableIntStateOf(-1) }
-            LaunchedEffect(lunaDreamMode, nightShotMode, rawCaptureMode) {
+            LaunchedEffect(lunaNovaMode, nightShotMode, rawCaptureMode) {
                 while (true) {
                     remainingShotsEstimate = withContext(Dispatchers.IO) {
                         CaptureStorageEstimate.availableShots(
                             context = context,
-                            lunaDreamMode = lunaDreamMode,
+                            lunaNovaMode = lunaNovaMode,
                             nightShotMode = nightShotMode,
                             rawCaptureMode = rawCaptureMode
                         ) ?: -1
@@ -10505,7 +10486,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 albumThumbnail = latestAlbumThumbnail,
                 isProcessing = isProcessing,
                 kelvin01 = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
-                lunaSummary = if (lunaDreamMode == "off") "Original" else "LunaDream: $uiLunaLabel",
+                novaSummary = if (lunaNovaMode == "off") "Original" else "Luna Nova 1 · 60MP",
                 cameraSummary = cameraStatusLines,
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
@@ -10546,7 +10527,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
                 filterOn = filterDialogVisible || activeFilter != "None",
-                lunaLabel = uiLunaLabel,
+                novaLabel = uiNovaLabel,
                 busy = isProcessing,
                 leafOn = uiLeafEnabled,
                 afX = if (focusReticleVisible && !xPro3ModeEnabled) uiAfX else -2f,
@@ -10629,9 +10610,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     if (previewHudHidden) showQuick = false
                 },
                 onCycleNightShot = {
-                    if (halfModeEnabled) {
-                        localizedToast(context, "Night Shot không khả dụng trong Half Mode.", Toast.LENGTH_LONG).show()
-                    } else if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {
+                    if (isProcessing || nightShotCaptureInProgress || starTrailCaptureInProgress) {
                         modeActivationMessage = "ĐANG XỬ LÝ ẢNH · VUI LÒNG CHỜ"
                     } else {
                         val nextDuration = when {
@@ -10640,10 +10619,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             nightShotDurationSeconds == 5 -> 10
                             else -> 0
                         }
-                        val pausedLunaDream = nextDuration > 0 && lunaDreamMode != "off"
-                        if (pausedLunaDream) {
-                            lunaDreamMode = "off"
-                            appPrefs.edit().putString("lunadream_mode", "off").apply()
+                        val pausedLunaNova = nextDuration > 0 && lunaNovaMode != "off"
+                        if (pausedLunaNova) {
+                            lunaNovaMode = "off"
+                            appPrefs.edit().putString("lunanova_mode", "off").apply()
                         }
                         nightShotMode = if (nextDuration == 0) "off" else "night"
                         if (nextDuration > 0) nightShotDurationSeconds = nextDuration
@@ -10651,10 +10630,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             .putString("nightshot_mode", nightShotMode)
                             .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
                             .apply()
-                        showLunaDream = false
+                        showLunaNova = false
                         showQuick = false
                         modeActivationMessage = when {
-                            pausedLunaDream -> "LUNADREAM TẠM DỪNG\nNIGHT SHOT ĐÃ ĐƯỢC KÍCH HOẠT"
+                            pausedLunaNova -> "LUNANOVA TẠM DỪNG\nNIGHT SHOT ĐÃ ĐƯỢC KÍCH HOẠT"
                             nextDuration == 0 -> "NIGHT SHOT ĐÃ TẮT"
                             else -> "NIGHT SHOT · ${nextDuration}s\nSẴN SÀNG CHỤP"
                         }
@@ -10811,11 +10790,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     filterDialogVisible = !filterDialogVisible
                     CrashContextDiagnostics.recordUiEvent("FILM_FILTER_PANEL_TOGGLE visible=${filterDialogVisible}")
                 },
-                onLuna = {
+                onNova = {
                     when {
                         livePhotoEnabled -> localizedToast(
                             context,
-                            "Vui lòng tắt Live Photo trước khi mở LunaDream.",
+                            "Vui lòng tắt Live Photo trước khi mở LunaNova.",
                             Toast.LENGTH_LONG
                         ).show()
                         else -> {
@@ -10823,57 +10802,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                 nativeImageProcessingEnabled = false
                                 appPrefs.edit().putBoolean("native_image_processing_enabled", false).apply()
                             }
-                            showLunaDream = true
+                            showLunaNova = true
                         }
                     }
                 },
-                onXPro3Mode = {
-                    if (isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress) {
-                        localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val enable = !xPro3ModeEnabled
-                        xPro3TransitionHalfTarget = false
-                        if (xPro3TransitionTarget == null) {
-                            xPro3TransitionMessage = if (enable) {
-                                "X-Pro 3 Đang khởi động vui lòng chờ"
-                            } else {
-                                "Đang quay lại chế độ chụp mặc định vui lòng chờ"
-                            }
-                            xPro3TransitionTextVisible = false
-                            xPro3TransitionTarget = enable
-                        }
-                        showQuick = false
-                        filterDialogVisible = false
-                        nightShotTonePadVisible = false
-                        if (enable) {
-                            // Keep the chosen LunaDream 1.0/2.0 mode when entering this UI.
-                            nightShotMode = "off"
-                            showLunaDream = false
-                            appPrefs.edit()
-                                .putString("nightshot_mode", "off")
-                                .apply()
-                            // The transition controller applies the shared default film look
-                            // and resets exposure controls after the one-second black-screen hold.
-                        }
-                    }
-                },
-                onHalfMode = {
-                    if (isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress) {
-                        localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
-                    } else {
-                        val enable = !(xPro3ModeEnabled && halfModeEnabled)
-                        xPro3TransitionHalfTarget = enable
-                        if (xPro3TransitionTarget == null) {
-                            xPro3TransitionMessage = if (enable) "HALF MODE ĐANG KHỞI ĐỘNG"
-                                else "ĐANG QUAY LẠI CHẾ ĐỘ CHỤP MẶC ĐỊNH"
-                            xPro3TransitionTextVisible = false
-                            xPro3TransitionTarget = enable
-                        }
-                        showQuick = false
-                        filterDialogVisible = false
-                        nightShotTonePadVisible = false
-                    }
-                },
+                onXPro3Mode = { showInterfaceMenu = true },
+                onHalfMode = { showInterfaceMenu = true },
                 onSetting = onOpenSettings,
                 onShutter = { takePhoto() },
                 onHoldStart = { startContinuousBurst() },
@@ -10883,36 +10817,48 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // "bg_leather", while the drawable in this project is
             // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.
             val bgLeatherPainter = rememberFujiLeatherPainter()
-            LaunchedEffect(xPro3TransitionTarget) {
-                val targetMode = xPro3TransitionTarget ?: return@LaunchedEffect
-                // The overlay fades fully to black first, then the springing label appears.
-                delay(170L)
-                xPro3TransitionTextVisible = true
-                delay(1_000L)
-                xPro3ModeEnabled = targetMode
-                halfModeEnabled = targetMode && xPro3TransitionHalfTarget
+            LaunchedEffect(interfaceTransitionTarget) {
+                val target = interfaceTransitionTarget ?: return@LaunchedEffect
+                interfaceTransitionMessage = when (target) {
+                    CameraInterfaceMode.X_PRO_3 -> "FUJIFILM X-PRO 3"
+                    CameraInterfaceMode.X_HALF -> "FUJIFILM X HALF"
+                    CameraInterfaceMode.STANDARD -> "STANDARD CAMERA"
+                }
+                interfaceTransitionTextVisible = false
+                delay(160L)
+                interfaceTransitionTextVisible = true
+                delay(650L)
+
+                xPro3ModeEnabled = target == CameraInterfaceMode.X_PRO_3
+                xHalfModeEnabled = target == CameraInterfaceMode.X_HALF
                 appPrefs.edit()
-                    .putBoolean("xpro3_mode_enabled", targetMode)
-                    .putBoolean("half_mode_enabled", halfModeEnabled)
+                    .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled)
+                    .putBoolean("xhalf_mode_enabled", xHalfModeEnabled)
+                    .putBoolean("half_mode_enabled", false)
                     .apply()
 
-                if (halfModeEnabled) {
-                    lunaDreamMode = HalfModePolicy.normalizeLunaDream(lunaDreamMode)
-                    rawCaptureMode = "jpeg"
-                    nightShotMode = HalfModePolicy.normalizeNightShot(nightShotMode)
+                if (xHalfModeEnabled) {
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
+                    zoomPreferredCameraId = null
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    zoomRestorePending = false
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    runCatching { digitalZoomPreviewEffect.updateCropScale(previewView, lockedZoom) }
+                    lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
+                    nightShotMode = "off"
+                    nightShotTonePadVisible = false
+                    showLunaNova = false
                     appPrefs.edit()
-                        .putString("lunadream_mode", lunaDreamMode)
-                        .putString("raw_capture_mode", rawCaptureMode)
-                        .putString("nightshot_mode", nightShotMode)
+                        .putFloat("camera_zoom_ratio", lockedZoom)
+                        .putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+                        .putString("nightshot_mode", "off")
                         .apply()
-                    if (activeFilter != "None" && halfModeFilterPresets.none { it.first == activeFilter }) {
-                        activeFilter = "None"
-                        appPrefs.edit().putString("selected_filter", "None").apply()
-                    }
-                    showLunaDream = false
                 }
 
-                // Both camera surfaces start from the same neutral exposure and film defaults.
+                showLunaNova = false
                 activeFilter = "None"
                 appPrefs.edit().putString("selected_filter", "None").apply()
                 CameraLutPreviewEffect.updateRecipe(
@@ -10922,17 +10868,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 cameraUiActions.onIsoAuto()
                 cameraUiActions.onKelvinAuto()
 
-                delay(120L)
-                xPro3TransitionTextVisible = false
-                delay(200L)
-                xPro3TransitionMessage = ""
-                xPro3TransitionTarget = null
-                xPro3TransitionHalfTarget = false
+                delay(110L)
+                interfaceTransitionTextVisible = false
+                delay(170L)
+                interfaceTransitionMessage = ""
+                interfaceTransitionTarget = null
             }
             if (xPro3ModeEnabled) {
                 XPro3ModeUi(
                     modifier = Modifier.fillMaxSize(),
-                    halfMode = halfModeEnabled,
                     leather = bgLeatherPainter,
                     logo = painterResource(R.drawable.fujifilm_logo_white),
                     albumThumbnail = latestAlbumThumbnail,
@@ -10948,10 +10892,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     horizonRollDegrees = horizonRollDegreesState,
                     batteryPercent = batteryPercent,
                     statsLines = cameraUiState.cameraSummary,
-                    lunaMode = if (halfModeEnabled) "off" else when {
+                    novaMode = when {
                         rawCaptureMode == "raw" -> "raw"
-                        lunaDreamMode == "luna10" -> "luna10"
-                        lunaDreamMode == "luna20" -> "luna20"
+                        lunaNovaMode == "nova1" -> "nova1"
                         else -> "off"
                     },
                     focusReticleX = focusReticleX,
@@ -10959,17 +10902,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusReticleVisible = focusReticleVisible && !isProcessing,
                     focusStatus = centerAfStatus,
                     activeFilter = activeFilter,
-                    filterItems = if (halfModeEnabled) halfModeFilterPresets else xPro3FilterPresets,
+                    filterItems = xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {
-                        if (xPro3TransitionTarget == null) {
-                            xPro3TransitionMessage = "Đang quay lại chế độ chụp mặc định vui lòng chờ"
-                            xPro3TransitionTextVisible = false
-                            xPro3TransitionTarget = false
-                        }
+                        if (interfaceTransitionTarget == null) interfaceTransitionTarget = CameraInterfaceMode.STANDARD
                     },
                     onShutter = { cameraUiActions.onShutter() },
                     onShutterHoldStart = { cameraUiActions.onHoldStart() },
@@ -10979,23 +10918,23 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onFocusChange = { cameraUiActions.onFocusChange(it) },
                     onFocusFinished = { commitManualFocusCommand() },
                     onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
-                    onLunaModeSelect = { selected ->
+                    onNovaModeSelect = { selected ->
                         when (selected) {
                             "off" -> {
-                                lunaDreamMode = "off"
+                                lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
                                 rawCaptureMode = "jpeg"
                                 appPrefs.edit()
-                                    .putString("lunadream_mode", "off")
+                                    .putString("lunanova_mode", "off")
                                     .putString("raw_capture_mode", "jpeg")
                                     .apply()
                                 modeActivationMessage = null
                             }
-                            "luna10", "luna20" -> {
+                            "nova1" -> {
                                 when {
                                     mode !in setOf("Photo", "Pro") ->
-                                        localizedToast(context, "LunaDream cần chế độ Photo hoặc Pro.", Toast.LENGTH_LONG).show()
+                                        localizedToast(context, "Luna Nova 1 cần chế độ Photo hoặc Pro.", Toast.LENGTH_LONG).show()
                                     nightShotMode != "off" ->
-                                        localizedToast(context, "Hãy tắt Night Shot trước khi chọn LunaDream.", Toast.LENGTH_LONG).show()
+                                        localizedToast(context, "Hãy tắt Night Shot trước khi chọn Luna Nova 1.", Toast.LENGTH_LONG).show()
                                     else -> {
                                         if (livePhotoEnabled) {
                                             livePhotoEnabled = false
@@ -11005,13 +10944,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             nativeImageProcessingEnabled = false
                                             appPrefs.edit().putBoolean("native_image_processing_enabled", false).apply()
                                         }
+                                        lunaNovaMode = LunaNovaCapturePolicy.MODE_NOVA_1
                                         rawCaptureMode = "jpeg"
-                                        lunaDreamMode = selected
                                         appPrefs.edit()
+                                            .putString("lunanova_mode", "nova1")
                                             .putString("raw_capture_mode", "jpeg")
-                                            .putString("lunadream_mode", selected)
                                             .apply()
-                                        modeActivationMessage = "LunaDream ${if (selected == "luna10") "1.0" else "2.0"} ĐÃ KÍCH HOẠT"
+                                        modeActivationMessage = "LUNA NOVA 1 · 60MP ĐÃ KÍCH HOẠT"
                                     }
                                 }
                             }
@@ -11031,12 +10970,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     nativeImageProcessingEnabled || livePhotoEnabled || nightShotMode != "off" ||
                                         uhdCaptureEnabled || fhdCaptureEnabled || uhdPlusCaptureEnabled ||
                                         burstMode || hdrBracketMode || focusBracketMode ->
-                                        localizedToast(context, "RAW không kết hợp với xử lý ảnh, Live Photo, Night Shot, Burst hoặc Bracketing. Hãy tắt các chế độ đó trước.", Toast.LENGTH_LONG).show()
+                                        localizedToast(context, "RAW không kết hợp với xử lý ảnh, Live Photo, Night Shot, Burst hoặc Bracketing.", Toast.LENGTH_LONG).show()
                                     else -> {
-                                        lunaDreamMode = "off"
+                                        lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
                                         rawCaptureMode = "raw"
                                         appPrefs.edit()
-                                            .putString("lunadream_mode", "off")
+                                            .putString("lunanova_mode", "off")
                                             .putString("raw_capture_mode", "raw")
                                             .apply()
                                         modeActivationMessage = "RAW ĐÃ ĐƯỢC CHỌN"
@@ -11049,6 +10988,29 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onZoomFinished = { finishZoomHold() },
                     onFilterSelect = { selected -> cameraUiActions.onFilterSelect(selected) }
                 )
+            } else if (xHalfModeEnabled) {
+                XHalfModeUi(
+                    modifier = Modifier.fillMaxSize(),
+                    albumThumbnail = latestAlbumThumbnail,
+                    preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
+                    shutterText = cameraUiShutterText.value,
+                    isoText = cameraUiIsoText.value,
+                    evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
+                    batteryPercent = batteryPercent,
+                    statsLines = cameraUiState.cameraSummary,
+                    activeFilter = activeFilter,
+                    filterItems = xHalfFilterPresets,
+                    onFlash = { cameraUiActions.onFlash() },
+                    onTimer = { cameraUiActions.onTimerMenu() },
+                    onGallery = { cameraUiActions.onAlbum() },
+                    onSettings = { cameraUiActions.onSetting() },
+                    onReturnToStandard = {
+                        if (interfaceTransitionTarget == null) interfaceTransitionTarget = CameraInterfaceMode.STANDARD
+                    },
+                    onShutter = { cameraUiActions.onShutter() },
+                    onFilterSelect = { cameraUiActions.onFilterSelect(it) },
+                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) }
+                )
             } else {
                 CameraUi(
                     state = cameraUiState,
@@ -11059,6 +11021,31 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
                 )
             }
+            val selectedCameraInterface = when {
+                xHalfModeEnabled -> CameraInterfaceMode.X_HALF
+                xPro3ModeEnabled -> CameraInterfaceMode.X_PRO_3
+                else -> CameraInterfaceMode.STANDARD
+            }
+            CameraInterfaceSwitcher(
+                selected = selectedCameraInterface,
+                expanded = showInterfaceMenu,
+                onToggle = { showInterfaceMenu = !showInterfaceMenu },
+                onSelect = { target ->
+                    when {
+                        isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress ->
+                            localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
+                        target == selectedCameraInterface -> showInterfaceMenu = false
+                        else -> {
+                            showInterfaceMenu = false
+                            showQuick = false
+                            filterDialogVisible = false
+                            nightShotTonePadVisible = false
+                            interfaceTransitionTarget = target
+                        }
+                    }
+                },
+                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp)
+            )
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val edgeInset = minOf(maxWidth, maxHeight) * 0.010f
                 val edgeRadius = edgeInset * 2.0f
@@ -11072,33 +11059,27 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             }
             AnimatedVisibility(
-                visible = xPro3TransitionMessage.isNotBlank(),
-                enter = fadeIn(tween(170)),
-                exit = fadeOut(tween(260)),
+                visible = interfaceTransitionMessage.isNotBlank(),
+                enter = fadeIn(tween(150)),
+                exit = fadeOut(tween(230)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                     AnimatedVisibility(
-                        visible = xPro3TransitionTextVisible,
-                        modifier = Modifier.align(Alignment.Center),
-                        enter = fadeIn(tween(210)) +
-                            androidx.compose.animation.scaleIn(
-                                initialScale = 0.82f,
-                                animationSpec = androidx.compose.animation.core.spring(
-                                    dampingRatio = 0.48f,
-                                    stiffness = 360f
-                                )
-                            ),
-                        exit = fadeOut(tween(160)) +
-                            androidx.compose.animation.scaleOut(
-                                targetScale = 0.92f,
-                                animationSpec = androidx.compose.animation.core.tween(160)
-                            )
+                        visible = interfaceTransitionTextVisible,
+                        enter = fadeIn(tween(200)) + androidx.compose.animation.scaleIn(
+                            initialScale = 0.82f,
+                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.48f, stiffness = 360f)
+                        ),
+                        exit = fadeOut(tween(160)) + androidx.compose.animation.scaleOut(
+                            targetScale = 0.92f,
+                            animationSpec = androidx.compose.animation.core.tween(160)
+                        )
                     ) {
                         Text(
-                            xPro3TransitionMessage,
+                            interfaceTransitionMessage,
                             color = Color.White,
-                            fontSize = 15.sp,
+                            fontSize = 16.sp,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 24.dp)
@@ -11162,7 +11143,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     if (enabled) {
                         nativeImageProcessingEnabled = false
                         appPrefs.edit().putBoolean("native_image_processing_enabled", false).apply()
-                        showLunaDream = false
+                        showLunaNova = false
                         hdrBracketMode = false
                         focusBracketMode = false
                         if (nightShotMode != "off") {
@@ -11177,7 +11158,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     if (enabled) {
                         livePhotoEnabled = false
                         appPrefs.edit().putBoolean("live_photo_enabled", false).apply()
-                        showLunaDream = false
+                        showLunaNova = false
                         // NightShot and Star Trails use the app's own multi-frame pipeline, not the OEM still-photo path.
                         if (nightShotMode != "off") {
                             nightShotMode = "off"
@@ -11250,45 +11231,39 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
         }
-        if (showLunaDream && !nativeImageProcessingEnabled && !livePhotoEnabled) {
-            LunaDreamBottomSheet(
-                onDismiss = { showLunaDream = false },
+        if (showLunaNova && !nativeImageProcessingEnabled && !livePhotoEnabled) {
+            LunaNovaBottomSheet(
+                onDismiss = { showLunaNova = false },
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
                 onNightShotDurationChange = { seconds ->
-                    nightShotDurationSeconds = seconds.coerceIn(1, 30)
+                    nightShotDurationSeconds = seconds.coerceIn(3, 10)
                     appPrefs.edit().putInt("nightshot_duration_seconds", nightShotDurationSeconds).apply()
                 },
                 onNightShotToggle = { enabled ->
-                    if (enabled && lunaDreamMode != "off") {
-                        lunaDreamMode = "off"
-                        appPrefs.edit().putString("lunadream_mode", "off").apply()
+                    if (enabled && lunaNovaMode != LunaNovaCapturePolicy.MODE_OFF) {
+                        lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
+                        appPrefs.edit().putString("lunanova_mode", "off").apply()
                     }
                     nightShotMode = if (enabled) "night" else "off"
-                    if (enabled && nightShotDurationSeconds !in listOf(5, 10, 3)) nightShotDurationSeconds = 5
+                    if (enabled && nightShotDurationSeconds !in listOf(3, 5, 10)) nightShotDurationSeconds = 5
                     appPrefs.edit()
                         .putString("nightshot_mode", nightShotMode)
                         .putInt("nightshot_duration_seconds", nightShotDurationSeconds)
                         .apply()
-                    showLunaDream = false
+                    showLunaNova = false
                     modeActivationMessage = null
                 },
-                selectedMode = lunaDreamMode,
-                targetHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape),
+                selectedMode = lunaNovaMode,
                 onSelectedModeChange = { selected ->
-                    if (selected != "off" && nightShotMode != "off") {
-                        modeActivationMessage = "NIGHT SHOT ĐANG HOẠT ĐỘNG\nTắt Night Shot để sử dụng LunaDream."
+                    if (selected != LunaNovaCapturePolicy.MODE_OFF && nightShotMode != "off") {
+                        modeActivationMessage = "NIGHT SHOT ĐANG HOẠT ĐỘNG\\nTắt Night Shot để sử dụng Nova 1."
                     } else {
-                        lunaDreamMode = selected
-                        appPrefs.edit().putString("lunadream_mode", selected).apply()
-                        if (selected != "off") {
-                            val modelLabel = when (selected) {
-                                "luna10" -> "1.0"
-                                "luna20" -> "2.0"
-                                else -> selected
-                            }
-                            showLunaDream = false
-                            modeActivationMessage = "LunaDream $modelLabel ĐÃ KÍCH HOẠT VUI LÒNG CHỜ"
+                        lunaNovaMode = LunaNovaCapturePolicy.normalizeMode(selected)
+                        appPrefs.edit().putString("lunanova_mode", lunaNovaMode).apply()
+                        if (lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1) {
+                            showLunaNova = false
+                            modeActivationMessage = "LUNA NOVA 1 · 60MP ĐÃ KÍCH HOẠT"
                         }
                     }
                 }
@@ -12908,7 +12883,7 @@ private fun CameraShutterCurtain(
 private fun CameraPreviewProcessingOverlay(
     modifier: Modifier,
     mode: String,
-    idleLunaEffect: Boolean,
+    idleNovaEffect: Boolean,
     progressPercent: Int,
     reducedMotion: Boolean,
     simpleMode: Boolean,
@@ -12930,7 +12905,7 @@ private fun CameraPreviewProcessingOverlay(
             val activation = activationProgress.value
             val position = effectPosition.value
             val passSeconds = if (mode == "night") 6.5f else 8.5f
-            val timeSeconds = if (idleLunaEffect) {
+            val timeSeconds = if (idleNovaEffect) {
                 activation * 6.6667f
             } else {
                 ((position + 0.35f) / 1.70f).coerceIn(0f, 1f) * passSeconds
@@ -12941,11 +12916,11 @@ private fun CameraPreviewProcessingOverlay(
                 height = size.height,
                 mode = mode,
                 timeSeconds = timeSeconds,
-                progressPercent = if (idleLunaEffect) 0 else progressPercent,
+                progressPercent = if (idleNovaEffect) 0 else progressPercent,
                 reducedMotion = reducedMotion,
                 simpleMode = simpleMode,
                 holdSteady = holdSteady,
-                idleLunaBorder = idleLunaEffect,
+                idleNovaBorder = idleNovaEffect,
                 activationProgress = activation,
                 completionBloom = completionBloom,
                 density = density

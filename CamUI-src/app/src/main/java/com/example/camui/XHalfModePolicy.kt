@@ -1,30 +1,29 @@
 package com.example.camui
 
-/** X-Half is an independent camera surface; it keeps only Fujifilm film looks. */
+/** Rules that keep X Half and X Half Film independent from the standard camera UI. */
 internal object XHalfModePolicy {
     const val LOCKED_ZOOM_RATIO = 1f
-    // X Half's portrait film frame follows the handset grip, not the app's fixed landscape UI.
-    const val PORTRAIT_OUTPUT_HEIGHT_OVER_WIDTH = 4f / 3f
-    const val LANDSCAPE_OUTPUT_HEIGHT_OVER_WIDTH = 3f / 4f
-    const val PORTRAIT_PREVIEW_WIDTH_OVER_HEIGHT = 3f / 4f
-    const val LANDSCAPE_PREVIEW_WIDTH_OVER_HEIGHT = 4f / 3f
+    const val OUTPUT_HEIGHT_OVER_WIDTH = 4f / 3f
+    // UI viewfinder is fixed portrait 3:4 while the app window and HUD remain landscape.
+    const val PREVIEW_WIDTH_OVER_HEIGHT = 3f / 4f
+    const val FILM_ROLL_FRAMES = 318
+
+    val FILM_FOCUS_METERS = listOf(0.1f, 0.3f, 3f, 5f)
+    val FILM_FOCUS_FEET_LABELS = listOf("0.3", "1", "10", "16")
 
     /**
-     * X Half's viewfinder sensor is mounted perpendicular to the landscape-locked app canvas:
-     * physical portrait grip therefore produces a landscape 4:3 frame, and physical landscape
-     * grip produces the portrait 3:4 frame (the same cross-axis behaviour as the X Half UI).
+     * X-Half's sensor orientation is cross-axis to the landscape-locked app:
+     * physical landscape grip produces a portrait 3:4 file; physical portrait grip
+     * produces a landscape 4:3 file. Only the still-image output orientation changes.
      */
     fun frameIsLandscapeForPhysicalRotation(physicalLandscape: Boolean): Boolean = !physicalLandscape
 
     fun outputHeightOverWidth(isLandscapeFrame: Boolean): Float =
-        if (isLandscapeFrame) LANDSCAPE_OUTPUT_HEIGHT_OVER_WIDTH
-        else PORTRAIT_OUTPUT_HEIGHT_OVER_WIDTH
+        if (isLandscapeFrame) 3f / 4f else OUTPUT_HEIGHT_OVER_WIDTH
 
-    fun previewWidthOverHeight(isLandscapeFrame: Boolean): Float =
-        if (isLandscapeFrame) LANDSCAPE_PREVIEW_WIDTH_OVER_HEIGHT
-        else PORTRAIT_PREVIEW_WIDTH_OVER_HEIGHT
+    /** The on-screen frame never rotates; only the captured image follows the grip. */
+    fun previewWidthOverHeight(isLandscapeFrame: Boolean): Float = PREVIEW_WIDTH_OVER_HEIGHT
 
-    /** Film mode is auto-exposure/auto-WB only; ordinary X Half retains sensor controls. */
     fun allowsManualExposureControls(filmMode: Boolean): Boolean = !filmMode
 
     fun visibleFilters(items: List<Pair<String, String>>): List<Pair<String, String>> {
@@ -34,11 +33,35 @@ internal object XHalfModePolicy {
         return listOf("None" to "Original") + fuji
     }
 
-    /** X-Half is a single-frame, simple camera surface. */
     fun allowsNovaOne(): Boolean = false
-
     fun allowsNightShot(): Boolean = false
-
-    /** Saved camera zoom is never restored while X-Half is selected. */
     fun lockedZoomRatio(): Float = LOCKED_ZOOM_RATIO
+
+    /** OFF -> 2s -> 5s -> 10s -> OFF. */
+    fun nextFilmTimerSeconds(current: Int): Int = when (current) {
+        0 -> 2
+        2 -> 5
+        5 -> 10
+        else -> 0
+    }
+
+    /** Camera2 focus distances are diopters; convert metres to a normalized lens position. */
+    fun focusFractionForDistance(distanceMeters: Float, maximumDiopters: Float): Float {
+        if (!distanceMeters.isFinite() || distanceMeters <= 0f ||
+            !maximumDiopters.isFinite() || maximumDiopters <= 0f
+        ) return 0f
+        return ((1f / distanceMeters) / maximumDiopters).coerceIn(0f, 1f)
+    }
+
+    fun formatRemainingFrames(value: Int): String = when {
+        value < 0 -> "----"
+        value > 9_999 -> "9.9K"
+        else -> value.toString()
+    }
+
+    fun formatFilmFrameCounter(captured: Int): String =
+        captured.coerceAtLeast(0).toString().padStart(2, '0')
+
+    fun remainingFilmFrames(captured: Int): Int =
+        (FILM_ROLL_FRAMES - captured.coerceAtLeast(0)).coerceAtLeast(0)
 }

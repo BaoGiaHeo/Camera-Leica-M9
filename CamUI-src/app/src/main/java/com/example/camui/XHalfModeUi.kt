@@ -64,6 +64,11 @@ import kotlin.math.cos
 @Composable
 internal fun XHalfModeUi(
     modifier: Modifier = Modifier,
+    filmMode: Boolean = false,
+    selectedInterface: CameraInterfaceMode,
+    interfaceMenuExpanded: Boolean,
+    onInterfaceToggle: () -> Unit,
+    onInterfaceSelect: (CameraInterfaceMode) -> Unit,
     albumThumbnail: ImageBitmap?,
     preview: @Composable () -> Unit,
     shutterText: String,
@@ -196,11 +201,19 @@ internal fun XHalfModeUi(
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("X HALF", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                        Text("CAMERA MODE", color = Color(0xFFB7C1BC), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(if (filmMode) "X HALF FILM" else "X HALF", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Text(if (filmMode) "FILM CAMERA MODE" else "CAMERA MODE", color = Color(0xFFB7C1BC), fontSize = 9.sp, fontWeight = FontWeight.Bold)
                     }
                     Text("${batteryPercent.coerceIn(0, 100)}%", color = Color(0xFFE8ECE9), fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 }
+                CameraInterfaceSwitcher(
+                    selected = selectedInterface,
+                    expanded = interfaceMenuExpanded,
+                    onToggle = onInterfaceToggle,
+                    onSelect = onInterfaceSelect,
+                    layout = CameraInterfaceSwitcherLayout.HALF_PANEL,
+                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                )
                 Box(
                     Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.20f))
                 )

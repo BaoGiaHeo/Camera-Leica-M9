@@ -208,6 +208,7 @@ object PhotoOutputResolution {
         useNativeTileEncoder: Boolean = false,
         tileModeLabel: String? = null,
         tileResampler: JpegTileResampler = JpegTileResampler.BILINEAR,
+        requireNativePhotoPixels: Boolean = false,
         onStageDuration: ((String, Long) -> Unit)? = null
     ): PhotoOutputResult? {
         require(targetPixels in MIN_OUTPUT_PIXELS..250_000_000L) {
@@ -234,6 +235,7 @@ object PhotoOutputResolution {
                 minimumPixels = minimumPixels,
                 modeLabel = modeLabel,
                 tileResampler = tileResampler,
+                requireNativePhotoPixels = requireNativePhotoPixels,
                 onStageDuration = onStageDuration
             )
         }
@@ -489,6 +491,7 @@ object PhotoOutputResolution {
         minimumPixels: Long,
         modeLabel: String,
         tileResampler: JpegTileResampler,
+        requireNativePhotoPixels: Boolean,
         onStageDuration: ((String, Long) -> Unit)?
     ): PhotoOutputResult? {
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US).format(Date())
@@ -574,6 +577,23 @@ object PhotoOutputResolution {
                 targetHeightOverWidth = targetHeightOverWidth,
                 dimensionAlignment = 16
             )
+            val nativePhotoPixelsAvailable = if (sourcePhotoRect != null) {
+                sourcePhotoPixels
+            } else {
+                geometry.sourceCropPixels
+            }
+            if (requireNativePhotoPixels) {
+                check(
+                    NativePhotoResolutionPolicy.hasEnoughNativePhotoPixels(
+                        nativePhotoPixelsAvailable,
+                        targetPixels
+                    )
+                ) {
+                    "$modeLabel requires at least ${targetPixels / 1_000_000L}MP of native photo pixels; " +
+                        "source has ${nativePhotoPixelsAvailable / 1_000_000L}MP. " +
+                        "Upscaling is disabled and the original photo is retained."
+                }
+            }
             val width = geometry.outputWidth
             val height = geometry.outputHeight
             val outputPixels = geometry.outputPixels

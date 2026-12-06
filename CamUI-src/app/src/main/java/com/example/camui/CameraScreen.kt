@@ -1148,23 +1148,32 @@ fun CameraScreen(
         }
     }
     var showQuick by remember { mutableStateOf(false) }
-    var xHalfModeEnabled by remember {
+    var selectedCameraInterface by remember {
         mutableStateOf(
-            appPrefs.getBoolean("xhalf_mode_enabled", false) ||
-                appPrefs.getBoolean("half_mode_enabled", false)
+            CameraInterfaceMode.fromPreference(appPrefs.getString("camera_interface_mode", null))
+                ?: when {
+                    appPrefs.getBoolean("xhalf_film_mode_enabled", false) -> CameraInterfaceMode.X_HALF_FILM
+                    appPrefs.getBoolean("xhalf_mode_enabled", false) ||
+                        appPrefs.getBoolean("half_mode_enabled", false) -> CameraInterfaceMode.X_HALF
+                    appPrefs.getBoolean("xpro3_mode_enabled", false) -> CameraInterfaceMode.X_PRO_3
+                    else -> CameraInterfaceMode.STANDARD
+                }
         )
     }
-    var xPro3ModeEnabled by remember {
-        mutableStateOf(appPrefs.getBoolean("xpro3_mode_enabled", false) && !xHalfModeEnabled)
-    }
+    val xHalfFilmModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_HALF_FILM
+    val xHalfModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_HALF ||
+        xHalfFilmModeEnabled
+    val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
     var interfaceTransitionTextVisible by remember { mutableStateOf(false) }
     var interfaceTransitionTarget by remember { mutableStateOf<CameraInterfaceMode?>(null) }
-    LaunchedEffect(xPro3ModeEnabled, xHalfModeEnabled) {
+    LaunchedEffect(selectedCameraInterface) {
         appPrefs.edit()
-            .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled && !xHalfModeEnabled)
+            .putString("camera_interface_mode", selectedCameraInterface.preferenceValue)
+            .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled)
             .putBoolean("xhalf_mode_enabled", xHalfModeEnabled)
+            .putBoolean("xhalf_film_mode_enabled", xHalfFilmModeEnabled)
             .putBoolean("half_mode_enabled", false)
             .apply()
     }
@@ -10529,6 +10538,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 nightShotEnabled = nightShotMode == "night",
                 nightShotDurationSeconds = nightShotDurationSeconds,
                 filterOn = filterDialogVisible || activeFilter != "None",
+                selectedInterface = selectedCameraInterface,
+                interfaceMenuExpanded = showInterfaceMenu,
                 novaLabel = uiNovaLabel,
                 busy = isProcessing,
                 leafOn = uiLeafEnabled,
@@ -10541,7 +10552,29 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     else -> AfState.IDLE
                 }
             )
+            fun requestInterfaceSelection(target: CameraInterfaceMode) {
+                when {
+                    isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress -> {
+                        showInterfaceMenu = false
+                        localizedToast(
+                            context,
+                            "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                    target == selectedCameraInterface -> showInterfaceMenu = false
+                    else -> {
+                        showInterfaceMenu = false
+                        showQuick = false
+                        filterDialogVisible = false
+                        nightShotTonePadVisible = false
+                        interfaceTransitionTarget = target
+                    }
+                }
+            }
             val cameraUiActions = CameraUiActions(
+                onInterfaceToggle = { showInterfaceMenu = !showInterfaceMenu },
+                onInterfaceSelect = { requestInterfaceSelection(it) },
                 onMenu = { showQuick = !showQuick },
                 onTheme = {
                     lightUi = !lightUi
@@ -10824,20 +10857,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 interfaceTransitionMessage = when (target) {
                     CameraInterfaceMode.X_PRO_3 -> "FUJIFILM X-PRO 3"
                     CameraInterfaceMode.X_HALF -> "FUJIFILM X HALF"
+                    CameraInterfaceMode.X_HALF_FILM -> "FUJIFILM X HALF FILM"
                     CameraInterfaceMode.STANDARD -> "STANDARD CAMERA"
                 }
                 interfaceTransitionTextVisible = false
-                delay(160L)
+                delay(125L)
+                selectedCameraInterface = target
                 interfaceTransitionTextVisible = true
-                delay(650L)
-
-                xPro3ModeEnabled = target == CameraInterfaceMode.X_PRO_3
-                xHalfModeEnabled = target == CameraInterfaceMode.X_HALF
-                appPrefs.edit()
-                    .putBoolean("xpro3_mode_enabled", xPro3ModeEnabled)
-                    .putBoolean("xhalf_mode_enabled", xHalfModeEnabled)
-                    .putBoolean("half_mode_enabled", false)
-                    .apply()
 
                 if (xHalfModeEnabled) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
@@ -10870,9 +10896,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 cameraUiActions.onIsoAuto()
                 cameraUiActions.onKelvinAuto()
 
-                delay(110L)
+                delay(125L)
                 interfaceTransitionTextVisible = false
-                delay(170L)
                 interfaceTransitionMessage = ""
                 interfaceTransitionTarget = null
             }
@@ -10905,6 +10930,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusStatus = centerAfStatus,
                     activeFilter = activeFilter,
                     filterItems = xPro3FilterPresets,
+                    selectedInterface = selectedCameraInterface,
+                    interfaceMenuExpanded = showInterfaceMenu,
+                    onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },
+                    onInterfaceSelect = { cameraUiActions.onInterfaceSelect(it) },
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
                     onGallery = { cameraUiActions.onAlbum() },
@@ -10993,6 +11022,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } else if (xHalfModeEnabled) {
                 XHalfModeUi(
                     modifier = Modifier.fillMaxSize(),
+                    filmMode = xHalfFilmModeEnabled,
+                    selectedInterface = selectedCameraInterface,
+                    interfaceMenuExpanded = showInterfaceMenu,
+                    onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },
+                    onInterfaceSelect = { cameraUiActions.onInterfaceSelect(it) },
                     albumThumbnail = latestAlbumThumbnail,
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
@@ -11023,31 +11057,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) }
                 )
             }
-            val selectedCameraInterface = when {
-                xHalfModeEnabled -> CameraInterfaceMode.X_HALF
-                xPro3ModeEnabled -> CameraInterfaceMode.X_PRO_3
-                else -> CameraInterfaceMode.STANDARD
-            }
-            CameraInterfaceSwitcher(
-                selected = selectedCameraInterface,
-                expanded = showInterfaceMenu,
-                onToggle = { showInterfaceMenu = !showInterfaceMenu },
-                onSelect = { target ->
-                    when {
-                        isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress ->
-                            localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
-                        target == selectedCameraInterface -> showInterfaceMenu = false
-                        else -> {
-                            showInterfaceMenu = false
-                            showQuick = false
-                            filterDialogVisible = false
-                            nightShotTonePadVisible = false
-                            interfaceTransitionTarget = target
-                        }
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp)
-            )
             BoxWithConstraints(Modifier.fillMaxSize()) {
                 val edgeInset = minOf(maxWidth, maxHeight) * 0.010f
                 val edgeRadius = edgeInset * 2.0f
@@ -11062,18 +11071,18 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             AnimatedVisibility(
                 visible = interfaceTransitionMessage.isNotBlank(),
-                enter = fadeIn(tween(150)),
-                exit = fadeOut(tween(230)),
+                enter = fadeIn(tween(125)),
+                exit = fadeOut(tween(125)),
                 modifier = Modifier.fillMaxSize()
             ) {
                 Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
                     AnimatedVisibility(
                         visible = interfaceTransitionTextVisible,
-                        enter = fadeIn(tween(200)) + androidx.compose.animation.scaleIn(
+                        enter = fadeIn(tween(100)) + androidx.compose.animation.scaleIn(
                             initialScale = 0.82f,
                             animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.48f, stiffness = 360f)
                         ),
-                        exit = fadeOut(tween(160)) + androidx.compose.animation.scaleOut(
+                        exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(
                             targetScale = 0.92f,
                             animationSpec = androidx.compose.animation.core.tween(160)
                         )

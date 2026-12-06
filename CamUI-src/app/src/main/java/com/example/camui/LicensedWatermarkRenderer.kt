@@ -264,6 +264,16 @@ internal data class LicensedWatermarkRenderResult(
     val plan: LicensedWatermarkRenderPlan
 )
 
+/** Keep template chrome sized for the 4:3/3:4 Fujifilm canvas, while preserving the source-photo node. */
+internal fun licensedWatermarkRenderScale(shortSidePx: Int, userSizeScale: Float): Float {
+    val normalized = (shortSidePx.coerceAtLeast(1) / 400f).coerceAtLeast(0.75f)
+    val selected = userSizeScale.takeIf { it.isFinite() }?.coerceIn(0.9f, 1.1f) ?: 1f
+    return normalized * 0.80f * selected
+}
+
+internal fun isFujifilmWatermarkGroup(group: String): Boolean =
+    group.trim().lowercase(Locale.ROOT) in setOf("fuji", "fujifilm")
+
 /**
  * Renderer for the supplied Layout/ImageView/TextView JSON templates.
  *
@@ -278,6 +288,32 @@ internal object LicensedWatermarkRenderer {
     private const val MAX_CANVAS_SIDE = 16_384
     private const val MAX_CANVAS_PIXELS = 180_000_000L
     private val typefaceCache = LruCache<String, Typeface>(64)
+    // Licensed templates repeatedly draw the same logos/assets for preview and final export.
+    // A bounded cache avoids decoding large PNGs for every watermark without pinning the whole pack.
+    private val templateBitmapCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            (value.byteCount / 1024).coerceAtLeast(1)
+    }
+
+    private fun templateAssetCacheKey(file: File): String =
+        file.absolutePath + ":" + file.length() + ":" + file.lastModified()
+
+    private fun cachedTemplateBitmap(file: File): Bitmap? {
+        if (!file.isFile || file.length() !in 1..MAX_IMAGE_BYTES) return null
+        val key = templateAssetCacheKey(file)
+        synchronized(templateBitmapCache) {
+            templateBitmapCache.get(key)?.let { return it }
+        }
+        val decoded = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        synchronized(templateBitmapCache) {
+            templateBitmapCache.get(key)?.let {
+                if (!decoded.isRecycled) decoded.recycle()
+                return it
+            }
+            templateBitmapCache.put(key, decoded)
+        }
+        return decoded
+    }
 
     private fun cachedTypeface(key: String, create: () -> Typeface): Typeface =
         synchronized(typefaceCache) {
@@ -366,8 +402,8 @@ internal object LicensedWatermarkRenderer {
         val i18n = if (i18nFile.isFile && i18nFile.length() <= 512_000L) {
             JSONObject(i18nFile.readText(Charsets.UTF_8))
         } else JSONObject()
-        val shortSide = min(sourceWidth, sourceHeight).toFloat()
-        val scale = (shortSide / 400f).coerceAtLeast(0.75f)
+        val shortSide = min(sourceWidth, sourceHeight)
+        val scale = licensedWatermarkRenderScale(shortSide, settings.sizeScale)
         val document = Document(
             template = template,
             wmRes = wmRes,
@@ -530,7 +566,8 @@ internal object LicensedWatermarkRenderer {
         val scale: Float,
         val sourceWidth: Int,
         val sourceHeight: Int,
-        val fontStyleCache: MutableMap<String, FontStyle> = HashMap()
+        val fontStyleCache: MutableMap<String, FontStyle> = HashMap(),
+        val imageBoundsCache: MutableMap<String, Pair<Int, Int>> = HashMap()
     )
 
     private fun measureNode(
@@ -594,15 +631,19 @@ internal object LicensedWatermarkRenderer {
         }
         val path = parsePath(node.optString("path"))
         val file = path?.let { resolveAssetFile(document.template.configFile.parentFile, it.path) }
-        val bounds = file?.let {
-            if (it.isFile && it.length() in 1..MAX_IMAGE_BYTES) {
-                BitmapFactory.Options().apply { inJustDecodeBounds = true }.also { opts ->
-                    BitmapFactory.decodeFile(it.absolutePath, opts)
-                }
-            } else null
+        val cacheKey = file?.takeIf { it.isFile && it.length() in 1..MAX_IMAGE_BYTES }
+            ?.let(::templateAssetCacheKey)
+        val dimensions = cacheKey?.let { key ->
+            document.imageBoundsCache[key] ?: run {
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                file?.let { BitmapFactory.decodeFile(it.absolutePath, options) }
+                if (options.outWidth > 0 && options.outHeight > 0) {
+                    (options.outWidth to options.outHeight).also { document.imageBoundsCache[key] = it }
+                } else null
+            }
         }
-        val aspect = if (bounds != null && bounds.outWidth > 0 && bounds.outHeight > 0) {
-            bounds.outWidth.toFloat() / bounds.outHeight
+        val aspect = if (dimensions != null && dimensions.first > 0 && dimensions.second > 0) {
+            dimensions.first.toFloat() / dimensions.second
         } else 1f
         val maxWidth = document.sourceWidth.toFloat()
         val maxHeight = document.sourceHeight.toFloat()
@@ -765,14 +806,18 @@ internal object LicensedWatermarkRenderer {
                         ?: error("Licensed watermark image node has no supported path.")
                     when (path.path) {
                         "__fuji_logo__" -> {
-                            val drawable = ContextCompat.getDrawable(context, R.drawable.fujifilm_logo_white)
-                                ?: error("Fujifilm logo drawable is missing.")
-                            path.foregroundIndex?.let { foregroundColor(document, it) }?.let { tint ->
-                                drawable.setColorFilter(tint, PorterDuff.Mode.SRC_IN)
+                            // Generic ${logo}/custom_icon placeholders are used by several
+                            // vendor packs. Do not brand Leica/Disney/Film/Standard templates as Fuji.
+                            if (isFujifilmWatermarkGroup(document.template.group)) {
+                                val drawable = ContextCompat.getDrawable(context, R.drawable.fujifilm_logo_white)
+                                    ?: error("Fujifilm logo drawable is missing.")
+                                path.foregroundIndex?.let { foregroundColor(document, it) }?.let { tint ->
+                                    drawable.setColorFilter(tint, PorterDuff.Mode.SRC_IN)
+                                }
+                                drawable.setBounds(rect.left.roundToInt(), rect.top.roundToInt(),
+                                    rect.right.roundToInt(), rect.bottom.roundToInt())
+                                drawable.draw(canvas)
                             }
-                            drawable.setBounds(rect.left.roundToInt(), rect.top.roundToInt(),
-                                rect.right.roundToInt(), rect.bottom.roundToInt())
-                            drawable.draw(canvas)
                         }
                         "__separator__" -> {
                             val color = path.foregroundIndex?.let { foregroundColor(document, it) }
@@ -789,18 +834,14 @@ internal object LicensedWatermarkRenderer {
                             require(asset.isFile && asset.length() in 1..MAX_IMAGE_BYTES) {
                                 "Licensed watermark image asset is missing: " + path.path
                             }
-                            val bitmap = BitmapFactory.decodeFile(asset.absolutePath)
+                            val bitmap = cachedTemplateBitmap(asset)
                                 ?: error("Could not decode licensed watermark image: " + path.path)
-                            try {
-                                val color = path.foregroundIndex?.let { foregroundColor(document, it) }
-                                val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-                                if (path.kind == "fill" && color != null) {
-                                    paint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
-                                }
-                                canvas.drawBitmap(bitmap, null, rect, paint)
-                            } finally {
-                                if (!bitmap.isRecycled) bitmap.recycle()
+                            val color = path.foregroundIndex?.let { foregroundColor(document, it) }
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                            if (path.kind == "fill" && color != null) {
+                                paint.colorFilter = PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN)
                             }
+                            canvas.drawBitmap(bitmap, null, rect, paint)
                         }
                     }
                 }

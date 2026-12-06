@@ -18,13 +18,13 @@ class CameraPreviewProcessingEffectGoldenTest {
     private val times = listOf(0f, 0.5f, 1f, 2f, 4f)
 
     @Test
-    fun exportsLunaDreamAndNightShotGoldensOnLightAndDarkPreviews() {
+    fun exportsLunaNovaAndNightShotGoldensOnLightAndDarkPreviews() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val output = File(context.getExternalFilesDir(null) ?: context.cacheDir, "test-output/effects")
         assertTrue("Could not create effect golden output folder", output.mkdirs() || output.isDirectory)
         var exported = 0
 
-        listOf("luna", "night").forEach { mode ->
+        listOf("nova", "night").forEach { mode ->
             listOf("dark", "light").forEach { background ->
                 times.forEach { time ->
                     val bitmap = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888)
@@ -55,8 +55,8 @@ class CameraPreviewProcessingEffectGoldenTest {
                         val metrics = sampleMetrics(bitmap)
                         if (background == "light") {
                             assertTrue("Light preview became muddy/dark: " + name + " brightness=" + metrics.first, metrics.first > 215f)
-                        } else if (mode == "luna") {
-                            assertTrue("Aurora has insufficient colour saturation: " + name + " saturation=" + metrics.second, metrics.second > 0.035f)
+                        } else if (mode == "nova") {
+                            assertTrue("Luna Nova aurora has insufficient colour saturation: " + name + " saturation=" + metrics.second, metrics.second > 0.035f)
                         }
                         Log.i(
                             "FUJI_EFFECT_GOLDEN",
@@ -77,7 +77,7 @@ class CameraPreviewProcessingEffectGoldenTest {
 
     @Test
     fun reducedMotionProducesStaticAuroraAndNightSkyFrames() {
-        listOf("luna", "night").forEach { mode ->
+        listOf("nova", "night").forEach { mode ->
             val first = render(mode, 0f, reducedMotion = true)
             val second = render(mode, 4f, reducedMotion = true)
             try {

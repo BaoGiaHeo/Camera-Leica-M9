@@ -276,12 +276,13 @@ internal fun XHalfModeUi(
 
                     XHalfFilmRollPanel(
                         countText = rollCount,
-                        verticalLabel = if (isFilmInterface) "FUJIFILM FILM" else verticalFilterLabel,
+                        verticalLabel = verticalFilterLabel,
                         footerLabel = rollFooter,
-                        onNextFilter = {
-                            if (!isFilmInterface && filterItems.isNotEmpty()) {
+                        onFilterStep = { direction ->
+                            if (filterItems.isNotEmpty()) {
                                 val current = filterItems.indexOfFirst { it.first == activeFilter }
-                                val next = if (current < 0) 0 else (current + 1).mod(filterItems.size)
+                                val next = ((if (current < 0) 0 else current) + direction)
+                                    .mod(filterItems.size)
                                 onFilterSelect(filterItems[next].first)
                             }
                         },
@@ -643,7 +644,7 @@ private fun XHalfFilmRollPanel(
     countText: String,
     verticalLabel: String,
     footerLabel: String,
-    onNextFilter: () -> Unit,
+    onFilterStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val shape = RoundedCornerShape(18.dp)
@@ -678,7 +679,23 @@ private fun XHalfFilmRollPanel(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF080B0A))
                 .border(1.dp, Color(0xFF555E59), RoundedCornerShape(10.dp))
-                .animaTClickable(onClick = onNextFilter)
+                .animaTClickable(onClick = { onFilterStep(1) })
+                .pointerInput(onFilterStep) {
+                    var accumulatedDragPx = 0f
+                    val thresholdPx = 42.dp.toPx()
+                    detectDragGestures(
+                        onDragEnd = { accumulatedDragPx = 0f },
+                        onDragCancel = { accumulatedDragPx = 0f }
+                    ) { change, dragAmount ->
+                        accumulatedDragPx += dragAmount.y
+                        if (kotlin.math.abs(accumulatedDragPx) >= thresholdPx) {
+                            // Swipe up = next look; swipe down = previous look.
+                            onFilterStep(if (accumulatedDragPx < 0f) 1 else -1)
+                            accumulatedDragPx = 0f
+                        }
+                        change.consume()
+                    }
+                }
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween

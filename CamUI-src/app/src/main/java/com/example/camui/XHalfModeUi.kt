@@ -1,6 +1,6 @@
 package com.example.camui
 
-import android.graphics.Typeface
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -9,71 +9,77 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.cos
+import kotlinx.coroutines.delay
+import java.util.Locale
 
-/**
- * Independent Fujifilm X Half surface.
- *
- * This screen deliberately has no zoom label, zoom slider, W/T buttons, pinch handler,
- * or zoom callback. The host also clamps the camera graph to 1x while this UI is active.
- */
 @Composable
 internal fun XHalfModeUi(
     modifier: Modifier = Modifier,
+    leather: Painter,
     albumThumbnail: ImageBitmap?,
     preview: @Composable () -> Unit,
     shutterText: String,
     isoText: String,
+    kelvinText: String,
+    shutterFraction: Float,
+    isoFraction: Float,
+    kelvinFraction: Float,
+    shutterAuto: Boolean,
+    isoAuto: Boolean,
+    kelvinAuto: Boolean,
     evValue: Float,
+    evMinimum: Float,
+    evMaximum: Float,
+    focusFraction: Float,
+    focusAuto: Boolean,
     batteryPercent: Int,
-    statsLines: List<String>,
+    remainingShots: Int,
+    capturedFrameUri: String?,
+    fNumber: String,
+    actualIso: Int,
+    maximumFocusDiopters: Float,
+    manualFocusMode: Boolean,
+    focusStatus: Int,
+    timerSeconds: Int,
     activeFilter: String,
     filterItems: List<Pair<String, String>>,
-    onFlash: () -> Unit,
     onTimer: () -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
@@ -81,244 +87,181 @@ internal fun XHalfModeUi(
     onShutter: () -> Unit,
     onFilterSelect: (String) -> Unit,
     onTapFocus: (Float, Float) -> Unit,
+    onShutterFraction: (Float) -> Unit,
+    onIsoFraction: (Float) -> Unit,
+    onKelvinFraction: (Float) -> Unit,
+    onShutterAuto: () -> Unit,
+    onIsoAuto: () -> Unit,
+    onKelvinAuto: () -> Unit,
+    onSensorFinished: () -> Unit,
+    onEvChange: (Float) -> Unit,
+    onEvFinished: () -> Unit,
+    onFocusChange: (Float) -> Unit,
+    onFocusFinished: () -> Unit,
+    onFocusAuto: () -> Unit,
+    onFocusModeToggle: () -> Unit
 ) {
     val context = LocalContext.current
-    val font = remember(context) { FontFamily(Typeface.create("sans-serif", Typeface.NORMAL)) }
-    var filterListExpanded by remember { mutableStateOf(true) }
+    val modePrefs = remember(context) { context.getSharedPreferences("xhalf_mode_ui", Context.MODE_PRIVATE) }
+    var filmMode by remember(modePrefs) { mutableStateOf(modePrefs.getBoolean("film_mode_enabled", false)) }
+    var transitionTarget by remember { mutableStateOf<Boolean?>(null) }
+    var transitionVisible by remember { mutableStateOf(false) }
+    var transitionTitleVisible by remember { mutableStateOf(false) }
+    var filmFrameCount by remember(modePrefs) {
+        mutableIntStateOf(modePrefs.getInt("film_frames_captured", 0).coerceIn(0, XHalfModePolicy.FILM_ROLL_FRAMES))
+    }
+    var lastCountedUri by remember { mutableStateOf(capturedFrameUri) }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
-        val baseDensity = androidx.compose.ui.platform.LocalDensity.current
-        val configuration = androidx.compose.ui.platform.LocalConfiguration.current
-        val adaptiveScale = CameraUiAdaptiveScalePolicy.calculate(
-            availableWidthDp = maxWidth.value,
-            availableHeightDp = maxHeight.value,
-            smallestScreenWidthDp = configuration.smallestScreenWidthDp,
-            densityDpi = configuration.densityDpi,
-            designWidthDp = 1536f,
-            designHeightDp = 688f
+    LaunchedEffect(filmMode) { modePrefs.edit().putBoolean("film_mode_enabled", filmMode).apply() }
+    LaunchedEffect(filmFrameCount) { modePrefs.edit().putInt("film_frames_captured", filmFrameCount).apply() }
+    LaunchedEffect(capturedFrameUri) {
+        val latest = capturedFrameUri
+        if (latest != null && latest != lastCountedUri) {
+            lastCountedUri = latest
+            if (filmMode && filmFrameCount < XHalfModePolicy.FILM_ROLL_FRAMES) {
+                filmFrameCount = (filmFrameCount + 1).coerceAtMost(XHalfModePolicy.FILM_ROLL_FRAMES)
+            }
+        }
+    }
+    LaunchedEffect(transitionTarget) {
+        val target = transitionTarget ?: return@LaunchedEffect
+        transitionVisible = true
+        transitionTitleVisible = false
+        delay(45L)
+        transitionTitleVisible = true
+        delay(660L)
+        filmMode = target
+        transitionTitleVisible = false
+        delay(250L)
+        transitionVisible = false
+        transitionTarget = null
+    }
+
+    val filmLooks = remember(filterItems) { filterItems.filter { it.first != "None" } }
+    val activeIndex = filmLooks.indexOfFirst { it.first == activeFilter }.let { if (it < 0) 0 else it + 1 }
+    val activeName = filterItems.firstOrNull { it.first == activeFilter }?.second ?: "Fujifilm CC"
+    val rollCount = if (filmMode) {
+        "${XHalfModePolicy.remainingFilmFrames(filmFrameCount)}/${XHalfModePolicy.FILM_ROLL_FRAMES}"
+    } else {
+        "${activeIndex.toString().padStart(2, '0')}/${filmLooks.size.toString().padStart(2, '0')}"
+    }
+
+    Box(modifier.fillMaxSize().background(XHalfPalette.ink)) {
+        Image(
+            painter = leather,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.68f }
         )
-        val scale = adaptiveScale.geometryScale
-        val canvasWidth = 1536.dp * scale
-        val canvasHeight = 688.dp * scale
-        val insetX = (maxWidth - canvasWidth) / 2f
-        val insetY = (maxHeight - canvasHeight) / 2f
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xC90A0C0C), Color(0x68101212), Color(0xE6090B0B)))))
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color.Transparent, Color(0xB9000000)), radius = 1_200f)))
 
-        Box(
-            Modifier.offset(insetX, insetY).size(canvasWidth, canvasHeight)
-        ) {
-            androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(
-                    density = baseDensity.density * scale,
-                    fontScale = baseDensity.fontScale * (adaptiveScale.typographyScale / scale)
+        Column(Modifier.fillMaxSize().padding(7.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+            XHalfTopBar(
+                filmMode = filmMode,
+                onFilmMode = { if (transitionTarget == null) transitionTarget = !filmMode },
+                onPlay = onGallery,
+                onSettings = onSettings,
+                onExit = onReturnToStandard
+            )
+            Row(
+                Modifier.fillMaxSize().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                XHalfFilmRollPanel(
+                    countText = rollCount,
+                    verticalLabel = if (filmMode) "FUJIFILM FILM" else activeName,
+                    modifier = Modifier.weight(0.14f).fillMaxHeight()
                 )
-            ) {
-                Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(Brush.verticalGradient(listOf(Color(0xFF080B0C), Color(0xFF1B2021), Color(0xFF07090A))))
-            )
-            val bodyShape = RoundedCornerShape(32.dp)
-            Box(
-                Modifier.offset(42.dp, 18.dp).size(1450.dp, 652.dp)
-                    .shadow(16.dp, bodyShape, clip = false)
-                    .clip(bodyShape)
-                    .background(
-                        Brush.verticalGradient(listOf(Color(0xFF4D5150), Color(0xFF303535), Color(0xFF1A2020)))
+                if (filmMode) {
+                    XHalfFilmModeUi(
+                        modifier = Modifier.weight(0.68f).fillMaxHeight(),
+                        preview = preview,
+                        remainingShots = remainingShots,
+                        capturedFrames = filmFrameCount,
+                        batteryPercent = batteryPercent,
+                        isoValue = actualIso.takeIf { it > 0 } ?: 100,
+                        fNumber = fNumber,
+                        manualFocusMode = manualFocusMode,
+                        focusStatus = focusStatus,
+                        focusFraction = focusFraction,
+                        maximumFocusDiopters = maximumFocusDiopters,
+                        onToggleFocusMode = onFocusModeToggle,
+                        onSelectDistance = { distance ->
+                            onFocusChange(XHalfModePolicy.focusFractionForDistance(distance, maximumFocusDiopters))
+                            onFocusFinished()
+                        },
+                        onFocusChange = onFocusChange,
+                        onFocusFinished = onFocusFinished
                     )
-                    .border(1.2.dp, Color(0xFF9EA5A1), bodyShape)
-            )
-
-            // Rear LCD: wide frame on the left and a dedicated exposure/filter rail on the right.
-            val screenShape = RoundedCornerShape(22.dp)
-            Box(
-                Modifier.offset(76.dp, 47.dp).size(1010.dp, 558.dp)
-                    .shadow(8.dp, screenShape, clip = false)
-                    .clip(screenShape)
-                    .background(Color.Black)
-                    .border(7.dp, Color(0xFF252A29), screenShape)
-            ) {
-                // Keep the LCD/body landscape, but make the actual captured preview a
-                // centered portrait 3:4 frame, matching X Half's vertical photo format.
-                Box(
-                    Modifier.fillMaxHeight()
-                        .aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.Black)
-                        .border(1.dp, Color(0xFF69716D), RoundedCornerShape(16.dp))
-                        .pointerInput(onTapFocus) {
-                            detectTapGestures { point ->
-                                onTapFocus(
-                                    (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                    (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                )
+                } else {
+                    XHalfClassicModeUi(
+                        modifier = Modifier.weight(0.68f).fillMaxHeight(),
+                        preview = preview,
+                        shutterText = shutterText,
+                        isoText = isoText,
+                        kelvinText = kelvinText,
+                        shutterFraction = shutterFraction,
+                        isoFraction = isoFraction,
+                        kelvinFraction = kelvinFraction,
+                        shutterAuto = shutterAuto,
+                        isoAuto = isoAuto,
+                        kelvinAuto = kelvinAuto,
+                        evValue = evValue,
+                        evMinimum = evMinimum,
+                        evMaximum = evMaximum,
+                        focusFraction = focusFraction,
+                        focusAuto = focusAuto,
+                        batteryPercent = batteryPercent,
+                        onTapFocus = onTapFocus,
+                        onShutterFraction = onShutterFraction,
+                        onIsoFraction = onIsoFraction,
+                        onKelvinFraction = onKelvinFraction,
+                        onShutterAuto = onShutterAuto,
+                        onIsoAuto = onIsoAuto,
+                        onKelvinAuto = onKelvinAuto,
+                        onSensorFinished = onSensorFinished,
+                        onEvChange = onEvChange,
+                        onEvFinished = onEvFinished,
+                        onFocusChange = onFocusChange,
+                        onFocusFinished = onFocusFinished,
+                        onFocusAuto = onFocusAuto,
+                        onFilterNext = {
+                            if (filterItems.isNotEmpty()) {
+                                val current = filterItems.indexOfFirst { it.first == activeFilter }
+                                onFilterSelect(filterItems[(current + 1).mod(filterItems.size)].first)
                             }
                         }
-                ) {
-                    preview()
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                listOf(Color.Black.copy(alpha = 0.18f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
-                            )
-                        )
                     )
                 }
-                Column(
-                    Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text("FUJIFILM", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black, letterSpacing = 1.7.sp)
-                    Text("X HALF  ·  VERTICAL FORMAT", color = Color.White.copy(alpha = 0.82f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
-                Row(
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                        .background(Color(0x9A0B1010))
-                        .padding(horizontal = 22.dp, vertical = 13.dp),
-                    horizontalArrangement = Arrangement.spacedBy(26.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(shutterText, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text(isoText, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("EV ${String.format(java.util.Locale.US, "%+.1f", evValue)}", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    Text("${batteryPercent.coerceIn(0, 100)}%", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            Column(
-                Modifier.offset(1114.dp, 54.dp).size(332.dp, 554.dp)
-                    .clip(RoundedCornerShape(19.dp))
-                    .background(Brush.verticalGradient(listOf(Color(0xFF39403E), Color(0xFF1F2524), Color(0xFF121716))))
-                    .border(1.dp, Color(0xFF7B8580), RoundedCornerShape(19.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text("X HALF", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-                        Text("CAMERA MODE", color = Color(0xFFB7C1BC), fontSize = 9.sp, fontWeight = FontWeight.Bold)
-                    }
-                    Text("${batteryPercent.coerceIn(0, 100)}%", color = Color(0xFFE8ECE9), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.20f))
+                XHalfRightRail(
+                    filmMode = filmMode,
+                    timerSeconds = timerSeconds,
+                    focusStatus = focusStatus,
+                    onTimer = onTimer,
+                    onShutter = onShutter,
+                    modifier = Modifier.weight(0.18f).fillMaxHeight()
                 )
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    XHalfActionChip("FLASH", Modifier.weight(1f), onFlash)
-                    XHalfActionChip("TIMER", Modifier.weight(1f), onTimer)
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(38.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF222A27))
-                        .border(1.dp, Color(0xFF596660), RoundedCornerShape(8.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "1× FIXED  ·  FUJIFILM FILM LOOKS ONLY",
-                        color = Color(0xFFD8E0DA),
-                        fontSize = 8.sp,
-                        fontWeight = FontWeight.Black,
-                        letterSpacing = 0.55.sp
-                    )
-                }
-                Column(
-                    Modifier.fillMaxWidth().weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF171D1C))
-                        .border(1.dp, Color(0xFF4C5752), RoundedCornerShape(12.dp))
-                        .padding(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
-                            .clickable { filterListExpanded = !filterListExpanded }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            "FILM SIMULATION",
-                            color = Color(0xFFCBD4CE),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 1.sp,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            if (filterListExpanded) "−" else "+",
-                            color = Color(0xFFE8E7DA),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Black
-                        )
-                    }
-                    Text(
-                        if (activeFilter == "None") "ORIGINAL" else cameraLookDisplayName(context, activeFilter).uppercase(),
-                        color = Color(0xFFE8E7DA),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Black,
-                        maxLines = 2
-                    )
-                    Spacer(Modifier.height(2.dp))
-                    AnimatedVisibility(
-                        visible = filterListExpanded,
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                        enter = fadeIn(tween(180)),
-                        exit = fadeOut(tween(140))
-                    ) {
-                        LazyFilterChoices(
-                            items = filterItems,
-                            activeFilter = activeFilter,
-                            onSelect = onFilterSelect,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    XHalfActionChip("ALBUM", Modifier.weight(1f), onGallery)
-                    XHalfActionChip("SETTINGS", Modifier.weight(1f), onSettings)
-                }
-                Box(
-                    Modifier.fillMaxWidth().height(48.dp)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(Color(0xFF4A5350))
-                        .border(1.dp, Color(0xFFAAB4AE), RoundedCornerShape(11.dp))
-                        .clickable(onClick = onReturnToStandard),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("EXIT X HALF", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-                }
-                Row(
-                    Modifier.fillMaxWidth().height(74.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        Modifier.size(66.dp).shadow(7.dp, CircleShape, clip = false)
-                            .clip(CircleShape)
-                            .background(Brush.verticalGradient(listOf(Color(0xFFE3E5D9), Color(0xFFA9B0A5))))
-                            .border(2.dp, Color(0xFF252C29), CircleShape)
-                            .clickable(onClick = onShutter),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Box(
-                            Modifier.size(49.dp).clip(CircleShape)
-                                .background(Brush.verticalGradient(listOf(Color(0xFFFAFAF2), Color(0xFFCED4C8))))
-                                .border(1.dp, Color(0xFF68736C), CircleShape)
-                        )
-                    }
-                }
             }
+        }
 
-            // X Half's vertical orientation cue. No zoom state or zoom controls are present.
-            Box(
-                Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xAA101615))
-                    .padding(horizontal = 12.dp, vertical = 5.dp)
-            ) {
-                Text("FUJIFILM X HALF", color = Color(0xFFDDE4DF), fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
-            }
+        AnimatedVisibility(
+            visible = transitionVisible,
+            enter = fadeIn(tween(120)),
+            exit = fadeOut(tween(250)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
+                AnimatedVisibility(visible = transitionTitleVisible, enter = fadeIn(tween(250)), exit = fadeOut(tween(170))) {
+                    Text(
+                        if (transitionTarget == true) "X HALF FILM MODE" else "X HALF MODE",
+                        color = Color(0xFFF4F4F0),
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 2.5.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(horizontal = 24.dp)
+                    )
                 }
             }
         }
@@ -326,47 +269,123 @@ internal fun XHalfModeUi(
 }
 
 @Composable
-private fun XHalfActionChip(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier.height(37.dp).clip(RoundedCornerShape(8.dp))
-            .background(Color(0xFF2C3431))
-            .border(1.dp, Color(0xFF68736D), RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(label, color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 0.6.sp)
-    }
-}
-
-@Composable
-private fun LazyFilterChoices(
-    items: List<Pair<String, String>>,
-    activeFilter: String,
-    onSelect: (String) -> Unit,
-    modifier: Modifier = Modifier
+private fun XHalfClassicModeUi(
+    modifier: Modifier,
+    preview: @Composable () -> Unit,
+    shutterText: String,
+    isoText: String,
+    kelvinText: String,
+    shutterFraction: Float,
+    isoFraction: Float,
+    kelvinFraction: Float,
+    shutterAuto: Boolean,
+    isoAuto: Boolean,
+    kelvinAuto: Boolean,
+    evValue: Float,
+    evMinimum: Float,
+    evMaximum: Float,
+    focusFraction: Float,
+    focusAuto: Boolean,
+    batteryPercent: Int,
+    onTapFocus: (Float, Float) -> Unit,
+    onShutterFraction: (Float) -> Unit,
+    onIsoFraction: (Float) -> Unit,
+    onKelvinFraction: (Float) -> Unit,
+    onShutterAuto: () -> Unit,
+    onIsoAuto: () -> Unit,
+    onKelvinAuto: () -> Unit,
+    onSensorFinished: () -> Unit,
+    onEvChange: (Float) -> Unit,
+    onEvFinished: () -> Unit,
+    onFocusChange: (Float) -> Unit,
+    onFocusFinished: () -> Unit,
+    onFocusAuto: () -> Unit,
+    onFilterNext: () -> Unit
 ) {
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        items.forEach { (id, name) ->
-            val active = id == activeFilter
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(0.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.fillMaxHeight().aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
+                            .shadow(13.dp, RoundedCornerShape(9.dp), clip = false)
+                            .clip(RoundedCornerShape(9.dp)).background(Color.Black)
+                            .border(6.dp, Color(0xFF090C0D), RoundedCornerShape(9.dp)).padding(2.dp)
+                    ) {
+                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))) {
+                            preview()
+                            var showGrid by remember { mutableStateOf(true) }
+                            if (showGrid) XHalfGridOverlay(Modifier.fillMaxSize())
+                            XHalfBatteryIndicator(batteryPercent, Modifier.align(Alignment.TopEnd).padding(7.dp))
+                            Box(
+                                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                                    .background(Brush.verticalGradient(listOf(Color.Transparent, Color(0xE9000000))))
+                                    .padding(horizontal = 8.dp, vertical = 7.dp)
+                            ) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text(shutterText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                    Text(isoText.removePrefix("ISO "), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                    Text(kelvinText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
+                            Box(
+                                Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .clip(RoundedCornerShape(5.dp)).background(Color(0x99070A09))
+                                    .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(5.dp))
+                                    .clickable { showGrid = !showGrid }.padding(horizontal = 8.dp, vertical = 5.dp)
+                            ) {
+                                Text(if (showGrid) "GRID ON" else "GRID OFF", color = Color.White, fontSize = 8.sp, fontWeight = FontWeight.Black, maxLines = 1)
+                            }
+                            Box(Modifier.fillMaxSize().background(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.08f), Color.Transparent, Color.Transparent))))
+                        }
+                    }
+                }
+            }
+            Column(Modifier.weight(0.54f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    XHalfVerticalControl(
+                        "SHUTTER", shutterText, shutterFraction, shutterAuto, true,
+                        onShutterFraction, onShutterAuto, onSensorFinished, Modifier.weight(1f)
+                    )
+                    XHalfVerticalControl(
+                        "ISO", isoText.removePrefix("ISO "), isoFraction, isoAuto, true,
+                        onIsoFraction, onIsoAuto, onSensorFinished, Modifier.weight(1f)
+                    )
+                    XHalfVerticalControl(
+                        "WB", kelvinText, kelvinFraction, kelvinAuto, true,
+                        onKelvinFraction, onKelvinAuto, onSensorFinished, Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth().height(54.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            XHalfHorizontalControl(
+                title = "EV",
+                valueText = String.format(Locale.US, "%+.1f", evValue),
+                fraction = ((evValue - evMinimum) / (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f),
+                onValueChange = { onEvChange(evMinimum + it * (evMaximum - evMinimum)) },
+                onFinished = onEvFinished,
+                modifier = Modifier.weight(1f)
+            )
+            XHalfHorizontalControl(
+                title = "FOCUS",
+                valueText = String.format(Locale.US, "%.2f", focusFraction),
+                fraction = focusFraction,
+                auto = focusAuto,
+                showAuto = true,
+                onValueChange = onFocusChange,
+                onFinished = onFocusFinished,
+                onAuto = onFocusAuto,
+                modifier = Modifier.weight(1f)
+            )
             Box(
-                Modifier.fillMaxWidth().height(28.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (active) Color(0xFF495A50) else Color(0xFF242B28))
-                    .border(1.dp, if (active) Color(0xFFC8D5C9) else Color(0xFF3F4B45), RoundedCornerShape(6.dp))
-                    .clickable { onSelect(id) }
-                    .padding(horizontal = 8.dp),
-                contentAlignment = Alignment.CenterStart
+                Modifier.weight(0.25f).fillMaxHeight().clip(RoundedCornerShape(11.dp))
+                    .background(Brush.verticalGradient(listOf(Color(0xFF363C3B), Color(0xFF1C2221))))
+                    .border(1.dp, Color(0xFF6E7774), RoundedCornerShape(11.dp))
+                    .clickable(onClick = onFilterNext).padding(horizontal = 8.dp),
+                contentAlignment = Alignment.Center
             ) {
-                Text(
-                    name,
-                    color = Color(0xFFE3E8E2),
-                    fontSize = 9.sp,
-                    fontWeight = if (active) FontWeight.Black else FontWeight.Medium,
-                    maxLines = 1
-                )
+                Text("NEXT LOOK", color = Color(0xFFDCE2DE), fontSize = 9.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
             }
         }
     }

@@ -29,6 +29,13 @@ This document describes what is present in the 6.6.9 source branch. Hardware-dep
 - Sound and haptic controls include master volume, shutter sound, interface sound, haptic feedback and selectable boot/shutter audio assets.
 - UI motion settings honor the Android animator-duration scale.
 
+### Independent X-Pro 3 / X Half surfaces
+- The camera-interface switcher can move between the standard camera, X-Pro 3 and X Half surfaces without leaving the live camera screen.
+- X-Pro 3 and X Half have separate Compose camera layouts and action sets; each offers a route back to the standard camera.
+- X Half is a reduced single-frame surface: Nova 1, Night Shot and Star Trails are unavailable, and stale saved selections are forced off when X Half is activated or restored on app start.
+- X Half locks camera zoom to **1.0×**. The lock is enforced for initial preferences, CameraX binding/restoration, Camera2 result observation, the throttled zoom command queue and independent tele-camera routing.
+- X Half exposes only the Fujifilm film-simulation subset. The film tray contains the complete filtered list, scrolls vertically and uses a fade transition when expanded/collapsed.
+
 ## 2. Camera hardware and capture controls
 
 - CameraX handles live preview and still/video use cases; Camera2 metadata and interop provide sensor, lens and capture controls.

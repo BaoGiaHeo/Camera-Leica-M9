@@ -204,7 +204,7 @@ internal fun LunaNovaBottomSheet(
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(Brush.verticalGradient(listOf(Color(0xFF354E55), Color(0xFF1D3036))))
                                 .border(1.5.dp, Color(0xFF58777F), RoundedCornerShape(12.dp))
-                                .clickable(onClick = { animatedDismiss() }),
+                                .animaTClickable(onClick = { animatedDismiss() }),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -350,7 +350,7 @@ internal fun LunaNovaBottomSheet(
                                         )
                                     )
                                     .border(1.dp, Color(0xFF8BD7CF), RoundedCornerShape(12.dp))
-                                    .clickable(enabled = !nightShotEnabled) {
+                                    .animaTClickable(enabled = !nightShotEnabled) {
                                         onSelectedModeChange(
                                             if (novaActive) LunaNovaCapturePolicy.MODE_OFF
                                             else LunaNovaCapturePolicy.MODE_NOVA_1
@@ -437,7 +437,7 @@ internal fun LunaNovaBottomSheet(
                                                 if (active) Color(0xFF83D3D3) else Color(0xFF49575B),
                                                 RoundedCornerShape(8.dp)
                                             )
-                                            .clickable { onNightShotDurationChange(seconds) },
+                                            .animaTClickable { onNightShotDurationChange(seconds) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -460,7 +460,7 @@ internal fun LunaNovaBottomSheet(
                                         if (nightShotEnabled) Color(0xFFF0B15F) else Color(0xFF79898B),
                                         RoundedCornerShape(10.dp)
                                     )
-                                    .clickable { onNightShotToggle(!nightShotEnabled) },
+                                    .animaTClickable { onNightShotToggle(!nightShotEnabled) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -486,7 +486,7 @@ internal fun LunaNovaBottomSheet(
                         Row(
                             Modifier.weight(1f)
                                 .clip(RoundedCornerShape(11.dp))
-                                .clickable(enabled = !nightShotEnabled) {
+                                .animaTClickable(enabled = !nightShotEnabled) {
                                     onSelectedModeChange(
                                         if (novaActive) LunaNovaCapturePolicy.MODE_OFF
                                         else LunaNovaCapturePolicy.MODE_NOVA_1

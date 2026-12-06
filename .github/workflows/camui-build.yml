@@ -1,5 +1,5 @@
-name: Fujifilm Mode — Test 1 (6.6.5 DEV)
-run-name: Test 1 — Fujifilm Mode 6.6.5 DEV
+name: Fujifilm Mode 7.0.2 — test and debug APK
+run-name: Fujifilm Mode 7.0.2 — verify and assemble
 
 'on':
   workflow_dispatch:

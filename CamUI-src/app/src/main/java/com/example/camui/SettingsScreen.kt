@@ -346,18 +346,19 @@ private fun SettingsGroupRow(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
-                Modifier.size(27.dp).clip(RoundedCornerShape(5.dp))
-                    .background(Color(0xFF1B3036)),
+                Modifier.size(36.dp).clip(RoundedCornerShape(9.dp))
+                    .background(Color(0xFF1B3036))
+                    .border(1.dp, Color(0xFF66868A), RoundedCornerShape(9.dp)),
                 contentAlignment = Alignment.Center
-            ) { FujiIconGlyph(icon, Modifier.size(15.dp), FujiSkin.lcdGreen) }
+            ) { FujiIconGlyph(icon, Modifier.size(20.dp), FujiSkin.lcdGreen) }
             Column(Modifier.weight(1f)) {
-                Text(title, color = Color(0xFFE8F0EF), fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                Text(title, color = Color(0xFFE8F0EF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (description != null) {
-                    Text(description, color = CamColors.Sub, fontSize = 8.sp, lineHeight = 10.sp)
+                    Text(description, color = CamColors.Sub, fontSize = 11.sp, lineHeight = 15.sp)
                 }
             }
-            Text(value, color = FujiSkin.lcdGreen, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            Text("›", color = FujiSkin.lcdGreen, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(value, color = FujiSkin.lcdGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Text("›", color = FujiSkin.lcdGreen, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -1448,21 +1449,22 @@ private fun SectionTitle(text: String) {
 
 @Composable
 private fun SettingCard(item: SettingItem, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(20.dp)
     Column(
         Modifier.fillMaxWidth()
-            .shadow(5.dp, shape)
+            .padding(vertical = 5.dp)
+            .shadow(8.dp, shape)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
-            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.72f), shape)
+            .background(Brush.verticalGradient(listOf(Color(0xFF34373B), Color(0xFF222428))))
+            .border(1.5.dp, Color(0xFFCFD3D8), shape)
             .animaTClickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(item.title.uppercase(), color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            Text(item.title.uppercase(), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f))
             Text(">", color = FujiSkin.lcdGreen, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
-        Text(item.subtitle, color = FujiSkin.muted, fontSize = 8.sp, modifier = Modifier.padding(top = 4.dp))
+        Text(item.subtitle, color = FujiSkin.muted, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
     }
 }

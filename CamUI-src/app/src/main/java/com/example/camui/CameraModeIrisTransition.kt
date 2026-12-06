@@ -43,7 +43,7 @@ internal fun CameraModeIrisTransition(
     val reducedMotion = AnimaT.isSystemReducedMotion(context)
     val duration = when {
         reducedMotion -> 1
-        performanceMode -> 170
+        performanceMode -> 150
         else -> 305
     }
     val irisScale = animateFloatAsState(

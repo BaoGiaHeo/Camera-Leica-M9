@@ -32,7 +32,7 @@ android {
         targetSdk = 37
         // 6.6.9 HOTFIX: native Half Mode and exactly-once CameraX capture leases.
         versionCode = 70
-        versionName = "7.0.0"
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

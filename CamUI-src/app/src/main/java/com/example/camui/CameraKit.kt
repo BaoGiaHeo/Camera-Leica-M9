@@ -87,7 +87,6 @@ object CameraEnumerator {
                 emptyList(), 0, emptyList(), IntRange.EMPTY, emptyList())
         }
 
-        characteristicsCache.clear()
         val listedResult = runCatching { manager.cameraIdList.toList().distinct() }
         val listed = listedResult.getOrElse { emptyList() }
         val publicError = listedResult.exceptionOrNull()?.let {
@@ -308,20 +307,26 @@ class Cam2Capture(private val ctx: Context, private val info: CamInfo) {
             return
         }
         imageReader.setOnImageAvailableListener({ source ->
+            var readFailure: Throwable? = null
             val jpeg = runCatching {
                 source.acquireNextImage()?.use { image ->
                     val buffer = image.planes.firstOrNull()?.buffer
                         ?: error("JPEG plane không hợp lệ")
                     ByteArray(buffer.remaining()).also { bytes -> buffer.get(bytes) }
-                }
+                } ?: error("ImageReader không trả về JPEG")
             }.onFailure {
+                readFailure = it
                 android.util.Log.w("FUJI_CAMERA_KIT", "JPEG read failed for ${info.id}", it)
-                pendingError?.invoke("Đọc JPEG thất bại: ${it.message}")
             }.getOrNull()
             val callback = pending
+            val errorCallback = pendingError
             pending = null
             pendingError = null
-            if (jpeg != null) callback?.invoke(jpeg)
+            if (jpeg != null) {
+                callback?.invoke(jpeg)
+            } else {
+                errorCallback?.invoke("Đọc JPEG thất bại: ${readFailure?.message ?: "không có dữ liệu"}")
+            }
         }, handler)
         reader = imageReader
 
@@ -413,7 +418,7 @@ class Cam2Capture(private val ctx: Context, private val info: CamInfo) {
                     CameraDevice.TEMPLATE_STILL_CAPTURE
                 ).apply {
                     addTarget(imageReader.surface)
-                    set(CaptureRequest.CONTROL_MODE, CameraMetadata.CONTROL_MODE_AUTO)
+                    set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
                     set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
                     set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                     set(CaptureRequest.JPEG_QUALITY, 100.toByte())

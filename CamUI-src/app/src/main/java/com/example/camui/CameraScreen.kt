@@ -6566,6 +6566,7 @@ withContext(Dispatchers.Main.immediate) {
                                                                 context = context,
                                                                 frames = stackedFrames,
                                                                 target = saved,
+                                                                thermalStatus = thermalStatusState.value,
                                                                 onProgress = ::dispatchMergeProgress
                                                             )
                                                         }

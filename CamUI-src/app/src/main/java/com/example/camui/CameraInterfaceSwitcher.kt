@@ -2,6 +2,7 @@ package com.example.camui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -169,7 +170,11 @@ internal fun CameraInterfaceSwitcher(
     BoxWithConstraints(modifier) {
         when (layout) {
             CameraInterfaceSwitcherLayout.STANDARD_COLUMN -> {
-                StandardInterfaceKey(selected = selected, onClick = onToggle)
+                StandardInterfaceKey(
+                    selected = selected,
+                    onSelect = onSelect,
+                    onOpenMenu = onToggle
+                )
             }
             CameraInterfaceSwitcherLayout.HALF_PANEL -> {
                 HalfInterfaceKey(selected = selected, onClick = onToggle)
@@ -220,62 +225,113 @@ internal fun CameraInterfaceSwitcher(
 @Composable
 private fun StandardInterfaceKey(
     selected: CameraInterfaceMode,
-    onClick: () -> Unit
+    onSelect: (CameraInterfaceMode) -> Unit,
+    onOpenMenu: () -> Unit
 ) {
-    val highlight by animateFloatAsState(
-        targetValue = if (selected == CameraInterfaceMode.STANDARD) 1f else 0f,
-        animationSpec = tween(180, easing = FastOutSlowInEasing),
-        label = "interfaceSelected"
+    val xp3Selected = selected == CameraInterfaceMode.X_PRO_3
+    val segmentOffset by animateFloatAsState(
+        targetValue = if (xp3Selected) 1f else 0f,
+        animationSpec = spring(dampingRatio = 0.48f, stiffness = 430f),
+        label = "standardPro3Thumb"
     )
     val shape = RoundedCornerShape(10.dp)
-    Column(
+
+    BoxWithConstraints(
         Modifier.fillMaxSize()
             .shadow(9.dp, shape, clip = false)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF454B4D), Color(0xFF292F31), Color(0xFF171B1D))))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF3B4043), Color(0xFF24282B), Color(0xFF15191B))
+                )
+            )
             .border(1.dp, Color(0xFF899396).copy(alpha = 0.92f), shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.SpaceEvenly
+            .padding(5.dp)
     ) {
-        Box(Modifier.weight(0.9f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                "INTERFACE",
-                color = Color(0xFFBFC7C8),
-                fontSize = 7.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.sp,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(48.dp).height(10.dp)
-                    .graphicsLayer { rotationZ = 90f }
+        val segmentHeight = ((maxHeight - 22.dp) / 2f).coerceAtLeast(30.dp)
+        val thumbHeight = (segmentHeight - 4.dp).coerceAtLeast(26.dp)
+        val thumbTravel = segmentHeight
+        Box(
+            Modifier.fillMaxWidth()
+                .height(thumbHeight)
+                .offset(y = 2.dp + thumbTravel * segmentOffset)
+                .shadow(7.dp, RoundedCornerShape(8.dp), clip = false)
+                .clip(RoundedCornerShape(8.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFFFFD47A), Color(0xFFE99524), Color(0xFFB96B12))
+                    )
+                )
+                .border(1.dp, Color(0xFFFFE3A4), RoundedCornerShape(8.dp))
+        )
+
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Top) {
+            InterfaceSegment(
+                title = "STD",
+                subtitle = "THƯỜNG",
+                selected = selected == CameraInterfaceMode.STANDARD,
+                modifier = Modifier.fillMaxWidth().height(segmentHeight),
+                onClick = { onSelect(CameraInterfaceMode.STANDARD) }
             )
-        }
-        Box(Modifier.weight(1.25f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Text(
-                selected.label,
-                color = if (highlight > 0.5f) Color(0xFFFFC857) else Color.White,
-                fontSize = 9.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 0.45.sp,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.width(78.dp).height(13.dp)
-                    .graphicsLayer { rotationZ = 90f }
+            InterfaceSegment(
+                title = "PRO 3",
+                subtitle = "X-PRO",
+                selected = selected == CameraInterfaceMode.X_PRO_3,
+                modifier = Modifier.fillMaxWidth().height(segmentHeight),
+                onClick = { onSelect(CameraInterfaceMode.X_PRO_3) }
             )
+            Box(
+                Modifier.fillMaxWidth().weight(1f)
+                    .clip(RoundedCornerShape(6.dp))
+                    .clickable(onClick = onOpenMenu),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "⋯",
+                    color = Color(0xFF9AA3A7),
+                    fontSize = 17.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Black
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun InterfaceSegment(
+    title: String,
+    subtitle: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
         Text(
-            "⌄",
-            color = Color(0xFFE6E9E8),
-            fontSize = 16.sp,
+            title,
+            color = if (selected) Color(0xFF2B1700) else Color(0xFFAEB7BA),
+            fontSize = 14.sp,
             fontWeight = FontWeight.Black,
-            lineHeight = 16.sp,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.fillMaxWidth().height(18.dp)
+            letterSpacing = 0.7.sp,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            subtitle,
+            color = if (selected) Color(0xFF54300C) else Color(0xFF788286),
+            fontSize = 7.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 1.2.sp,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

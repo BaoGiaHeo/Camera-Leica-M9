@@ -434,9 +434,16 @@ private fun XHalfTopBarButton(
                 )
             )
             .border(1.dp, Color(0xFF8A9590), shape)
-            .clickable {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onClick()
+            .pointerInput(onClick) {
+                detectTapGestures(onPress = {
+                    pressed = true
+                    val released = tryAwaitRelease()
+                    if (released) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    }
+                    pressed = false
+                })
             }
             .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -524,7 +531,7 @@ private fun XHalfFilmRollPanel(
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.graphicsLayer { rotationZ = 270f }
+                    modifier = Modifier.graphicsLayer { rotationZ = 90f }
                 )
             }
             XHalfPerforationRail()
@@ -717,6 +724,7 @@ private fun XHalfClassicModeUi(
     onFocusFinished: () -> Unit,
     onFocusAuto: () -> Unit
 ) {
+    var showGrid by remember { mutableStateOf(true) }
     Column(
         modifier.clip(RoundedCornerShape(16.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF343B38), Color(0xFF1A211E))))
@@ -754,7 +762,7 @@ private fun XHalfClassicModeUi(
                                 }
                         ) {
                             preview()
-                            XHalfGridOverlay(Modifier.fillMaxSize())
+                            if (showGrid) XHalfGridOverlay(Modifier.fillMaxSize())
                             XHalfBatteryIndicator(
                                 batteryPercent,
                                 Modifier.align(Alignment.TopEnd).padding(8.dp)
@@ -801,11 +809,11 @@ private fun XHalfClassicModeUi(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(Color(0x99070A09))
                                     .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(5.dp))
-                                    .clickable { /* grid is kept visible for stable 3x3 framing */ }
+                                    .clickable { showGrid = !showGrid }
                                     .padding(horizontal = 8.dp, vertical = 5.dp)
                             ) {
                                 Text(
-                                    "3 × 3 GRID",
+                                    if (showGrid) "GRID ON" else "GRID OFF",
                                     color = Color.White,
                                     fontSize = 8.sp,
                                     fontWeight = FontWeight.Black,

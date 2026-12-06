@@ -1166,10 +1166,13 @@ fun CameraScreen(
     val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
     val xHalfPhysicalLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
     val xHalfFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(xHalfPhysicalLandscape)
+    // X Half keeps one portrait 3:4 live viewfinder inside the landscape-locked app.
+    // Physical grip changes the still-image orientation via ImageCapture.targetRotation,
+    // not the Preview/ViewPort geometry, so rotating the handset never rotates the HUD.
     val cameraViewportKey = (
-        (if (xHalfModeEnabled) XHalfModePolicy.outputHeightOverWidth(xHalfFrameLandscape)
+        (if (xHalfModeEnabled) XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
         else aspectRatioForOrientation(ratioIdx, isLandscape)) * 1000f
-    ).roundToInt() to (if (xHalfModeEnabled) targetRotation else initialDeviceRotation)
+    ).roundToInt() to initialDeviceRotation
     val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
@@ -3064,12 +3067,10 @@ fun CameraScreen(
             // aspectRatioForOrientation returns image height / width for the current grip.
             // Freeze the ViewPort's sensor-space crop at bind time. Later orientation changes
             // rotate existing use cases via setTargetRotation() while preserving the same sensor FOV.
+            // Fixed 3:4 Preview crop for X Half. ImageCapture still follows the physical
+            // targetRotation below, so saved photos change orientation without rotating UI.
             val selectedHeightOverWidth = if (xHalfModeEnabled) {
-                XHalfModePolicy.outputHeightOverWidth(
-                    XHalfModePolicy.frameIsLandscapeForPhysicalRotation(
-                        DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
-                    )
-                )
+                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
             } else aspectRatioForOrientation(ratioIdx, isLandscape)
             val ratio = Rational(
                 1000,
@@ -3263,7 +3264,9 @@ fun CameraScreen(
                         CaptureRequest.SHADING_MODE_FAST
                     else -> null
                 }
-                val graphTargetRotation = if (xHalfModeEnabled) rotation else initialDeviceRotation
+                // The app and live viewfinder stay landscape-locked. Only ImageCapture
+                // receives the physical targetRotation; preview/analysis use display rotation.
+                val graphTargetRotation = initialDeviceRotation
                 val previewBuilder = Preview.Builder().setTargetRotation(graphTargetRotation)
                 val advertisedPreviewFpsRanges = activeFacingId?.let { id ->
                     runCatching {
@@ -4237,7 +4240,7 @@ fun CameraScreen(
 
                 // Use the exact ratio used by the Compose preview container. Reading
                 // PreviewView.width/height here can pick up the previous layout during rotation.
-                val viewPort = ViewPort.Builder(ratio, rotation)
+                val viewPort = ViewPort.Builder(ratio, graphTargetRotation)
                     .setScaleType(ViewPort.FILL_CENTER)
                     .build()
                 val groupBuilder = UseCaseGroup.Builder()
@@ -4727,22 +4730,24 @@ fun CameraScreen(
             runCatching { activeCamera?.cameraControl?.enableTorch(false) }
         }
     }
-    LaunchedEffect(targetRotation, imageCapture, previewUseCase, analysisUseCase, videoCaptureUseCase, xHalfModeEnabled) {
-        // Standard UI keeps its fixed landscape preview. X Half uses physical grip rotation
-        // for Preview/Analysis too, keeping the live film frame and saved frame in agreement.
-        val livePreviewRotation = if (xHalfModeEnabled) targetRotation else initialDeviceRotation
+    LaunchedEffect(targetRotation, imageCapture, previewUseCase, analysisUseCase, videoCaptureUseCase) {
+        // Preview, analysis, video HUD and ViewPort stay in the app's fixed landscape
+        // coordinate system. Only the still image's target rotation follows the grip.
         imageCapture?.targetRotation = targetRotation
-        previewUseCase?.targetRotation = livePreviewRotation
-        analysisUseCase?.targetRotation = livePreviewRotation
-        videoCaptureUseCase?.targetRotation = livePreviewRotation
-        // X Half's graph effect rebuilds ViewPort geometry on targetRotation. Only mark its
-        // new geometry ready after bindToLifecycle completes.
-        if (!xHalfModeEnabled) {
-            boundCameraRotation = targetRotation
-            boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
-        }
-        CrashContextDiagnostics.recordUiEvent("CAMERAX_TARGET_ROTATION xHalf=$xHalfModeEnabled")
-        android.util.Log.i("FUJI_ORIENTATION", "CAMERAX_TARGET_ROTATION rotation=$targetRotation xHalf=$xHalfModeEnabled bindGeneration=$cameraBindGeneration")
+        previewUseCase?.targetRotation = initialDeviceRotation
+        analysisUseCase?.targetRotation = initialDeviceRotation
+        videoCaptureUseCase?.targetRotation = initialDeviceRotation
+
+        // The graph crop is fixed for X Half; there is no rotation-triggered rebind.
+        // The still-capture target has now been updated, so the shutter may use it.
+        boundCameraRotation = targetRotation
+        boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
+        CrashContextDiagnostics.recordUiEvent("CAMERAX_TARGET_ROTATION preview=landscape capture=$targetRotation")
+        android.util.Log.i(
+            "FUJI_ORIENTATION",
+            "CAMERAX_TARGET_ROTATION preview=$initialDeviceRotation capture=$targetRotation " +
+                "xHalf=$xHalfModeEnabled bindGeneration=$cameraBindGeneration"
+        )
     }
 
     // Restore the latest app-owned photo after relaunch, then refresh its thumbnail.

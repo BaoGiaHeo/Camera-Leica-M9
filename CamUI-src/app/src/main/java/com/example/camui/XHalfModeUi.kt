@@ -326,6 +326,7 @@ internal fun XHalfModeUi(
                                     focusFraction = focusFraction,
                                     maximumFocusDiopters = maximumFocusDiopters,
                                     watermarkEnabled = watermarkEnabled,
+                                    captureFlashVisible = captureFlashVisible,
                                     onWatermarkToggle = {
                                         val next = !watermarkEnabled
                                         if (WatermarkPreferences.setEnabled(watermarkPrefs, next)) {
@@ -521,14 +522,6 @@ internal fun XHalfModeUi(
                         modifier = Modifier.offset(995.dp, 472.dp)
                     )
 
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = captureFlashVisible,
-                        enter = fadeIn(tween(25)),
-                        exit = fadeOut(tween(145)),
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.20f)))
-                    }
                 }
             }
         }

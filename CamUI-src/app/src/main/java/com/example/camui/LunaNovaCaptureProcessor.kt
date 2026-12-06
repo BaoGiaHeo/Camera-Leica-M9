@@ -210,7 +210,7 @@ internal object LunaNovaCaptureProcessor {
                 )
                 saveAttributes()
             }
-            onProgress(82)
+            onProgress(96)
 
             // The capture row is still IS_PENDING. Keep a byte-for-byte rollback copy
             // until the replacement JPEG has been read back and its dimensions verified.

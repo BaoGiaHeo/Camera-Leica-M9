@@ -35,11 +35,16 @@ class XHalfModePolicyTest {
     }
 
     @Test
-    fun photoAndPreviewFrameFollowPhysicalGripWhileUiRemainsLandscape() {
-        assertEquals(4f / 3f, XHalfModePolicy.outputHeightOverWidth(false), 0f)
-        assertEquals(3f / 4f, XHalfModePolicy.previewWidthOverHeight(false), 0f)
-        assertEquals(3f / 4f, XHalfModePolicy.outputHeightOverWidth(true), 0f)
-        assertEquals(4f / 3f, XHalfModePolicy.previewWidthOverHeight(true), 0f)
+    fun portraitGripProducesLandscapeFrameAndLandscapeGripProducesPortraitFrame() {
+        val portraitGripFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(false)
+        val landscapeGripFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(true)
+
+        assertTrue(portraitGripFrameLandscape)
+        assertFalse(landscapeGripFrameLandscape)
+        assertEquals(3f / 4f, XHalfModePolicy.outputHeightOverWidth(portraitGripFrameLandscape), 0f)
+        assertEquals(4f / 3f, XHalfModePolicy.previewWidthOverHeight(portraitGripFrameLandscape), 0f)
+        assertEquals(4f / 3f, XHalfModePolicy.outputHeightOverWidth(landscapeGripFrameLandscape), 0f)
+        assertEquals(3f / 4f, XHalfModePolicy.previewWidthOverHeight(landscapeGripFrameLandscape), 0f)
     }
 
     @Test

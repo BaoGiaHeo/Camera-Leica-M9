@@ -11111,11 +11111,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
 
                 showLunaNova = false
-                activeFilter = "None"
-                appPrefs.edit().putString("selected_filter", "None").apply()
-                CameraLutPreviewEffect.updateRecipe(
-                    context, previewView, "None", digitalZoomPreviewEffect.currentRenderEffect()
-                )
+                // Keep a valid look when moving between camera interfaces. The mode-specific
+                // catalog effects below reset only looks that the destination cannot display.
                 if (target == CameraInterfaceMode.X_HALF_FILM) {
                     // Film mode is auto-only; don't erase X Half's saved manual exposure/WB.
                     camera?.let { active ->

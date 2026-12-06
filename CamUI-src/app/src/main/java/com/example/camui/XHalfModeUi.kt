@@ -150,8 +150,14 @@ internal fun XHalfModeUi(
     val activeName = filterItems.firstOrNull { it.first == activeFilter }?.second ?: "CC"
     val verticalFilterLabel = when {
         activeFilter == "None" -> "ORIGINAL"
+        activeFilter.contains("classic_chrome", ignoreCase = true) ||
+            activeName.equals("Classic Chrome", ignoreCase = true) -> "Fujifilm CC"
+        activeFilter.contains("classic_neg", ignoreCase = true) ||
+            activeName.contains("Classic Neg", ignoreCase = true) -> "Fujifilm CN"
+        activeFilter.contains("nostalgic_neg", ignoreCase = true) ||
+            activeName.contains("Nostalgic Neg", ignoreCase = true) -> "Fujifilm NN"
         activeName.contains("fuji", ignoreCase = true) -> activeName
-        else -> "Fujifilm $activeName"
+        else -> "Fujifilm ${activeName.take(8)}"
     }
     val rollCount = if (filmMode) {
         "${XHalfModePolicy.remainingFilmFrames(filmFrameCount)}/${XHalfModePolicy.FILM_ROLL_FRAMES}"

@@ -8,6 +8,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -101,6 +106,31 @@ internal fun LunaNovaBottomSheet(
     val novaActive = selectedMode == LunaNovaCapturePolicy.MODE_NOVA_1
     val modelIsReady = modelStatus.startsWith("READY", ignoreCase = true)
     val modelFailed = modelStatus.startsWith("ERROR", ignoreCase = true)
+    val novaCardProgress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(600, delayMillis = 140, easing = FastOutSlowInEasing),
+        label = "novaCardRise"
+    )
+    val nightCardProgress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(600, delayMillis = 240, easing = FastOutSlowInEasing),
+        label = "nightCardRise"
+    )
+    val footerProgress by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = tween(600, delayMillis = 340, easing = FastOutSlowInEasing),
+        label = "novaFooterRise"
+    )
+    val framePulse = rememberInfiniteTransition(label = "novaFramePulse")
+        .animateFloat(
+            initialValue = 0.22f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1_600, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "novaFramePulseAlpha"
+        ).value
 
     Dialog(
         onDismissRequest = { animatedDismiss() },
@@ -194,6 +224,10 @@ internal fun LunaNovaBottomSheet(
                         // lunanova.onnx for tile-based detail reconstruction/denoising.
                         Column(
                             Modifier.weight(1.58f).fillMaxHeight()
+                                .graphicsLayer {
+                                    alpha = novaCardProgress
+                                    translationY = (1f - novaCardProgress) * 18.dp.toPx()
+                                }
                                 .clip(RoundedCornerShape(25.dp))
                                 .background(
                                     Brush.linearGradient(
@@ -342,6 +376,10 @@ internal fun LunaNovaBottomSheet(
                         // the same ONNX detail-restoration pass before the JPEG is published.
                         Column(
                             Modifier.weight(1f).fillMaxHeight()
+                                .graphicsLayer {
+                                    alpha = nightCardProgress
+                                    translationY = (1f - nightCardProgress) * 18.dp.toPx()
+                                }
                                 .clip(RoundedCornerShape(23.dp))
                                 .background(Color(0xEE0A151A))
                                 .border(
@@ -436,7 +474,11 @@ internal fun LunaNovaBottomSheet(
                     }
 
                     Row(
-                        Modifier.fillMaxWidth().height(42.dp),
+                        Modifier.fillMaxWidth().height(42.dp)
+                            .graphicsLayer {
+                                alpha = footerProgress
+                                translationY = (1f - footerProgress) * 18.dp.toPx()
+                            },
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val novaToggleText = if (novaActive) "NOVA 1 ĐANG BẬT" else "NOVA 1 ĐANG TẮT"

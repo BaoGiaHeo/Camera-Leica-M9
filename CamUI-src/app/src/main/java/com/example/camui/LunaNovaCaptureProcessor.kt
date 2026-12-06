@@ -172,6 +172,28 @@ internal object LunaNovaCaptureProcessor {
             val finishCode = LunaNova.nativeFinish(session, outputBitmap!!, firstRotation)
             check(finishCode == 0) { "Luna Nova finish thất bại (native code $finishCode)." }
 
+            // Native Luna Nova 1 remains the multi-frame alignment/deghost/fusion
+            // stage. The bundled ONNX model is the following AI detail-restoration
+            // and denoising stage. If ONNX fails, do not publish the native-only JPEG.
+            val nativeMergedBitmap = outputBitmap
+                ?: error("Luna Nova native merge did not return a bitmap.")
+            outputBitmap = LunaNovaAiRuntime.enhance(
+                context = context,
+                input = nativeMergedBitmap,
+                recycleInput = true
+            ) { done, total ->
+                val aiProgress = 82 + (done * 13 / total.coerceAtLeast(1))
+                onProgress(aiProgress.coerceIn(82, 95))
+            }
+            check(outputBitmap!!.width == outputWidth && outputBitmap!!.height == outputHeight) {
+                "ONNX detail model changed Luna Nova output dimensions."
+            }
+            Log.i(
+                TAG,
+                "ONNX_DETAIL_RESTORATION_COMPLETE model=lunanova.onnx backend=${LunaNovaAiRuntime.status()} " +
+                    "size=${outputWidth}x${outputHeight}"
+            )
+
             FileOutputStream(staged).use { stream ->
                 check(outputBitmap!!.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
                     "Không mã hóa được JPEG Luna Nova."

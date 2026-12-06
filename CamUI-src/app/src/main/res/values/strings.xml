@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">FujiFilm Simulator</string>
+    <string name="app_name">Fujifilm X Half</string>
     <string name="language_screen_title">Ngôn ngữ</string>
     <string name="language_select_description">Chọn ngôn ngữ hiển thị. Thay đổi được áp dụng ngay.</string>
 <string name="language_english">ENGLISH</string>

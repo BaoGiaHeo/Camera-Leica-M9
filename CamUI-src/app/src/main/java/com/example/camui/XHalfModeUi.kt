@@ -213,7 +213,7 @@ internal fun XHalfModeUi(
                     onToggle = onInterfaceToggle,
                     onSelect = onInterfaceSelect,
                     layout = CameraInterfaceSwitcherLayout.HALF_PANEL,
-                    modifier = Modifier.fillMaxWidth().height(42.dp)
+                    modifier = Modifier.fillMaxWidth().height(44.dp)
                 )
                 Box(
                     Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.20f))

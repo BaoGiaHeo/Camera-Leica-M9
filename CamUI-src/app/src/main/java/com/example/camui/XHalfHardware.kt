@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -482,22 +483,27 @@ internal fun XHalfAutoButton(
     modifier: Modifier = Modifier
 ) {
     Box(
-        modifier.height(30.dp).clip(RoundedCornerShape(7.dp))
-            .background(
-                if (active) Brush.verticalGradient(listOf(Color(0xFF626F68), Color(0xFF303A35)))
-                else Brush.verticalGradient(listOf(Color(0xFF4B5251), Color(0xFF272D2C)))
-            )
-            .border(1.dp, if (active) Color(0xFFC7D4CB) else Color(0xFF707A77), RoundedCornerShape(7.dp))
+        modifier.height(44.dp)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            "AUTO",
-            color = if (enabled) Color.White else Color(0xFF68706D),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.8.sp
-        )
+        Box(
+            Modifier.fillMaxWidth().height(30.dp).clip(RoundedCornerShape(7.dp))
+                .background(
+                    if (active) Brush.verticalGradient(listOf(Color(0xFF626F68), Color(0xFF303A35)))
+                    else Brush.verticalGradient(listOf(Color(0xFF4B5251), Color(0xFF272D2C)))
+                )
+                .border(1.dp, if (active) Color(0xFFC7D4CB) else Color(0xFF707A77), RoundedCornerShape(7.dp)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "AUTO",
+                color = if (enabled) Color.White else Color(0xFF68706D),
+                fontSize = 9.sp,
+                fontWeight = FontWeight.Black,
+                letterSpacing = 0.8.sp
+            )
+        }
     }
 }
 

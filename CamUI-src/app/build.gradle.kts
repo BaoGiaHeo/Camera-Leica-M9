@@ -70,7 +70,7 @@ android {
 
     androidResources {
         // The nested built-in LUT ZIP is already compressed; store it unchanged in APK assets.
-        noCompress += listOf("mp3", "zip")
+        noCompress += listOf("mp3", "zip", "onnx")
     }
 
     packaging {
@@ -2406,6 +2406,8 @@ kotlin {
 dependencies {
     implementation("org.opencv:opencv:4.10.0")
     implementation("com.google.mlkit:face-detection:16.1.7")
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.21.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     testImplementation("junit:junit:4.13.2")
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

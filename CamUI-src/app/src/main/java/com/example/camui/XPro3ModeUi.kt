@@ -613,7 +613,7 @@ internal fun XPro3ModeUi(
         )
         // Match the default camera shutter's 88% chrome ring and concentric dark center.
         Box(
-            Modifier.offset(px(1280f), py(406f)).size(px(240f), py(240f))
+            Modifier.offset(px(1315f), py(436f)).size(px(170f), py(170f))
                 .zIndex(12f)
                 .pointerInput(onShutter, onShutterHoldStart, onShutterHoldEnd) {
                     detectTapGestures(onPress = {
@@ -630,7 +630,7 @@ internal fun XPro3ModeUi(
                 },
             contentAlignment = Alignment.Center
         ) {
-            Canvas(Modifier.size(px(176f))) {
+            Canvas(Modifier.size(px(152f))) {
                 val c = center
                 val rad = size.minDimension / 2f
                 drawCircle(
@@ -666,10 +666,10 @@ internal fun XPro3ModeUi(
             expanded = lunaMenuExpanded,
             onToggle = { lunaMenuExpanded = !lunaMenuExpanded },
             onSelect = { selected -> onNovaModeSelect(selected); lunaMenuExpanded = false },
-            modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
+            modifier = Modifier.offset(px(1000f), py(559f)).size(px(282f), py(61f))
         )
         Box(
-            Modifier.offset(px(1460f), py(566f)).size(px(58f), py(64f))
+            Modifier.offset(px(1465f), py(559f)).size(px(48f), py(61f))
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF424A4F), Color(0xFF1B2226))))
                 .border(1.dp, Color(0xFF748086), RoundedCornerShape(10.dp))
@@ -679,7 +679,7 @@ internal fun XPro3ModeUi(
             Text("⚙", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
         }
         Image(logo, contentDescription = "FUJIFILM",
-            modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
+            modifier = Modifier.offset(px(378f), py(614f)).size(px(286f), py(40f)),
             contentScale = ContentScale.Fit)
                 }
             }

@@ -90,7 +90,7 @@ internal fun XHalfFilmModeUi(
         }
     }
     val timeText = remember(clockNow) { SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(clockNow)) }
-    val dateText = remember(clockNow) { SimpleDateFormat("dd'MM yyyy", Locale.US).format(Date(clockNow)) }
+    val dateText = remember(clockNow) { SimpleDateFormat("dd''MM yyyy", Locale.US).format(Date(clockNow)) }
     val stopFractions = remember(maximumFocusDiopters) {
         XHalfModePolicy.FILM_FOCUS_METERS.map {
             XHalfModePolicy.focusFractionForDistance(it, maximumFocusDiopters)

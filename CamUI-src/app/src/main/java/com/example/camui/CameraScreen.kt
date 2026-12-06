@@ -5840,9 +5840,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 return@launch
             }
             capture.targetRotation = captureRotation
-            val livePreviewRotation = if (xHalfModeEnabled) captureRotation else initialDeviceRotation
-            previewUseCase?.targetRotation = livePreviewRotation
-            analysisUseCase?.targetRotation = livePreviewRotation
+            // Capturing a still must not rotate the live PreviewView or the fixed landscape HUD.
+            // X Half's still orientation is carried by ImageCapture/EXIF; the preview graph
+            // remains in the app's landscape coordinate system before, during and after capture.
+            previewUseCase?.targetRotation = initialDeviceRotation
+            analysisUseCase?.targetRotation = initialDeviceRotation
             val captureRotationDegrees = runCatching {
                 activeCamera.cameraInfo.getSensorRotationDegrees(captureRotation)
             }.getOrDefault(0)

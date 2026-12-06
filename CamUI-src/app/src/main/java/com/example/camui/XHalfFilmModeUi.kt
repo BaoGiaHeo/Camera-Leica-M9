@@ -172,7 +172,7 @@ internal fun XHalfFilmModeUi(
                 XHalfDistanceModeButton(
                     label = "NEAR",
                     icon = "◎",
-                    selected = nearestStopIndex(focusFraction, stopFractions) == 0,
+                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 0,
                     enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[0]) },
                     modifier = Modifier.weight(1f)
@@ -180,7 +180,7 @@ internal fun XHalfFilmModeUi(
                 XHalfDistanceModeButton(
                     label = "PORTRAIT",
                     icon = "◉",
-                    selected = nearestStopIndex(focusFraction, stopFractions) == 1,
+                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 1,
                     enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[1]) },
                     modifier = Modifier.weight(1f)
@@ -188,7 +188,7 @@ internal fun XHalfFilmModeUi(
                 XHalfDistanceModeButton(
                     label = "GROUP",
                     icon = "●●",
-                    selected = nearestStopIndex(focusFraction, stopFractions) == 2,
+                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 2,
                     enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[2]) },
                     modifier = Modifier.weight(1f)
@@ -196,7 +196,7 @@ internal fun XHalfFilmModeUi(
                 XHalfDistanceModeButton(
                     label = "LAND",
                     icon = "⌁",
-                    selected = nearestStopIndex(focusFraction, stopFractions) == 3,
+                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 3,
                     enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[3]) },
                     modifier = Modifier.weight(1f)

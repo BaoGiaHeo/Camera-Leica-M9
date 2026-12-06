@@ -36,7 +36,7 @@ jobs:
           set -euo pipefail
           mkdir -p CamUI-src/app/src/main/assets
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-7.0.0-full-assets/loc_lut_watermark.zip" \
+            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-6.6.9-full-assets/loc_lut_watermark.zip" \
             --output CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip
           test "$(stat -c %s CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip)" = "327959186"
           echo "Original licensed asset archive:"

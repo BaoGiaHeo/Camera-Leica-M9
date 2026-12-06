@@ -11052,10 +11052,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     CameraInterfaceMode.X_HALF_FILM -> "FUJIFILM X HALF FILM"
                     CameraInterfaceMode.STANDARD -> "STANDARD CAMERA"
                 }
-                interfaceTransitionTextVisible = false
-                delay(125L)
-                selectedCameraInterface = target
                 interfaceTransitionTextVisible = true
+                // Expand the iris before replacing the composable tree. The new interface
+                // is installed while the screen is fully covered, then revealed on retract.
+                delay(if (performanceMode) 170L else 360L)
+                selectedCameraInterface = target
 
                 if (xHalfModeEnabled) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
@@ -11112,8 +11113,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     }
                 }
 
-                delay(125L)
+                delay(if (performanceMode) 90L else 180L)
                 interfaceTransitionTextVisible = false
+                delay(if (performanceMode) 160L else 360L)
                 interfaceTransitionMessage = ""
                 interfaceTransitionTarget = null
             }
@@ -11327,32 +11329,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             AnimatedVisibility(
                 visible = interfaceTransitionMessage.isNotBlank(),
-                enter = fadeIn(tween(125)),
-                exit = fadeOut(tween(125)),
+                enter = fadeIn(tween(if (performanceMode) 65 else 110)),
+                exit = fadeOut(tween(if (performanceMode) 65 else 110)),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                    AnimatedVisibility(
-                        visible = interfaceTransitionTextVisible,
-                        enter = fadeIn(tween(100)) + androidx.compose.animation.scaleIn(
-                            initialScale = 0.82f,
-                            animationSpec = androidx.compose.animation.core.spring(dampingRatio = 0.48f, stiffness = 360f)
-                        ),
-                        exit = fadeOut(tween(100)) + androidx.compose.animation.scaleOut(
-                            targetScale = 0.92f,
-                            animationSpec = androidx.compose.animation.core.tween(160)
-                        )
-                    ) {
-                        Text(
-                            interfaceTransitionMessage,
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(horizontal = 24.dp)
-                        )
-                    }
-                }
+                CameraModeIrisTransition(
+                    message = interfaceTransitionMessage,
+                    showTitle = interfaceTransitionTextVisible,
+                    performanceMode = performanceMode,
+                    modifier = Modifier.fillMaxSize()
+                )
             }
             NightShotTonePadReview(
                 visible = nightShotTonePadVisible && nightShotMode == "night" && mode == "Pro",

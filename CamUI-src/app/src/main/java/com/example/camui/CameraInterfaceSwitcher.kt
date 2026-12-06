@@ -50,7 +50,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
-internal enum class CameraInterfaceMode(
+enum class CameraInterfaceMode(
     val preferenceValue: String,
     val label: String,
     val fullLabel: String

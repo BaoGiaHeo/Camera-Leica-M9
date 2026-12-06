@@ -6,6 +6,7 @@ run-name: Test 1 — Fujifilm Mode 6.6.5 DEV
   push:
     branches:
       - fuji-6.6.4
+      - fuji-7.0.2
     paths:
       - 'CamUI-src/**'
       - '.github/workflows/camui-build.yml'
@@ -33,35 +34,36 @@ jobs:
         with:
           packages: platform-tools
 
-      - name: Install Android 17 platform and build tools
+      - name: Install Android 37 platform, NDK and CMake
         run: |
           yes | sdkmanager --licenses --channel=3 >/dev/null
-          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" --channel=3
+          sdkmanager --install "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.2.12479018" "cmake;3.22.1" --channel=3
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
 
-      - name: Run unit tests and build debug APK
+      - name: Run unit tests and assemble Fujifilm Mode 7.0.2
         run: gradle -p CamUI-src testDebugUnitTest assembleDebug --no-daemon --stacktrace
 
-      - name: Verify and label Test 1 APK
+      - name: Verify version and label 7.0.2 APK
         shell: bash
         run: |
           set -euo pipefail
           APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "versionCode='72' versionName='7.0.2'"
           mkdir -p output
-          cp "$APK" "output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk"
-          sha256sum "output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk" | tee output/SHA256SUMS.txt
+          cp "$APK" "output/Fujifilm-Mode-7.0.2-debug.apk"
+          sha256sum "output/Fujifilm-Mode-7.0.2-debug.apk" | tee output/SHA256SUMS.txt
 
-      - name: Upload Test 1 APK
+      - name: Upload Fujifilm Mode 7.0.2 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Test-1-Fujifilm-Mode-6.6.5-DEV
+          name: Fujifilm-Mode-7.0.2-debug
           path: |
-            output/Fujifilm-Mode-Test-1-6.6.5-DEV.apk
+            output/Fujifilm-Mode-7.0.2-debug.apk
             output/SHA256SUMS.txt
           if-no-files-found: error
           retention-days: 14

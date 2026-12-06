@@ -405,7 +405,7 @@ internal fun XPro3ModeUi(
             onSelect = onInterfaceSelect,
             layout = CameraInterfaceSwitcherLayout.STANDARD_COLUMN,
             modifier = Modifier.offset(px(884f), sideKeyTop + (sideKeyHeight + sideKeyGap) * 2f)
-                .size(sideKeyWidth, sideKeyHeight)
+                .size(sideKeyWidth, sideKeyHeight * 2f + sideKeyGap)
         )
 
         val plateShape = RoundedCornerShape(13.dp)

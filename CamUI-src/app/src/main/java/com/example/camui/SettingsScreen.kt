@@ -200,7 +200,7 @@ fun SettingsScreen(
                                     if (selected) FujiSkin.orange else Color(0xFF596367),
                                     tabShape
                                 )
-                                .clickable {
+                                .animaTClickable {
                                     if (selectedCategory != item.title) {
                                         previousCategory = selectedCategory
                                         selectedCategory = item.title
@@ -341,7 +341,7 @@ private fun SettingsGroupRow(
                 Brush.verticalGradient(listOf(Color(0xFF34373B), Color(0xFF222428)))
             )
             .border(1.5.dp, Color(0xFFCFD3D8), RoundedCornerShape(22.dp))
-            .clickable(onClick = onClick)
+            .animaTClickable(onClick = onClick)
             .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

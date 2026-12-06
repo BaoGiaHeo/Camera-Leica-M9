@@ -7,8 +7,8 @@ import org.junit.Test
 
 class CameraIdDeepProbePolicyTest {
     @Test
-    fun defaultsToBoundedZeroThrough511Sweep() {
-        assertEquals(0..511, CameraIdDeepProbePolicy.DEFAULT_RANGE)
+    fun defaultsToCameraKitBoundedZeroThrough127Sweep() {
+        assertEquals(0..127, CameraIdDeepProbePolicy.DEFAULT_RANGE)
     }
 
     @Test

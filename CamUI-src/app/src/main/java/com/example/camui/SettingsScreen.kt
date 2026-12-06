@@ -372,6 +372,9 @@ private fun SettingsDetailPage(
     val context = LocalContext.current
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val prefs = remember { context.getSharedPreferences("fujifilm_settings", Context.MODE_PRIVATE) }
+    val xHalfModeEnabled = remember {
+        prefs.getBoolean("xhalf_mode_enabled", false) || prefs.getBoolean("half_mode_enabled", false)
+    }
     var afAreaSize by remember {
         mutableStateOf(CameraAfAreaSize.fromPreference(prefs.getString("af_area_size", "l")).preferenceValue)
     }
@@ -388,7 +391,6 @@ private fun SettingsDetailPage(
         mutableStateOf(
             when (prefs.getString("raw_capture_mode", "jpeg") ?: "jpeg") {
                 "raw_plus", "raw_dream", "raw" -> "raw"
-                "raw" -> "raw"
                 else -> "jpeg"
             }
         )
@@ -401,7 +403,7 @@ private fun SettingsDetailPage(
         mutableIntStateOf(prefs.getInt("camera_timer_seconds", 0).coerceIn(0, 10))
     }
 var nightShotMode by remember {
-        mutableStateOf(prefs.getString("nightshot_mode", "off") ?: "off")
+        mutableStateOf(if (xHalfModeEnabled) "off" else prefs.getString("nightshot_mode", "off") ?: "off")
     }
     var nightShotDurationSeconds by remember {
         mutableIntStateOf(prefs.getInt("nightshot_duration_seconds", 5).let { if (it in listOf(3, 5, 10)) it else 5 })
@@ -410,7 +412,18 @@ var nightShotMode by remember {
         mutableStateOf(prefs.getInt("star_trails_exposure_seconds", 4).coerceIn(1, 8))
     }
     var milkyWayNightShotEnabled by remember {
-        mutableStateOf(prefs.getBoolean("milky_way_stack_enabled", false))
+        mutableStateOf(!xHalfModeEnabled && prefs.getBoolean("milky_way_stack_enabled", false))
+    }
+    LaunchedEffect(xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            nightShotMode = "off"
+            milkyWayNightShotEnabled = false
+            prefs.edit()
+                .putString("nightshot_mode", "off")
+                .putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+                .putBoolean("milky_way_stack_enabled", false)
+                .apply()
+        }
     }
     var lcdTextureEnabled by remember { mutableStateOf(prefs.getBoolean("lcd_texture_overlay_enabled", false)) }
     var simpleUiMode by remember { mutableStateOf(prefs.getBoolean("simple_ui_mode_enabled", false)) }
@@ -820,7 +833,11 @@ var nightShotMode by remember {
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
-                    "Night Shot chụp liên tiếp theo thời lượng đã chọn ở mục tiêu 8 FPS khi camera hỗ trợ; sau đó căn chỉnh và ghép để giảm nhiễu, tăng sáng có kiểm soát. Tốc độ thực tế phụ thuộc cảm biến và thời gian phơi sáng.",
+                    if (xHalfModeEnabled) {
+                        "Night Shot và Star Trails không khả dụng trong X Half. Giao diện này chỉ dùng chụp đơn và film simulation Fujifilm."
+                    } else {
+                        "Night Shot chụp liên tiếp theo thời lượng đã chọn ở mục tiêu 8 FPS khi camera hỗ trợ; sau đó căn chỉnh và ghép để giảm nhiễu, tăng sáng có kiểm soát. Tốc độ thực tế phụ thuộc cảm biến và thời gian phơi sáng."
+                    },
                     color = CamColors.Sub,
                     fontSize = 11.sp,
                     modifier = Modifier.padding(top = 5.dp, bottom = 12.dp)
@@ -832,10 +849,15 @@ var nightShotMode by remember {
                         "Phơi sáng lâu · Star Trails" to "star_trails"
                     ).forEach { (label, value) ->
                         Row(
-                            Modifier.fillMaxWidth().background(FujiSkin.lcd).border(1.dp, Color(0xFF344247)).animaTClickable {
-                                    nightShotMode = value
-                                    prefs.edit().putString("nightshot_mode", value).apply()
-                                }.padding(horizontal = 14.dp, vertical = 13.dp),
+                            Modifier.fillMaxWidth().background(FujiSkin.lcd).border(1.dp, Color(0xFF344247))
+                                .then(
+                                    if (xHalfModeEnabled && value != "off") Modifier
+                                    else Modifier.animaTClickable {
+                                        nightShotMode = value
+                                        prefs.edit().putString("nightshot_mode", value).apply()
+                                    }
+                                )
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {

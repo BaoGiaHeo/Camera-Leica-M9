@@ -33,6 +33,17 @@ internal object XHalfModePolicy {
         return listOf("None" to "Original") + fuji
     }
 
+    /** Count all displayed choices, including Original, exactly once. */
+    fun filterCount(items: List<Pair<String, String>>): Int =
+        items.distinctBy { it.first }.size.coerceAtLeast(1)
+
+    /** One-based position in the same unique list used for the total. */
+    fun filterPosition(items: List<Pair<String, String>>, selectedId: String): Int {
+        val uniqueIds = items.map { it.first }.distinct()
+        val index = uniqueIds.indexOf(selectedId)
+        return if (index < 0) 1 else index + 1
+    }
+
     fun allowsNovaOne(): Boolean = false
     fun allowsNightShot(): Boolean = false
     fun lockedZoomRatio(): Float = LOCKED_ZOOM_RATIO

@@ -1,6 +1,8 @@
 package com.example.camui
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
@@ -43,6 +45,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
@@ -167,6 +171,7 @@ internal fun XHalfFilmModeUi(
                     label = "NEAR",
                     icon = "◎",
                     selected = nearestStopIndex(focusFraction, stopFractions) == 0,
+                    enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[0]) },
                     modifier = Modifier.weight(1f)
                 )
@@ -174,6 +179,7 @@ internal fun XHalfFilmModeUi(
                     label = "PORTRAIT",
                     icon = "◉",
                     selected = nearestStopIndex(focusFraction, stopFractions) == 1,
+                    enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[1]) },
                     modifier = Modifier.weight(1f)
                 )
@@ -181,6 +187,7 @@ internal fun XHalfFilmModeUi(
                     label = "GROUP",
                     icon = "●●",
                     selected = nearestStopIndex(focusFraction, stopFractions) == 2,
+                    enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[2]) },
                     modifier = Modifier.weight(1f)
                 )
@@ -188,6 +195,7 @@ internal fun XHalfFilmModeUi(
                     label = "LAND",
                     icon = "⌁",
                     selected = nearestStopIndex(focusFraction, stopFractions) == 3,
+                    enabled = maximumFocusDiopters > 0f,
                     onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[3]) },
                     modifier = Modifier.weight(1f)
                 )
@@ -346,6 +354,7 @@ private fun XHalfAfMfSwitch(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptic = LocalHapticFeedback.current
     Row(
         modifier.clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF2E3433), Color(0xFF151A19))))
@@ -355,15 +364,22 @@ private fun XHalfAfMfSwitch(
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("AF", color = if (!manual) Color.White else Color(0xFF8C9691), fontSize = 11.sp, fontWeight = FontWeight.Black)
-        Box(
+        BoxWithConstraints(
             Modifier.weight(1f).height(30.dp).clip(CircleShape)
                 .background(Color(0xFF0B0E0D))
                 .border(1.dp, Color(0xFF59625F), CircleShape)
-                .clickable(enabled = enabled, onClick = onToggle),
-            contentAlignment = if (manual) Alignment.CenterEnd else Alignment.CenterStart
+                .clickable(enabled = enabled) {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onToggle()
+                }
         ) {
+            val knobX by animateDpAsState(
+                targetValue = if (manual) (maxWidth - 28.dp).coerceAtLeast(2.dp) else 2.dp,
+                animationSpec = androidx.compose.animation.core.tween(180),
+                label = "xhalf-af-mf-knob"
+            )
             Box(
-                Modifier.padding(horizontal = 3.dp).size(25.dp)
+                Modifier.align(Alignment.CenterStart).offset(x = knobX).size(25.dp)
                     .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
                     .background(Brush.verticalGradient(listOf(Color(0xFFD8DDD8), Color(0xFF535B57))))
@@ -379,12 +395,14 @@ private fun XHalfDistanceModeButton(
     label: String,
     icon: String,
     selected: Boolean,
+    enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
         modifier.height(55.dp).clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .background(if (selected) Color(0xFF323A37) else Color(0xFF171D1B))
             .border(1.dp, if (selected) Color(0xFFFFD05E) else Color(0xFF49534E), RoundedCornerShape(8.dp))
             .padding(horizontal = 3.dp, vertical = 3.dp),
@@ -413,6 +431,11 @@ private fun XHalfFilmFocusTrack(
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        val animatedFraction by animateFloatAsState(
+            targetValue = fraction.coerceIn(0f, 1f),
+            animationSpec = androidx.compose.animation.core.tween(170),
+            label = "xhalf-film-focus-stop"
+        )
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
                 .pointerInput(stopFractions, manual) {
@@ -454,7 +477,7 @@ private fun XHalfFilmFocusTrack(
                     drawLine(XHalfPalette.fujiGold, Offset(x, cy - 16.dp.toPx()), Offset(x, cy + 16.dp.toPx()), 1.dp.toPx())
                 }
             }
-            val x = (maxWidth - 56.dp).coerceAtLeast(0.dp) * fraction.coerceIn(0f, 1f)
+            val x = (maxWidth - 56.dp).coerceAtLeast(0.dp) * animatedFraction
             Box(
                 Modifier.align(Alignment.CenterStart).offset(x = x).size(width = 56.dp, height = 48.dp)
                     .shadow(7.dp, RoundedCornerShape(12.dp))

@@ -1,7 +1,13 @@
 package com.example.camui
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -39,6 +45,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -46,7 +53,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -69,6 +75,7 @@ internal fun XHalfTopBar(
     onPlay: () -> Unit,
     onSettings: () -> Unit,
     onExit: () -> Unit,
+    albumThumbnail: ImageBitmap? = null,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -89,9 +96,60 @@ internal fun XHalfTopBar(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             XHalfTopButton("FILM MODE", active = filmMode, modifier = Modifier.widthIn(min = 104.dp), onClick = onFilmMode)
-            XHalfTopButton("PLAY", active = false, modifier = Modifier.widthIn(min = 96.dp), onClick = onPlay)
+            XHalfPlayButton(thumbnail = albumThumbnail, onClick = onPlay)
             XHalfTopButton("SETTING", active = false, modifier = Modifier.widthIn(min = 104.dp), onClick = onSettings)
         }
+    }
+}
+
+@Composable
+private fun XHalfPlayButton(
+    thumbnail: ImageBitmap?,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier.widthIn(min = 96.dp).height(46.dp)
+            .shadow(4.dp, RoundedCornerShape(12.dp), clip = false)
+            .clip(RoundedCornerShape(12.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF4B5050), Color(0xFF252A2B))))
+            .border(1.dp, Color(0xFF9CA6A5).copy(alpha = 0.75f), RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        AnimatedContent(
+            targetState = thumbnail,
+            transitionSpec = {
+                (slideInVertically(tween(240)) { it / 2 } + fadeIn(tween(180))) togetherWith
+                    (slideOutVertically(tween(170)) { -it / 3 } + fadeOut(tween(140)))
+            },
+            label = "xhalf-play-thumbnail"
+        ) { image ->
+            if (image == null) {
+                Box(
+                    Modifier.size(25.dp).clip(RoundedCornerShape(4.dp))
+                        .background(Color(0xFF121717))
+                        .border(1.dp, Color(0xFF737E79), RoundedCornerShape(4.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("▶", color = Color(0xFFDDE3DF), fontSize = 10.sp, fontWeight = FontWeight.Black)
+                }
+            } else {
+                androidx.compose.foundation.Image(
+                    bitmap = image,
+                    contentDescription = "Latest captured photo",
+                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                    modifier = Modifier.size(25.dp).clip(RoundedCornerShape(4.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.85f), RoundedCornerShape(4.dp))
+                )
+            }
+        }
+        Text("PLAY", color = Color(0xFFF2F3EF), fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.55.sp)
+        Box(
+            Modifier.size(8.dp).background(Color(0xFF101212), CircleShape)
+                .border(1.dp, Color(0xFF626A68), CircleShape)
+        )
     }
 }
 
@@ -374,7 +432,6 @@ internal fun XHalfVerticalControl(
         Text(title, color = Color(0xFFD7DEDB), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 7.dp, bottom = 5.dp)) {
             val safe = fraction.coerceIn(0f, 1f)
-            val trackHeight = maxHeight
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f
                 val top = 18.dp.toPx()
@@ -403,7 +460,6 @@ internal fun XHalfVerticalControl(
                 Box(Modifier.width(23.dp).height(6.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.46f)))
             }
             Spacer(Modifier.fillMaxWidth().height(1.dp))
-            androidx.compose.runtime.SideEffect { @Suppress("UNUSED_VARIABLE") val ignored = trackHeight }
         }
         Text(
             valueText,

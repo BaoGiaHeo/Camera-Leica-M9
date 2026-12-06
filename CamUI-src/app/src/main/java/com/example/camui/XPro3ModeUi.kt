@@ -174,7 +174,7 @@ internal fun XPro3ModeUi(
                     fun px(value: Float): Dp = (value * (1288f / 1536f)).dp
                     fun py(value: Float): Dp = (value * (595f / 688f)).dp
                     val previewContainerWidth = px(748f)
-                    val previewContainerHeight = py(552f)
+                    val previewContainerHeight = py(536f)
                     val afReticleSize = py(76f)
                     fun spx(value: Float) = value.sp
                     var hudHidden by remember { mutableStateOf(false) }
@@ -199,8 +199,8 @@ internal fun XPro3ModeUi(
 
         val bodyShape = RoundedCornerShape(34.dp)
         Box(
-            Modifier.offset(px(84f), py(15f))
-                .size(px(884f), py(658f))
+            Modifier.offset(px(79f), py(21f))
+                .size(px(890f), py(636f))
                 .shadow(14.dp, bodyShape, clip = false)
                 .clip(bodyShape)
                 .background(
@@ -218,7 +218,7 @@ internal fun XPro3ModeUi(
         // Separate right leather pod with beveled edge and grain only on this side.
         val leatherPodShape = RoundedCornerShape(22.dp)
         Box(
-            Modifier.offset(px(972f), py(20f)).size(px(554f), py(647f))
+            Modifier.offset(px(972f), py(21f)).size(px(554f), py(636f))
                 .shadow(11.dp, leatherPodShape, clip = false)
                 .clip(leatherPodShape)
                 .background(
@@ -239,7 +239,7 @@ internal fun XPro3ModeUi(
         // Screen bezel: raised outer gray rim and deep black inner frame.
         val outerBezel = RoundedCornerShape(24.dp)
         Box(
-            Modifier.offset(px(104f), py(40f)).size(px(770f), py(574f))
+            Modifier.offset(px(104f), py(46f)).size(px(764f), py(550f))
                 .shadow(8.dp, outerBezel, clip = false)
                 .clip(outerBezel)
                 .background(
@@ -253,7 +253,7 @@ internal fun XPro3ModeUi(
         )
         val innerBezel = RoundedCornerShape(21.dp)
         Box(
-            Modifier.offset(px(110f), py(46f)).size(px(758f), py(562f))
+            Modifier.offset(px(110f), py(52f)).size(px(758f), py(536f))
                 .clip(innerBezel)
                 .background(Brush.verticalGradient(listOf(Color(0xFF020405), Color(0xFF080C0E), Color(0xFF010203))))
                 .border(1.dp, Color(0xFF667177).copy(alpha = 0.34f), innerBezel)
@@ -261,8 +261,8 @@ internal fun XPro3ModeUi(
 
         // Viewfinder dimensions match the reference inner screen.
         Box(
-            Modifier.offset(px(114f), py(50f))
-                .size(px(748f), py(552f))
+            Modifier.offset(px(114f), py(58f))
+                .size(px(748f), py(536f))
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color.Black)
                 .pointerInput(onTapFocus) {
@@ -422,19 +422,8 @@ internal fun XPro3ModeUi(
             albumThumbnail,
             onGallery
         )
-        XProSideFilterButton(
-            modifier = Modifier.offset(px(884f), py(185f)).size(sideKeyWidth, py(126f)),
-            activeFilter = activeFilter,
-            onClick = {
-                if (filterItems.isNotEmpty()) {
-                    val currentIndex = filterItems.indexOfFirst { it.first == activeFilter }
-                    val baseIndex = if (currentIndex < 0) 0 else currentIndex
-                    onFilterSelect(filterItems[(baseIndex + 1).mod(filterItems.size)].first)
-                }
-            }
-        )
         XProGridButton(
-            modifier = Modifier.offset(px(884f), py(325f)).size(sideKeyWidth, py(72f)),
+            modifier = Modifier.offset(px(884f), py(185f)).size(sideKeyWidth, py(98f)),
             enabled = gridVisible,
             onClick = { gridVisible = !gridVisible }
         )
@@ -444,13 +433,13 @@ internal fun XPro3ModeUi(
             onToggle = onInterfaceToggle,
             onSelect = onInterfaceSelect,
             layout = CameraInterfaceSwitcherLayout.STANDARD_COLUMN,
-            modifier = Modifier.offset(px(884f), py(410f)).size(sideKeyWidth, py(152f))
+            modifier = Modifier.offset(px(884f), py(296f)).size(sideKeyWidth, py(208f))
         )
 
         val plateShape = RoundedCornerShape(13.dp)
         Box(
-            Modifier.offset(px(1002f), py(77f))
-                .size(px(491f), py(252f))
+            Modifier.offset(px(1008f), py(79f))
+                .size(px(481f), py(245f))
                 .shadow(9.dp, plateShape, clip = false)
                 .clip(plateShape)
                 .background(
@@ -548,7 +537,7 @@ internal fun XPro3ModeUi(
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            Modifier.fillMaxWidth(),
+                            Modifier.fillMaxWidth().clickable { focusSliderActive = !focusSliderActive },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -586,7 +575,7 @@ internal fun XPro3ModeUi(
 
         // Minimal X-Pro zoom keys keep the original tap and press-and-hold repeat semantics.
         val zoomKeyX = px(1202f)
-        val zoomKeyY = py(348f)
+        val zoomKeyY = py(326f)
         val zoomKeyHeight = py(68f)
         // Keep at least 12 logical device dp between the zoom keys even at minimum scale.
         val zoomKeyGap = maxOf(py(24f), 12.dp / designScale)
@@ -614,19 +603,13 @@ internal fun XPro3ModeUi(
         // Watermark toggle from the X-Pro side control plate.
         XProWatermarkButton(
             enabled = watermarkEnabled,
-            modifier = Modifier.offset(px(1002f), py(390f)).size(px(44f), py(44f)),
+            modifier = Modifier.offset(px(1445f), py(356f)).size(px(42f), py(42f)),
             onClick = {
                 val next = !watermarkEnabled
                 if (WatermarkPreferences.setEnabled(watermarkPrefs, next)) {
                     watermarkEnabled = next
                 }
             }
-        )
-        // Focus slider selector remains independent of the watermark switch.
-        XProFocusModeToggle(
-            active = focusSliderActive,
-            modifier = Modifier.offset(px(1444f), py(356f)).size(px(42f), py(42f)),
-            onClick = { focusSliderActive = !focusSliderActive }
         )
         // Match the default camera shutter's 88% chrome ring and concentric dark center.
         Box(

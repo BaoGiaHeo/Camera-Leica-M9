@@ -1173,6 +1173,7 @@ fun CameraScreen(
     val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
+    var interfaceTransitionIrisVisible by remember { mutableStateOf(false) }
     var interfaceTransitionTextVisible by remember { mutableStateOf(false) }
     var interfaceTransitionTarget by remember { mutableStateOf<CameraInterfaceMode?>(null) }
     LaunchedEffect(selectedCameraInterface) {
@@ -11052,11 +11053,16 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     CameraInterfaceMode.X_HALF_FILM -> "FUJIFILM X HALF FILM"
                     CameraInterfaceMode.STANDARD -> "STANDARD CAMERA"
                 }
-                interfaceTransitionTextVisible = true
-                // Expand the iris before replacing the composable tree. The new interface
-                // is installed while the screen is fully covered, then revealed on retract.
-                delay(if (performanceMode) 170L else 360L)
+                interfaceTransitionTextVisible = false
+                interfaceTransitionIrisVisible = true
+                // Open the radial lens, install the selected layout while the display is
+                // covered, briefly show its title, then retract the iris to reveal it.
+                delay(if (performanceMode) 150L else 305L)
                 selectedCameraInterface = target
+                interfaceTransitionTextVisible = true
+                delay(if (performanceMode) 65L else 120L)
+                interfaceTransitionTextVisible = false
+                interfaceTransitionIrisVisible = false
 
                 if (xHalfModeEnabled) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
@@ -11113,9 +11119,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     }
                 }
 
-                delay(if (performanceMode) 90L else 180L)
-                interfaceTransitionTextVisible = false
-                delay(if (performanceMode) 160L else 360L)
+                delay(if (performanceMode) 170L else 355L)
                 interfaceTransitionMessage = ""
                 interfaceTransitionTarget = null
             }
@@ -11335,6 +11339,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             ) {
                 CameraModeIrisTransition(
                     message = interfaceTransitionMessage,
+                    irisVisible = interfaceTransitionIrisVisible,
                     showTitle = interfaceTransitionTextVisible,
                     performanceMode = performanceMode,
                     modifier = Modifier.fillMaxSize()

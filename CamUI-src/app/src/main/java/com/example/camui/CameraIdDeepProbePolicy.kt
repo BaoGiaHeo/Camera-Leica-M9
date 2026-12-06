@@ -8,7 +8,7 @@ package com.example.camui
  */
 internal object CameraIdDeepProbePolicy {
     const val DEFAULT_FIRST_ID = 0
-    const val DEFAULT_LAST_ID = 511
+    const val DEFAULT_LAST_ID = 127
     private const val MAX_PROBE_COUNT = 4096
 
     val DEFAULT_RANGE: IntRange

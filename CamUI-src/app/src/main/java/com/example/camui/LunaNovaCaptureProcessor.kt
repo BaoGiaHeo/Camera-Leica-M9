@@ -30,6 +30,7 @@ internal object LunaNovaCaptureProcessor {
         context: Context,
         frames: List<File>,
         target: Uri,
+        thermalStatus: Int = 0,
         onProgress: (Int) -> Unit = {}
     ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
         require(frames.size in MINIMUM_FRAMES..REQUIRED_FRAMES) {
@@ -77,19 +78,35 @@ internal object LunaNovaCaptureProcessor {
                     "isoRange=${exposureMetadata.minOf { it.second }}..${exposureMetadata.maxOf { it.second }}"
             )
 
-            val yBytes = ByteArray(width * height)
-            val uBytes = ByteArray((width / 2) * (height / 2))
-            val vBytes = ByteArray(uBytes.size)
-            val yBuffer = ByteBuffer.allocateDirect(yBytes.size).order(ByteOrder.nativeOrder())
-            val uBuffer = ByteBuffer.allocateDirect(uBytes.size).order(ByteOrder.nativeOrder())
-            val vBuffer = ByteBuffer.allocateDirect(vBytes.size).order(ByteOrder.nativeOrder())
-            val pixels = IntArray(width * height)
+            // Keep only reusable row scratch on the managed heap. The old full-frame
+            // IntArray + Y/U/V byte arrays duplicated tens of megabytes per capture.
+            val row0Pixels = IntArray(width)
+            val row1Pixels = IntArray(width)
+            val yRow0 = ByteArray(width)
+            val yRow1 = ByteArray(width)
+            val uRow = ByteArray(width / 2)
+            val vRow = ByteArray(width / 2)
+            val yBuffer = ByteBuffer.allocateDirect(width * height).order(ByteOrder.nativeOrder())
+            val chromaBytes = (width / 2) * (height / 2)
+            val uBuffer = ByteBuffer.allocateDirect(chromaBytes).order(ByteOrder.nativeOrder())
+            val vBuffer = ByteBuffer.allocateDirect(chromaBytes).order(ByteOrder.nativeOrder())
 
+            val availableProcessors = Runtime.getRuntime().availableProcessors()
+            val executionPlan = LunaNovaExecutionPolicy.resolve(availableProcessors, thermalStatus)
             session = LunaNova.nativeCreate(
-                Runtime.getRuntime().availableProcessors().coerceIn(2, 4),
-                2
+                executionPlan.workerCount,
+                executionPlan.maxInFlightTasks
             )
             check(session != 0L) { "Không khởi tạo được Luna Nova native session." }
+            val estimatedNativeFrameBytes =
+                width.toLong() * height.toLong() * 3L / 2L * frames.size
+            Log.i(
+                TAG,
+                "EXECUTION_PLAN cpus=$availableProcessors workers=${executionPlan.workerCount} " +
+                    "maxInFlight=${executionPlan.maxInFlightTasks} thermalStatus=$thermalStatus " +
+                    "frames=${frames.size} source=${width}x${height} " +
+                    "estimatedNativeYuvBytes=$estimatedNativeFrameBytes"
+            )
 
             frames.forEachIndexed { index, file ->
                 val frameBounds = readBounds(file)
@@ -102,14 +119,31 @@ internal object LunaNovaCaptureProcessor {
 
                 val bitmap = decodeFrame(file, width, height)
                 try {
-                    bitmap.getPixels(pixels, 0, width, 0, 0, width, height)
-                    rgbToYuv420(pixels, width, height, yBytes, uBytes, vBytes)
                     yBuffer.clear()
                     uBuffer.clear()
                     vBuffer.clear()
-                    yBuffer.put(yBytes).flip()
-                    uBuffer.put(uBytes).flip()
-                    vBuffer.put(vBytes).flip()
+                    var row = 0
+                    while (row < height) {
+                        bitmap.getPixels(row0Pixels, 0, width, 0, row, width, 1)
+                        bitmap.getPixels(row1Pixels, 0, width, 0, row + 1, width, 1)
+                        LunaNovaYuv420Converter.convertTwoRows(
+                            row0 = row0Pixels,
+                            row1 = row1Pixels,
+                            width = width,
+                            yRow0 = yRow0,
+                            yRow1 = yRow1,
+                            uRow = uRow,
+                            vRow = vRow
+                        )
+                        yBuffer.put(yRow0)
+                        yBuffer.put(yRow1)
+                        uBuffer.put(uRow)
+                        vBuffer.put(vRow)
+                        row += 2
+                    }
+                    yBuffer.flip()
+                    uBuffer.flip()
+                    vBuffer.flip()
 
                     val code = LunaNova.nativeAddFrame(
                         session,
@@ -238,39 +272,4 @@ internal object LunaNovaCaptureProcessor {
         return cropped
     }
 
-    private fun rgbToYuv420(
-        pixels: IntArray,
-        width: Int,
-        height: Int,
-        yPlane: ByteArray,
-        uPlane: ByteArray,
-        vPlane: ByteArray
-    ) {
-        var yIndex = 0
-        var uvIndex = 0
-        for (row in 0 until height step 2) {
-            val row0 = row * width
-            val row1 = row0 + width
-            for (column in 0 until width step 2) {
-                var uSum = 0
-                var vSum = 0
-                for (dy in 0..1) {
-                    val rowOffset = if (dy == 0) row0 else row1
-                    for (dx in 0..1) {
-                        val color = pixels[rowOffset + column + dx]
-                        val red = (color shr 16) and 0xff
-                        val green = (color shr 8) and 0xff
-                        val blue = color and 0xff
-                        yPlane[yIndex++] =
-                            ((77 * red + 150 * green + 29 * blue + 128) shr 8).coerceIn(0, 255).toByte()
-                        uSum += (128 + ((-43 * red - 85 * green + 128 * blue) shr 8)).coerceIn(0, 255)
-                        vSum += (128 + ((128 * red - 107 * green - 21 * blue) shr 8)).coerceIn(0, 255)
-                    }
-                }
-                uPlane[uvIndex] = (uSum / 4).toByte()
-                vPlane[uvIndex] = (vSum / 4).toByte()
-                uvIndex++
-            }
-        }
-    }
 }

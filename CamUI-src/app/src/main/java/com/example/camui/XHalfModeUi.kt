@@ -9,6 +9,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,6 +41,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -326,7 +328,17 @@ private fun XHalfClassicModeUi(
                             .clip(RoundedCornerShape(9.dp)).background(Color.Black)
                             .border(6.dp, Color(0xFF090C0D), RoundedCornerShape(9.dp)).padding(2.dp)
                     ) {
-                        Box(Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))) {
+                        Box(
+                            Modifier.fillMaxSize().clip(RoundedCornerShape(5.dp))
+                                .pointerInput(onTapFocus) {
+                                    detectTapGestures { point ->
+                                        onTapFocus(
+                                            (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                            (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                        )
+                                    }
+                                }
+                        ) {
                             preview()
                             var showGrid by remember { mutableStateOf(true) }
                             if (showGrid) XHalfGridOverlay(Modifier.fillMaxSize())

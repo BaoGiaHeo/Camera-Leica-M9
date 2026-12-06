@@ -194,8 +194,12 @@ object NightShotProcessor {
                             frameCaptureExecutor,
                             object : ImageCapture.OnImageCapturedCallback() {
                                 override fun onCaptureSuccess(image: ImageProxy) {
-                                    val timestampNanos = image.imageInfo.timestamp
-                                    val rotationDegrees = normalizedRotationOverride ?: image.imageInfo.rotationDegrees
+                                    // Snapshot every ImageInfo field before closing the reader buffer.
+                                    // ImageProxy implementations may reject metadata access after close().
+                                    val imageInfo = image.imageInfo
+                                    val timestampNanos = imageInfo.timestamp
+                                    val cameraXRotationDegrees = imageInfo.rotationDegrees
+                                    val rotationDegrees = normalizedRotationOverride ?: cameraXRotationDegrees
                                     val jpegBytes = runCatching {
                                         val plane = image.planes.firstOrNull()
                                             ?: error("Captured JPEG has no image plane")
@@ -205,10 +209,10 @@ object NightShotProcessor {
                                         Log.e(TAG, "Could not copy captured ImageProxy bytes", it)
                                     }.getOrNull()
                                     // Copy the compressed JPEG, then release the camera buffer immediately.
-                                    // Disk I/O and EXIF staging are deferred until the whole multi-frame burst ends.
+                                    // Do not read ImageProxy or ImageInfo again after this point.
                                     runCatching { image.close() }
                                     val validJpeg = jpegBytes?.takeIf { it.isNotEmpty() }
-                                    Log.i(TAG, "Stack frame rotationDegrees=$rotationDegrees cameraX=${image.imageInfo.rotationDegrees} explicitOverride=${normalizedRotationOverride != null}")
+                                    Log.i(TAG, "Stack frame rotationDegrees=$rotationDegrees cameraX=$cameraXRotationDegrees explicitOverride=${normalizedRotationOverride != null}")
                                     if (continuation.isActive) {
                                         continuation.resume(
                                             NightShotFrameCaptureResult(

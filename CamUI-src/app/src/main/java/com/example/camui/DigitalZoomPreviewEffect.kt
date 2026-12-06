@@ -88,7 +88,11 @@ internal class DigitalZoomPreviewEffect {
     }
 
     private fun canUseGpuPath(view: View): Boolean =
-        Build.VERSION.SDK_INT >= 33 && runtimeShader != null && renderEffect != null &&
+        // Android 17 / API 37 preview rendering can produce a black TextureView when
+        // chained RuntimeShader RenderEffects are applied to CameraX PreviewView.
+        // Keep that OS on the stable View transform path; saved photos still use the
+        // full-resolution Lanczos processor and camera zoom remains unchanged.
+        Build.VERSION.SDK_INT in 33..36 && runtimeShader != null && renderEffect != null &&
             view.width > 0 && view.height > 0
 
     private fun currentMode(view: View): String = when {

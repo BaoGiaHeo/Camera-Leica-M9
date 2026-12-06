@@ -10538,7 +10538,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 }
             }
             val cameraUiState = CameraUiState(
-                ss = cameraUiShutterText,
+                ss = if (xHalfFilmModeEnabled) "AUTO" else cameraUiShutterText,
                 activeFilterId = activeFilter,
                 filterExpanded = filterDialogVisible,
                 filterRows = camera310FilterPresets,
@@ -10555,8 +10555,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 cameraSummary = cameraStatusLines,
                 fNumber = (apertureValue.takeIf { it > 0f } ?: activeCameraDetails?.apertures?.minOrNull())
                     ?.let { "F%.1f".format(Locale.US, it) } ?: "F--",
-                iso = cameraUiIsoText,
-                kelvin = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
+                iso = if (xHalfFilmModeEnabled) "AUTO" else cameraUiIsoText,
+                kelvin = if (xHalfFilmModeEnabled || !manualColorTempEnabled) "AUTO" else "${manualColorTemp}K",
                 ev = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                 evMin = uiEvMin,
                 evMax = uiEvMax,

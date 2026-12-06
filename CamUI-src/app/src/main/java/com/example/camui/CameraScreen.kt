@@ -1168,7 +1168,7 @@ fun CameraScreen(
             .putBoolean("half_mode_enabled", false)
             .apply()
     }
-    var zoomSel by remember { mutableFloatStateOf(appPrefs.getFloat("camera_zoom_ratio", 1f)) }
+    var zoomSel by remember { mutableFloatStateOf(if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio() else appPrefs.getFloat("camera_zoom_ratio", 1f)) }
     // Only CameraX-openable public camera IDs are candidates for independent tele routing.
     var zoomPreferredCameraId by remember { mutableStateOf<String?>(null) }
     var zoomDefaultCameraId by remember { mutableStateOf<String?>(null) }
@@ -1204,6 +1204,21 @@ fun CameraScreen(
     val zoomSliderCommitJob = remember { arrayOfNulls<kotlinx.coroutines.Job>(1) }
     LaunchedEffect(actualZoomRatio) {
         zoomBarDrawRatio.floatValue = actualZoomRatio
+    }
+
+    LaunchedEffect(xHalfModeEnabled, camera) {
+        if (!xHalfModeEnabled) return@LaunchedEffect
+        val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+        zoomPreferredCameraId = null
+        zoomSel = lockedZoom
+        zoomBarDrawRatio.floatValue = lockedZoom
+        actualZoomRatio = lockedZoom
+        digitalZoomCropScale = lockedZoom
+        zoomRestorePending = false
+        zoomInteractionGeneration[0]++
+        appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
+        runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+            .onFailure { android.util.Log.w("FUJI_XHALF", "Could not apply fixed 1x CameraX zoom", it) }
     }
     var zoomButtonsSwapped by remember {
         mutableStateOf(appPrefs.getString("zoom_buttons_mode", "standard") == "swapped")
@@ -1994,6 +2009,22 @@ fun CameraScreen(
         mutableStateOf(appPrefs.getString("nightshot_mode", "off") ?: "off")
     }
 
+    LaunchedEffect(xHalfModeEnabled, lunaNovaMode, nightShotMode) {
+        if (!xHalfModeEnabled) return@LaunchedEffect
+        showLunaNova = false
+        nightShotTonePadVisible = false
+        val editor = appPrefs.edit()
+        if (lunaNovaMode != LunaNovaCapturePolicy.MODE_OFF && !XHalfModePolicy.allowsNovaOne()) {
+            lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
+            editor.putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+        }
+        if (nightShotMode != "off" && !XHalfModePolicy.allowsNightShot()) {
+            nightShotMode = "off"
+            editor.putString("nightshot_mode", "off")
+        }
+        editor.apply()
+    }
+
     LaunchedEffect(xHalfModeEnabled, activeFilter, xHalfFilterPresets) {
         if (xHalfModeEnabled && xHalfFilterPresets.none { it.first == activeFilter }) {
             activeFilter = "None"
@@ -2184,12 +2215,18 @@ fun CameraScreen(
             }
         }
     }
-    LaunchedEffect(zoomSel) {
+    LaunchedEffect(zoomSel, xHalfModeEnabled) {
+        val persistedZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio() else zoomSel
+        if (xHalfModeEnabled && zoomSel != persistedZoom) zoomSel = persistedZoom
         delay(250)
-        appPrefs.edit().putFloat("camera_zoom_ratio", zoomSel).apply()
+        appPrefs.edit().putFloat("camera_zoom_ratio", persistedZoom).apply()
     }
 
-    LaunchedEffect(camera, cameraBindGeneration, zoomRestoreBindGeneration, zoomRestorePending) {
+    LaunchedEffect(camera, cameraBindGeneration, zoomRestoreBindGeneration, zoomRestorePending, xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            zoomRestorePending = false
+            return@LaunchedEffect
+        }
         val active = camera ?: return@LaunchedEffect
         if (!zoomRestorePending || zoomRestoreBindGeneration != cameraBindGeneration) return@LaunchedEffect
         val expected = zoomRestoreExpectedCameraRatio
@@ -2237,7 +2274,14 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(zoomFromCaptureResult, zoomSel, zoomBarDrawRatio.floatValue, cameraBindGeneration) {
+    LaunchedEffect(zoomFromCaptureResult, zoomSel, zoomBarDrawRatio.floatValue, cameraBindGeneration, xHalfModeEnabled) {
+        if (xHalfModeEnabled) {
+            val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+            digitalZoomCropScale = lockedZoom
+            actualZoomRatio = lockedZoom
+            zoomBarDrawRatio.floatValue = lockedZoom
+            return@LaunchedEffect
+        }
         val observed = zoomFromCaptureResult
         if (!observed.isFinite() || camera == null || zoomRestorePending) return@LaunchedEffect
 
@@ -2727,7 +2771,7 @@ fun CameraScreen(
         nativeImageProcessingEnabled, livePhotoEnabled, lunaNovaMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        zoomPreferredCameraId, deepCameraRebindToken
+        zoomPreferredCameraId, deepCameraRebindToken, xHalfModeEnabled
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request
@@ -2874,14 +2918,19 @@ fun CameraScreen(
                     physical = emptyList(),
                     inventory = discoveredCamera2
                 ).mainEquivalent35Mm ?: defaultDetails?.eq35Mm
-                val savedRoute = resolveIndependentZoomCameraRoute(
-                    requestedTotalZoomRatio = zoomSel,
-                    defaultCameraId = defaultCameraId,
-                    mainEquivalent35Mm = mainEquivalent,
-                    availableLenses = accessibleBackLenses,
-                    activeCameraId = zoomPreferredCameraId ?: defaultCameraId
-                )
-                val desiredSavedCameraId = savedRoute?.cameraId?.takeIf { it != defaultCameraId }
+                val savedRoute = if (xHalfModeEnabled) {
+                    null
+                } else {
+                    resolveIndependentZoomCameraRoute(
+                        requestedTotalZoomRatio = zoomSel,
+                        defaultCameraId = defaultCameraId,
+                        mainEquivalent35Mm = mainEquivalent,
+                        availableLenses = accessibleBackLenses,
+                        activeCameraId = zoomPreferredCameraId ?: defaultCameraId
+                    )
+                }
+                val desiredSavedCameraId = if (xHalfModeEnabled) null
+                    else savedRoute?.cameraId?.takeIf { it != defaultCameraId }
                 if (desiredSavedCameraId != zoomPreferredCameraId) {
                     // Re-enter this bind effect with the correct public tele camera selected.
                     zoomPreferredCameraId = desiredSavedCameraId
@@ -2893,7 +2942,7 @@ fun CameraScreen(
                 }
             }
 
-            val preferredCameraSelector = zoomPreferredCameraId
+            val preferredCameraSelector = (if (xHalfModeEnabled) null else zoomPreferredCameraId)
                 ?.takeIf { preferredId -> provider.availableCameraInfos.any { info ->
                     runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }.getOrDefault(false)
                 } }
@@ -4257,7 +4306,8 @@ fun CameraScreen(
                 boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
                 evIndex = appPrefs.getInt("pro_ev_index", 0)
                 val zoomStateOnBind = bound.cameraInfo.zoomState.value
-                val savedZoom = appPrefs.getFloat("camera_zoom_ratio", 1f)
+                val savedZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio()
+                    else appPrefs.getFloat("camera_zoom_ratio", 1f)
                 val cameraXZoomMaximum = zoomStateOnBind?.maxZoomRatio ?: 1f
                 val zoomAssessment = Camera2Info.opticalZoomAssessment(activeCameraDetails, activePhysicalCameraDetails, camera2Inventory)
                 val cameraReportedZoomMaximum = Camera2Info.cameraReportedZoomMax(activeCameraDetails, cameraXZoomMaximum)
@@ -4302,8 +4352,8 @@ fun CameraScreen(
                     ?: restoredPlan.cameraControlZoomRatio
                 val restoredCropRatio = restoredLensRoute?.digitalCropRatio
                     ?: restoredPlan.digitalCropRatio
-                val restoredZoom = restoredLensRoute?.effectiveTotalZoomRatio
-                    ?: restoredPlan.effectiveZoomRatio
+                val restoredZoom = if (xHalfModeEnabled) XHalfModePolicy.lockedZoomRatio()
+                    else restoredLensRoute?.effectiveTotalZoomRatio ?: restoredPlan.effectiveZoomRatio
                 zoomSel = restoredZoom
                 zoomBarDrawRatio.floatValue = restoredZoom
                 actualZoomRatio = restoredZoom
@@ -7644,6 +7694,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
     val zoomHoldTimingNanos = remember { LongArray(2) }
     fun queueZoomHoldFrame(direction: Int, minimumZoom: Float, maximumZoom: Float) {
+        if (xHalfModeEnabled) {
+            val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+            zoomSel = lockedZoom
+            zoomBarDrawRatio.floatValue = lockedZoom
+            actualZoomRatio = lockedZoom
+            digitalZoomCropScale = lockedZoom
+            return
+        }
         val now = SystemClock.elapsedRealtimeNanos()
         val previous = zoomHoldTimingNanos[0]
         // Camera commands are coalesced at 30 Hz below; avoid doing duplicate
@@ -7693,6 +7751,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         requestedTotalZoom: Float,
         active: androidx.camera.core.Camera
     ): Pair<ZoomCameraLensRoute?, Boolean> {
+        if (xHalfModeEnabled) {
+            runCatching { active.cameraControl.setZoomRatio(XHalfModePolicy.lockedZoomRatio()) }
+            return null to true
+        }
         if (front) return null to true
         val assessment = Camera2Info.opticalZoomAssessment(
             activeCameraDetails,
@@ -7814,7 +7876,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val zoomBarDetailsState = rememberUpdatedState(activeCameraDetails)
     val zoomBarPhysicalDetailsState = rememberUpdatedState(activePhysicalCameraDetails)
     val zoomBarInventoryState = rememberUpdatedState(camera2Inventory)
-    LaunchedEffect(zoomBarRequests) {
+    LaunchedEffect(zoomBarRequests, xHalfModeEnabled) {
         var lastZoomCameraCommandNs = 0L
         for (firstRequest in zoomBarRequests) {
             // Coalesce pointer movement and limit hardware zoom requests to 30Hz.
@@ -7827,6 +7889,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             while (true) {
                 val pending = zoomBarRequests.tryReceive().getOrNull() ?: break
                 latestRequest = pending
+            }
+            if (xHalfModeEnabled) {
+                val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                runCatching { zoomBarCameraState.value?.cameraControl?.setZoomRatio(lockedZoom) }
+                zoomSel = lockedZoom
+                actualZoomRatio = lockedZoom
+                digitalZoomCropScale = lockedZoom
+                zoomBarDrawRatio.floatValue = lockedZoom
+                appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
+                lastZoomCameraCommandNs = SystemClock.elapsedRealtimeNanos()
+                continue
             }
             val activeCamera = zoomBarCameraState.value ?: continue
             val cameraZoomState = activeCamera.cameraInfo.zoomState.value ?: continue
@@ -10280,6 +10353,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
+                if (xHalfModeEnabled) {
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    return
+                }
                 beginZoomBarInteraction()
                 zoomInteractionGeneration[0]++
                 val target = rawTarget.coerceIn(uiMinZoom, uiMaxZoom)
@@ -10299,6 +10381,15 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val continuousZoomFilteredLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
 
             fun applyContinuousZoomDelta(delta: Float) {
+                if (xHalfModeEnabled) {
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    return
+                }
                 if (!delta.isFinite() || kotlin.math.abs(delta) < 0.00001f) return
                 val activeCamera = camera
                 val cameraZoomState = activeCamera?.cameraInfo?.zoomState?.value
@@ -10742,11 +10833,24 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     .apply()
 
                 if (xHalfModeEnabled) {
-                    zoomSel = 1f
+                    val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+                    zoomSel = lockedZoom
                     zoomPreferredCameraId = null
-                    appPrefs.edit().putFloat("camera_zoom_ratio", 1f).apply()
-                    runCatching { camera?.cameraControl?.setZoomRatio(1f) }
-                    runCatching { digitalZoomPreviewEffect.updateCropScale(previewView, 1f) }
+                    zoomBarDrawRatio.floatValue = lockedZoom
+                    actualZoomRatio = lockedZoom
+                    digitalZoomCropScale = lockedZoom
+                    zoomRestorePending = false
+                    runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+                    runCatching { digitalZoomPreviewEffect.updateCropScale(previewView, lockedZoom) }
+                    lunaNovaMode = LunaNovaCapturePolicy.MODE_OFF
+                    nightShotMode = "off"
+                    nightShotTonePadVisible = false
+                    showLunaNova = false
+                    appPrefs.edit()
+                        .putFloat("camera_zoom_ratio", lockedZoom)
+                        .putString("lunanova_mode", LunaNovaCapturePolicy.MODE_OFF)
+                        .putString("nightshot_mode", "off")
+                        .apply()
                 }
 
                 showLunaNova = false
@@ -10891,16 +10995,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     statsLines = cameraUiState.cameraSummary,
                     activeFilter = activeFilter,
                     filterItems = xHalfFilterPresets,
-                    novaSelected = lunaNovaMode == LunaNovaCapturePolicy.MODE_NOVA_1,
-                    onNovaClick = {
-                        if (livePhotoEnabled) {
-                            localizedToast(context, "Vui lòng tắt Live Photo trước khi mở Luna Nova 1.", Toast.LENGTH_LONG).show()
-                        } else if (nightShotMode != "off") {
-                            localizedToast(context, "Hãy tắt Night Shot trước khi chọn Luna Nova 1.", Toast.LENGTH_LONG).show()
-                        } else {
-                            showLunaNova = true
-                        }
-                    },
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
                     onGallery = { cameraUiActions.onAlbum() },

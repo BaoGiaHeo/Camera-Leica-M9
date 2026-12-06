@@ -1,6 +1,5 @@
 package com.example.camui
 
-import android.graphics.Typeface
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -70,7 +69,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -139,11 +137,9 @@ internal fun XPro3ModeUi(
         // Scaling the local density keeps dp geometry and sp typography proportional on each device.
         val baseDensity = LocalDensity.current
         val uiContext = LocalContext.current
-        // Request the system Arial family. Devices without Arial resolve this to their
-        // closest sans-serif system face; no unlicensed font file is bundled.
-        val xProUiFont = remember(uiContext) {
-            FontFamily(Typeface.create("Arial", Typeface.NORMAL))
-        }
+        // Use the locally bundled HTML-reference condensed family instead of a
+        // platform fallback so typography stays consistent across device vendors.
+        val xProUiFont = FujiHtmlTypography.condensed
         val configuration = LocalConfiguration.current
         val adaptiveScale = remember(maxWidth, maxHeight, configuration.smallestScreenWidthDp, configuration.densityDpi) {
             CameraUiAdaptiveScalePolicy.calculate(

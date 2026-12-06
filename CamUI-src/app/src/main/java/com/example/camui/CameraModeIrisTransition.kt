@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.sp
 @Composable
 internal fun CameraModeIrisTransition(
     message: String,
+    irisVisible: Boolean,
     showTitle: Boolean,
     performanceMode: Boolean,
     modifier: Modifier = Modifier
@@ -46,7 +47,7 @@ internal fun CameraModeIrisTransition(
         else -> 360
     }
     val irisScale = animateFloatAsState(
-        targetValue = if (showTitle) 1.16f else 0f,
+        targetValue = if (irisVisible) 1.16f else 0f,
         animationSpec = if (reducedMotion) {
             tween(1)
         } else if (showTitle) {

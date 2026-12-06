@@ -78,6 +78,67 @@ android {
     }
 }
 
+// The full licensed archive is embedded as one uncompressed APK asset. Keeping the
+// original ZIP intact guarantees that recipes, watermark templates, model weights,
+// vendor .so files, parameter binaries, fonts and provenance files are not omitted.
+val fullLicensedCameraPack = layout.projectDirectory
+    .file("src/main/assets/licensed_camera_asset_pack.zip").asFile
+val requireFullLicensedCameraPack = providers.gradleProperty("requireCompleteLicensedPack")
+    .map { it.toBoolean() }
+    .orElse(false)
+val verifyFullLicensedCameraPack = tasks.register("verifyFullLicensedCameraPack") {
+    inputs.file(fullLicensedCameraPack)
+    doLast {
+        if (!fullLicensedCameraPack.isFile) {
+            check(!requireFullLicensedCameraPack.get()) {
+                "The complete licensed camera archive is required but missing: ${fullLicensedCameraPack.absolutePath}"
+            }
+            logger.warn(
+                "FULL_LICENSED_CAMERA_PACK=not-present; this is a source/test build, not the bundled-asset APK."
+            )
+            return@doLast
+        }
+
+        check(fullLicensedCameraPack.length() == 327_959_186L) {
+            "Complete camera asset archive size mismatch: ${fullLicensedCameraPack.length()} bytes."
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        fullLicensedCameraPack.inputStream().buffered().use { input ->
+            val buffer = ByteArray(1024 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                if (count > 0) digest.update(buffer, 0, count)
+            }
+        }
+        val sha256 = digest.digest().joinToString("") { byte ->
+            "%02x".format(byte.toInt() and 0xFF)
+        }
+        check(sha256 == "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0") {
+            "Complete licensed camera archive SHA-256 mismatch."
+        }
+
+        java.util.zip.ZipFile(fullLicensedCameraPack).use { archive ->
+            check(archive.size() == 2397) {
+                "Complete licensed archive must contain 2,397 entries; found ${archive.size()}."
+            }
+            val roots = mutableSetOf<String>()
+            val entries = archive.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                entry.name.substringBefore('/').takeIf { it.isNotBlank() }?.let(roots::add)
+            }
+            check(roots.containsAll(setOf("1_LUT", "2_BO_LOC", "3_XU_LY_BO_LOC", "4_WATERMARK"))) {
+                "Complete licensed archive is missing one or more source groups: $roots"
+            }
+        }
+        logger.lifecycle(
+            "FULL_LICENSED_CAMERA_PACK=verified bytes=${fullLicensedCameraPack.length()} " +
+                "entries=2397 sha256=$sha256"
+        )
+    }
+}
+
 // Extract the bundled Luna Nova native sources before AGP configures CMake.
 // The archive is base64 text so the source payload remains UTF-8 in Git.
 val lunaNovaArchive = layout.projectDirectory.file(
@@ -2299,7 +2360,13 @@ val generateFuji310ShutterAudio = tasks.register("generateFuji310ShutterAudio") 
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(generateKk7FontResource, downloadSairaFontResources, generateFuji310ShutterAudio, generateFuji320ReferenceUi)
+    dependsOn(
+        generateKk7FontResource,
+        downloadSairaFontResources,
+        generateFuji310ShutterAudio,
+        generateFuji320ReferenceUi,
+        verifyFullLicensedCameraPack
+    )
 }
 
 kotlin {

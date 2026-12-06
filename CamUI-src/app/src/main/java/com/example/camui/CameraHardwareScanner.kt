@@ -92,6 +92,7 @@ object CameraHardwareScanner {
         // three independent ID enumerators racing the camera service or disagreeing on IDs.
         val sharedScan = CameraEnumerator.scanDetailed(context, numericProbeRange)
         val publicIds = sharedScan.publicIds
+        val publicIdSet = publicIds.toSet()
         val publicListError = sharedScan.publicListError
         val unreadableIds = linkedSetOf<String>().apply { addAll(sharedScan.unreadableIds) }
         val rawEntries = sharedScan.cameras.map { entry ->

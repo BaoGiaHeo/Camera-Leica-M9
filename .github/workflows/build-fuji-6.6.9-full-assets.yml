@@ -1,0 +1,132 @@
+name: Build Fujifilm Mode 6.6.9 FULL ASSETS
+
+on:
+  push:
+    branches:
+      - fuji-6.6.9-staged-work
+    paths:
+      - 'CamUI-src/app/build.gradle.kts'
+      - 'CamUI-src/app/src/main/java/com/example/camui/**'
+      - '.github/workflows/build-fuji-6.6.9-full-assets.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuji-6.6.9-full-assets
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and verify complete asset APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout isolated 6.6.9 staging branch
+        uses: actions/checkout@v4
+        with:
+          ref: fuji-6.6.9-staged-work
+
+      - name: Download the original complete resource archive from GitHub Release
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p CamUI-src/app/src/main/assets
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-6.6.9-full-assets/loc_lut_watermark.zip" \
+            --output CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip
+          test "$(stat -c %s CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip)" = "327959186"
+          echo "Original licensed asset archive:"
+          sha256sum CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip
+          test "$(sha256sum CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip | cut -d ' ' -f1)" = \
+            "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android platform, build tools, NDK and CMake
+        run: |
+          yes | sdkmanager --licenses --channel=3 >/dev/null
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1" \
+            --channel=3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build native libraries, run tests and assemble the full-asset APK
+        working-directory: CamUI-src
+        run: |
+          gradle :app:externalNativeBuildDebug :app:testDebugUnitTest \
+            :app:compileDebugAndroidTestKotlin :app:assembleDebug \
+            -PrequireCompleteLicensedPack=true --stacktrace
+
+      - name: Verify app version and complete archive bytes inside the APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
+          grep -F "versionCode='69' versionName='6.6.9 HOTFIX'" apk-badging.txt
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_STORED
+          import hashlib
+
+          apk = Path("CamUI-src/app/build/outputs/apk/debug/app-debug.apk")
+          member = "assets/licensed_camera_asset_pack.zip"
+          expected_size = 327_959_186
+          expected_sha = "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
+          with ZipFile(apk) as package:
+              info = package.getinfo(member)
+              assert info.file_size == expected_size, info.file_size
+              assert info.compress_type == ZIP_STORED, info.compress_type
+              digest = hashlib.sha256()
+              with package.open(member) as stream:
+                  while True:
+                      chunk = stream.read(1024 * 1024)
+                      if not chunk:
+                          break
+                      digest.update(chunk)
+              actual = digest.hexdigest()
+              assert actual == expected_sha, actual
+          apk_size = apk.stat().st_size
+          print(f"APK_BUNDLED_FULL_ASSET_PASS size={expected_size} sha256={actual}")
+          print(f"APK_SIZE_BYTES={apk_size}")
+          Path("apk-asset-verification.txt").write_text(
+              f"member={member}\\nsize={expected_size}\\nsha256={actual}\\n",
+              encoding="utf-8"
+          )
+          Path("apk-size.txt").write_text(f"{apk_size}\\n", encoding="ascii")
+          PY
+          sha256sum "$APK" | tee apk-sha256.txt
+
+      - name: Upload installable full-asset APK and verification reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: FujiFilm-Mode-6.6.9-FULL-ASSETS
+          path: |
+            CamUI-src/app/build/outputs/apk/debug/app-debug.apk
+            apk-badging.txt
+            apk-asset-verification.txt
+            apk-sha256.txt
+            apk-size.txt
+          if-no-files-found: error
+          retention-days: 14

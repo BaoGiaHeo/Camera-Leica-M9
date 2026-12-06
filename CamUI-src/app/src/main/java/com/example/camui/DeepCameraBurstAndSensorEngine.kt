@@ -879,7 +879,6 @@ class UltraFastBurstEngine(private val context: Context) {
         requestedWindowMs: Long,
         preferHighFpsOverMaxRes: Boolean = false
     ): BurstFeasibilityPlan {
-        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val c = CameraEnumerator.characteristics(context, cameraId)
             ?: error("Không đọc được CameraCharacteristics của $cameraId")
         val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)

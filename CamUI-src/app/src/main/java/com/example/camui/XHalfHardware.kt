@@ -431,7 +431,34 @@ internal fun XHalfVerticalControl(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(title, color = Color(0xFFD7DEDB), fontSize = 10.sp, fontWeight = FontWeight.Black, letterSpacing = 0.8.sp)
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(top = 7.dp, bottom = 5.dp)) {
+        BoxWithConstraints(
+            Modifier.weight(1f).fillMaxWidth().padding(top = 7.dp, bottom = 5.dp)
+                .pointerInput(onValueChange, onFinished) {
+                    fun fractionAt(y: Float): Float {
+                        val top = 18.dp.toPx()
+                        val bottom = (size.height - 18.dp.toPx()).coerceAtLeast(top + 1f)
+                        return ((bottom - y) / (bottom - top)).coerceIn(0f, 1f)
+                    }
+                    detectTapGestures { point ->
+                        onValueChange(fractionAt(point.y))
+                        onFinished()
+                    }
+                }
+                .pointerInput(onValueChange, onFinished) {
+                    fun fractionAt(y: Float): Float {
+                        val top = 18.dp.toPx()
+                        val bottom = (size.height - 18.dp.toPx()).coerceAtLeast(top + 1f)
+                        return ((bottom - y) / (bottom - top)).coerceIn(0f, 1f)
+                    }
+                    detectDragGestures(
+                        onDragEnd = onFinished,
+                        onDragCancel = onFinished
+                    ) { change, _ ->
+                        onValueChange(fractionAt(change.position.y))
+                        change.consume()
+                    }
+                }
+        ) {
             val safe = fraction.coerceIn(0f, 1f)
             Canvas(Modifier.fillMaxSize()) {
                 val cx = size.width / 2f

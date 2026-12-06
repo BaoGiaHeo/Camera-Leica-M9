@@ -22,6 +22,7 @@ import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.IdentityHashMap
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.max
@@ -567,7 +568,8 @@ internal object LicensedWatermarkRenderer {
         val sourceWidth: Int,
         val sourceHeight: Int,
         val fontStyleCache: MutableMap<String, FontStyle> = HashMap(),
-        val imageBoundsCache: MutableMap<String, Pair<Int, Int>> = HashMap()
+        val imageBoundsCache: MutableMap<String, Pair<Int, Int>> = HashMap(),
+        val nodeMeasureCache: IdentityHashMap<JSONObject, MutableMap<Long, NodeSize>> = IdentityHashMap()
     )
 
     private fun measureNode(
@@ -576,7 +578,13 @@ internal object LicensedWatermarkRenderer {
         maxWidth: Float,
         maxHeight: Float
     ): NodeSize {
-        return when (node.optString("type")) {
+        // The same immutable JSON nodes can be measured repeatedly while laying out and drawing
+        // a template. Cache by object identity and parent bounds to avoid repeated Paint metrics
+        // and recursive subtree walks during final watermark composition.
+        val boundsKey = (maxWidth.toBits().toLong() shl 32) xor (maxHeight.toBits().toLong() and 0xffffffffL)
+        val nodeCache = document.nodeMeasureCache.getOrPut(node) { HashMap() }
+        nodeCache[boundsKey]?.let { return it }
+        val measured = when (node.optString("type")) {
             "ImageView" -> measureImage(document, node)
             "TextView" -> measureText(document, node, maxWidth, maxHeight)
             "Layout" -> {
@@ -623,6 +631,8 @@ internal object LicensedWatermarkRenderer {
             }
             else -> NodeSize(0f, 0f)
         }
+        nodeCache[boundsKey] = measured
+        return measured
     }
 
     private fun measureImage(document: Document, node: JSONObject): NodeSize {

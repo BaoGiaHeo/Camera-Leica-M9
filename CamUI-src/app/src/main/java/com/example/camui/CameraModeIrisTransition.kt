@@ -50,7 +50,7 @@ internal fun CameraModeIrisTransition(
         targetValue = if (irisVisible) 1.16f else 0f,
         animationSpec = if (reducedMotion) {
             tween(1)
-        } else if (showTitle) {
+        } else if (irisVisible) {
             tween(duration, easing = FastOutSlowInEasing)
         } else {
             tween(if (performanceMode) 150 else 350, easing = FastOutSlowInEasing)

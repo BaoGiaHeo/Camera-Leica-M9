@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -107,8 +108,14 @@ internal fun XHalfFilmModeUi(
             Modifier.weight(0.42f).fillMaxHeight(),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.fillMaxHeight().aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val viewfinderWidth = minOf(
+                    maxWidth,
+                    maxHeight * XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
+                )
+                val viewfinderHeight = viewfinderWidth / XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
+                Box(
+                    Modifier.width(viewfinderWidth).height(viewfinderHeight)
                     .shadow(12.dp, RoundedCornerShape(12.dp), clip = false)
                     .clip(RoundedCornerShape(12.dp))
                     .background(Color.Black)
@@ -140,6 +147,7 @@ internal fun XHalfFilmModeUi(
                             letterSpacing = 0.7.sp
                         )
                     }
+                }
                 }
             }
         }

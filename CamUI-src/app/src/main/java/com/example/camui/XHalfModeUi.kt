@@ -329,8 +329,13 @@ private fun XHalfClassicModeUi(
         Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(0.46f).fillMaxHeight(), contentAlignment = Alignment.Center) {
                 BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    val viewfinderWidth = minOf(
+                        maxWidth,
+                        maxHeight * XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
+                    )
+                    val viewfinderHeight = viewfinderWidth / XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
                     Box(
-                        Modifier.fillMaxHeight().aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
+                        Modifier.width(viewfinderWidth).height(viewfinderHeight)
                             .shadow(13.dp, RoundedCornerShape(9.dp), clip = false)
                             .clip(RoundedCornerShape(9.dp)).background(Color.Black)
                             .border(6.dp, Color(0xFF090C0D), RoundedCornerShape(9.dp)).padding(2.dp)

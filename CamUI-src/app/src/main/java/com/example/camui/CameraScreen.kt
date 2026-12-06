@@ -7722,7 +7722,40 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         processingProgress = 0
                         // releaseStackCaptureLocks() restores only temporary stack locks.
                         // Preserve persistent Camera2 controls and the current zoom on errors.
-                        localizedToast(context, "Lỗi chụp ảnh: ${exception.message}", Toast.LENGTH_LONG).show()
+                        val captureErrorText = exception.message ?: exception.javaClass.simpleName
+                        val cameraGraphClosed = captureErrorText.contains("closed", ignoreCase = true) &&
+                            (captureErrorText.contains("graph", ignoreCase = true) ||
+                                captureErrorText.contains("session", ignoreCase = true))
+                        CrashContextDiagnostics.recordUiEvent(
+                            "CAPTURE_REQUEST_FAILED nova=$captureUseLunaNova generation=$captureBindGeneration " +
+                                "cameraGraphClosed=$cameraGraphClosed reason=$captureErrorText"
+                        )
+                        if (captureUseLunaNova) {
+                            LunaNovaDiagnostics.record(
+                                context,
+                                "IMAGE_CAPTURE_REQUEST_FAILED",
+                                "mode=$captureLunaNovaModeLabel; generation=$captureBindGeneration; " +
+                                    "cameraGraphClosed=$cameraGraphClosed; reason=$captureErrorText",
+                                exception
+                            )
+                        }
+                        android.util.Log.e(
+                            "FUJI_CAPTURE",
+                            "ImageCapture request failed nova=$captureUseLunaNova " +
+                                "generation=$captureBindGeneration graphClosed=$cameraGraphClosed",
+                            exception
+                        )
+                        if (cameraGraphClosed && cameraScreenVisible) {
+                            // CameraX can leave PreviewView bound to a closed graph after this
+                            // error. Request one guarded rebind after the capture lease is released.
+                            captureSetupReady = false
+                            previewLiveFrameValidated = false
+                            deepCameraRebindToken++
+                            CrashContextDiagnostics.recordUiEvent(
+                                "CAMERA_GRAPH_CLOSED_REBIND_REQUESTED generation=$captureBindGeneration"
+                            )
+                        }
+                        localizedToast(context, "Lỗi chụp ảnh: $captureErrorText", Toast.LENGTH_LONG).show()
                     }
                 }
             if (captureUseLivePhoto) {

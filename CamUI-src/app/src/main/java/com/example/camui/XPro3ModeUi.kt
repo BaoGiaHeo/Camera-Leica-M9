@@ -669,7 +669,7 @@ internal fun XPro3ModeUi(
             modifier = Modifier.offset(px(1000f), py(559f)).size(px(282f), py(61f))
         )
         Box(
-            Modifier.offset(px(1465f), py(559f)).size(px(48f), py(61f))
+            Modifier.offset(px(1480f), py(28f)).size(px(42f), py(42f))
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF424A4F), Color(0xFF1B2226))))
                 .border(1.dp, Color(0xFF748086), RoundedCornerShape(10.dp))

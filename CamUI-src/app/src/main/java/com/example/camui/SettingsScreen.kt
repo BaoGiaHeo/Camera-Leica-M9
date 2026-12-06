@@ -144,35 +144,39 @@ fun SettingsScreen(
     }
     val tabWidth: (SettingItem) -> androidx.compose.ui.unit.Dp = { item ->
         when (item.icon) {
-            "tab_01" -> 154.dp
-            "tab_02" -> 184.dp
-            "tab_03" -> 166.dp
-            "tab_04" -> 82.dp
-            "tab_05" -> 100.dp
-            "tab_06" -> 190.dp
-            else -> 104.dp
+            "tab_01" -> 188.dp
+            "tab_02" -> 214.dp
+            "tab_03" -> 198.dp
+            "tab_04" -> 150.dp
+            "tab_05" -> 168.dp
+            "tab_06" -> 210.dp
+            else -> 156.dp
         }
     }
     Box(
         Modifier.fillMaxSize()
-            .background(Brush.radialGradient(listOf(FujiDepthTokens.screenCenter, FujiDepthTokens.screenEdge)))
-            .padding(10.dp)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(Color(0xFF16201F), Color(0xFF0A0D0F), Color(0xFF07080A))
+                )
+            )
+            .padding(16.dp)
     ) {
         Column(
             Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
-                Modifier.fillMaxWidth().height(54.dp),
+                Modifier.fillMaxWidth().height(85.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 FujiCameraKey(
                     "Quay Lại",
-                    modifier = Modifier.width(142.dp).height(54.dp),
+                    modifier = Modifier.width(225.dp).height(85.dp),
                     icon = "back",
                     horizontalContent = true,
-                    scale = 0.84f
+                    scale = 1.0f
                 ) { onBack() }
                 Row(
                     Modifier.weight(1f).fillMaxHeight().horizontalScroll(rememberScrollState()),
@@ -184,7 +188,7 @@ fun SettingsScreen(
                         val label = displayTabLabel(item)
                         val tabShape = RoundedCornerShape(9.dp)
                         Column(
-                            Modifier.width(tabWidth(item)).height(54.dp)
+                            Modifier.width(tabWidth(item)).height(85.dp)
                                 .shadow(if (selected) 9.dp else 1.dp, tabShape)
                                 .clip(tabShape)
                                 .background(
@@ -205,29 +209,29 @@ fun SettingsScreen(
                             verticalArrangement = Arrangement.SpaceBetween
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 9.dp),
+                                Modifier.fillMaxWidth().weight(1f).padding(horizontal = 18.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(7.dp)
                             ) {
                                 FujiIconGlyph(
                                     tabIcon(item),
-                                    Modifier.size(17.dp),
-                                    if (selected) Color(0xFF8EF5F1) else Color(0xFFD0D6D8)
+                                    Modifier.size(24.dp),
+                                    if (selected) Color(0xFF7FF0C8) else Color(0xFFD0D6D8)
                                 )
                                 Text(
                                     label,
                                     color = if (selected) Color(0xFF9CF4F1) else Color(0xFFE4E7E8),
-                                    fontSize = 10.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
                                 )
                             }
                             Box(
-                                Modifier.fillMaxWidth().height(2.5.dp)
+                                Modifier.fillMaxWidth().height(4.dp)
                                     .background(
                                         if (selected) Brush.horizontalGradient(
-                                            listOf(Color(0xFF39E0E9), Color(0xFF756BFF), Color(0xFF37E0B2))
+                                            listOf(Color(0xFFF0A030), Color(0xFF4FD8E0), Color(0xFF4ED9A0))
                                         ) else Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
                                     )
                             )
@@ -238,11 +242,15 @@ fun SettingsScreen(
 
             Box(
                 Modifier.weight(1f).fillMaxWidth()
-                    .shadow(16.dp, RoundedCornerShape(25.dp))
-                    .clip(RoundedCornerShape(25.dp))
-                    .background(Brush.verticalGradient(listOf(FujiDepthTokens.bodyTop, Color(0xFF1A1D1F), FujiDepthTokens.bodyBottom)))
-                    .border(1.2.dp, FujiDepthTokens.highlight, RoundedCornerShape(18.dp))
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .shadow(22.dp, RoundedCornerShape(38.dp), clip = false)
+                    .clip(RoundedCornerShape(38.dp))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF303438), Color(0xFF202427), Color(0xFF111619))
+                        )
+                    )
+                    .border(2.dp, Color(0xFF858D92), RoundedCornerShape(38.dp))
+                    .padding(18.dp)
             ) {
                 Canvas(Modifier.fillMaxSize()) {
                     val gap = 19.dp.toPx()
@@ -270,7 +278,7 @@ fun SettingsScreen(
                         } else {
                             detailAlpha.animateTo(
                                 1f,
-                                tween(if (performanceMode) 105 else 165)
+                                tween(if (performanceMode) 110 else 260)
                             )
                         }
                     }
@@ -286,7 +294,12 @@ fun SettingsScreen(
                         focusPeaking = focusPeaking,
                         onFocusPeaking = onFocusPeaking,
                         embedded = true,
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
+                        modifier = Modifier.fillMaxSize()
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(Color(0xFF0B0C0E))
+                            .border(2.dp, Color(0xFFD3D7DC), RoundedCornerShape(24.dp))
+                            .padding(12.dp)
+                            .graphicsLayer {
                             // A short layer-only rise/fade keeps tab changes polished without
                             // relaying out the detailed settings tree on every animation frame.
                             alpha = detailAlpha.value
@@ -321,13 +334,15 @@ private fun SettingsGroupRow(
     description: String? = null
 ) {
     Column(
-        Modifier.fillMaxWidth().padding(vertical = 3.dp)
-            .shadow(7.dp, RoundedCornerShape(7.dp))
-            .clip(RoundedCornerShape(7.dp))
-            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
-            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+        Modifier.fillMaxWidth().padding(vertical = 6.dp)
+            .shadow(9.dp, RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                Brush.verticalGradient(listOf(Color(0xFF34373B), Color(0xFF222428)))
+            )
+            .border(1.5.dp, Color(0xFFCFD3D8), RoundedCornerShape(22.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 7.dp)
+            .padding(horizontal = 20.dp, vertical = 16.dp)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(
@@ -1377,15 +1392,15 @@ private fun InfoLine(label: String, value: String) {
 
 @Composable
 private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, onChecked: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(9.dp)
+    val shape = RoundedCornerShape(22.dp)
     Row(
         Modifier.fillMaxWidth()
-            .padding(top = 7.dp)
-            .shadow(5.dp, shape)
+            .padding(vertical = 6.dp)
+            .shadow(8.dp, shape)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(FujiDepthTokens.keyTop, FujiDepthTokens.keyBottom)))
-            .border(1.dp, FujiDepthTokens.highlight.copy(alpha = 0.72f), shape)
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+            .background(Brush.verticalGradient(listOf(Color(0xFF34373B), Color(0xFF222428))))
+            .border(1.5.dp, Color(0xFFCFD3D8), shape)
+            .padding(horizontal = 20.dp, vertical = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
@@ -1394,15 +1409,15 @@ private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, on
                 title,
                 color = Color(0xFFEAF2F1),
                 fontWeight = FontWeight.SemiBold,
-                fontSize = 10.sp,
+                fontSize = 17.sp,
                 maxLines = 1,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
             Text(
                 subtitle,
                 color = Color(0xFF8FA3A0),
-                fontSize = 9.sp,
-                lineHeight = 12.sp,
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
                 maxLines = 3,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
             )
@@ -1414,17 +1429,17 @@ private fun SettingsSwitch(title: String, subtitle: String, checked: Boolean, on
 @Composable
 private fun SectionTitle(text: String) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 3.dp, top = 10.dp, bottom = 4.dp),
+        Modifier.fillMaxWidth().padding(start = 4.dp, top = 18.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp)
     ) {
-        Box(Modifier.width(3.dp).height(13.dp).background(FujiSkin.orange, RoundedCornerShape(2.dp)))
+        Box(Modifier.width(4.dp).height(22.dp).background(Color(0xFFF0A030), RoundedCornerShape(2.dp)))
         Text(
             text.uppercase(Locale.ROOT),
             color = Color(0xFFEAF2F1),
-            fontSize = 10.sp,
+            fontSize = 15.sp,
             fontWeight = FontWeight.Bold,
-            letterSpacing = 0.6.sp
+            letterSpacing = 0.8.sp
         )
         Spacer(Modifier.weight(1f))
         Box(Modifier.width(34.dp).height(1.dp).background(Brush.horizontalGradient(listOf(FujiDepthTokens.highlight, Color.Transparent))))

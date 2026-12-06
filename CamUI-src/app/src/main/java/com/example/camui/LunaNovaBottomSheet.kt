@@ -76,6 +76,7 @@ internal fun LunaNovaBottomSheet(
     val localView = LocalView.current
     val window = (localView.parent as? DialogWindowProvider)?.window
     var visible by remember { mutableStateOf(false) }
+    var closeRequested by remember { mutableStateOf(false) }
 
     DisposableEffect(window) {
         val decor = window?.decorView
@@ -95,12 +96,13 @@ internal fun LunaNovaBottomSheet(
     LaunchedEffect(Unit) { visible = true }
 
     fun animatedDismiss() {
-        if (!visible) return
+        if (!visible || closeRequested) return
+        closeRequested = true
         visible = false
     }
 
-    LaunchedEffect(visible) {
-        if (!visible) {
+    LaunchedEffect(closeRequested) {
+        if (closeRequested) {
             delay(250L)
             onDismiss()
         }

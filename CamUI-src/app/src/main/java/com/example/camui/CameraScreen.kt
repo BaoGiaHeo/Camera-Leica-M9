@@ -1165,7 +1165,9 @@ fun CameraScreen(
         xHalfFilmModeEnabled
     val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
     val xHalfPhysicalLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
-    val cameraViewportOrientationKey = if (xHalfModeEnabled) targetRotation else initialDeviceRotation
+    val cameraViewportAspectKey = if (xHalfModeEnabled) {
+        XHalfModePolicy.outputHeightOverWidth(xHalfPhysicalLandscape)
+    } else aspectRatioForOrientation(ratioIdx, isLandscape)
     val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
@@ -2783,7 +2785,7 @@ fun CameraScreen(
         nativeImageProcessingEnabled, livePhotoEnabled, lunaNovaMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        zoomPreferredCameraId, deepCameraRebindToken, xHalfModeEnabled, cameraViewportOrientationKey
+        zoomPreferredCameraId, deepCameraRebindToken, cameraViewportAspectKey
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request
@@ -4415,13 +4417,17 @@ fun CameraScreen(
                     }
                     runCatching { applyAutoWhiteBalance(bound) }
                 } else {
-                    runCatching {
-                        applyCameraExposureState(
-                            bound, manualIsoEnabled, manualShutterEnabled,
-                            manualIso, manualShutterNs, manualIso, manualShutterNs
-                        )
-                    }.onFailure {
-                        android.util.Log.w("FUJI_EXPOSURE", "Could not restore sensor exposure", it)
+                    if (supportsManualSensor) {
+                        runCatching {
+                            applyCameraExposureState(
+                                bound, manualIsoEnabled, manualShutterEnabled,
+                                manualIso, manualShutterNs, manualIso, manualShutterNs
+                            )
+                        }.onFailure {
+                            android.util.Log.w("FUJI_EXPOSURE", "Could not restore sensor exposure", it)
+                        }
+                    } else {
+                        android.util.Log.i("FUJI_EXPOSURE", "Manual sensor exposure unavailable; leaving AE automatic")
                     }
                     if (manualColorTempEnabled) applyManualWhiteBalance(bound, manualColorTemp)
                     else applyAutoWhiteBalance(bound)
@@ -5822,8 +5828,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 return@launch
             }
             capture.targetRotation = captureRotation
-            previewUseCase?.targetRotation = initialDeviceRotation
-            analysisUseCase?.targetRotation = initialDeviceRotation
+            val livePreviewRotation = if (xHalfModeEnabled) captureRotation else initialDeviceRotation
+            previewUseCase?.targetRotation = livePreviewRotation
+            analysisUseCase?.targetRotation = livePreviewRotation
             val captureRotationDegrees = runCatching {
                 activeCamera.cameraInfo.getSensorRotationDegrees(captureRotation)
             }.getOrDefault(0)
@@ -9960,7 +9967,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         onValueChange = {
                             if (manualSensorAdjustmentsAllowed) {
                                 manualColorTempEnabled = true
-                            manualColorTemp = (2000 + (it * 8000f).roundToInt()).coerceIn(2000, 10000)
+                                manualColorTemp = (2000 + (it * 8000f).roundToInt()).coerceIn(2000, 10000)
                                 camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
                             }
                         },
@@ -10437,7 +10444,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val continuousZoomFilteredLog = remember { floatArrayOf(ln(zoomBarDrawRatio.floatValue.coerceAtLeast(0.1f))) }
 
             fun applyContinuousZoomDelta(delta: Float) {
-                if (xHalfModeEnabled) {
+                if (target == CameraInterfaceMode.X_HALF || target == CameraInterfaceMode.X_HALF_FILM) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
                     zoomSel = lockedZoom
                     zoomBarDrawRatio.floatValue = lockedZoom

@@ -178,7 +178,7 @@ internal fun CameraInterfaceSwitcher(
 
         if (popupMounted) {
             val menuWidth = if (layout == CameraInterfaceSwitcherLayout.HALF_PANEL) {
-                maxWidth.coerceAtLeast(220.dp)
+                maxWidth
             } else {
                 206.dp
             }

@@ -174,9 +174,8 @@ internal fun XHalfModeUi(
         }
     }
 
-    val filmLooks = remember(filterItems) { filterItems.filter { it.first != "None" } }
-    val activeIndex = filmLooks.indexOfFirst { it.first == activeFilter }
-        .let { if (it < 0) 0 else it + 1 }
+    val filterPosition = XHalfModePolicy.filterPosition(filterItems, activeFilter)
+    val filterCount = XHalfModePolicy.filterCount(filterItems)
     val activeName = filterItems.firstOrNull { it.first == activeFilter }?.second ?: "CC"
     val verticalFilterLabel = when {
         activeFilter == "None" -> "ORIGINAL"
@@ -186,16 +185,10 @@ internal fun XHalfModeUi(
         activeName.contains("fuji", ignoreCase = true) -> activeName.uppercase(Locale.US)
         else -> "FUJIFILM " + activeName.take(10).uppercase(Locale.US)
     }
-    val rollCount = if (isFilmInterface) {
-        "${XHalfModePolicy.remainingFilmFrames(filmFrameCount)}/${XHalfModePolicy.FILM_ROLL_FRAMES}"
-    } else {
-        "${activeIndex.toString().padStart(2, '0')}/${filmLooks.size.toString().padStart(2, '0')}"
-    }
-    val rollFooter = if (isFilmInterface) {
-        "FILM ROLL"
-    } else {
-        "FILTER ${activeIndex}/${filmLooks.size.coerceAtLeast(1)}"
-    }
+    // The cartridge counter is the filter index in both Half interfaces. Remaining
+    // exposures are shown separately in the Film LCD, never in place of filter count.
+    val rollCount = "${filterPosition.toString().padStart(2, '0')}/${filterCount.toString().padStart(2, '0')}"
+    val rollFooter = if (isFilmInterface) "FILM ROLL · FILTER" else "FILTER CATALOG"
 
     CompositionLocalProvider(
         LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
@@ -309,6 +302,20 @@ internal fun XHalfModeUi(
                             .background(Color.Black)
                             .border(4.dp, Color.Black, RoundedCornerShape(3.dp))
                     ) {
+                        // One stable AndroidView owner across both Half interfaces. AnimatedContent
+                        // below animates only Compose HUD layers, never a second PreviewView host.
+                        Box(
+                            Modifier.fillMaxSize().pointerInput(onTapFocus) {
+                                detectTapGestures { point ->
+                                    onTapFocus(
+                                        (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                        (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                    )
+                                }
+                            }
+                        ) {
+                            preview()
+                        }
                         AnimatedContent(
                             targetState = isFilmInterface,
                             transitionSpec = {
@@ -320,7 +327,6 @@ internal fun XHalfModeUi(
                             if (showFilmUi) {
                                 XHalfFilmModeUi(
                                     modifier = Modifier.fillMaxSize(),
-                                    preview = preview,
                                     remainingShots = remainingShots,
                                     capturedFrames = filmFrameCount,
                                     batteryPercent = batteryPercent,
@@ -353,18 +359,7 @@ internal fun XHalfModeUi(
                                 )
                             } else {
                                 Box(Modifier.fillMaxSize()) {
-                                    Box(
-                                        Modifier.fillMaxSize().pointerInput(onTapFocus) {
-                                            detectTapGestures { point ->
-                                                onTapFocus(
-                                                    (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                                    (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                                                )
-                                            }
-                                        }
-                                    ) {
-                                        preview()
-                                        XHalfGridOverlay(Modifier.fillMaxSize())
+                                    XHalfGridOverlay(Modifier.fillMaxSize())
                                         Box(
                                             Modifier.align(Alignment.TopEnd).padding(11.dp)
                                                 .clip(RoundedCornerShape(4.dp))

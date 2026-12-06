@@ -5779,7 +5779,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             }
             if (captureUsesMultiFrameStack) {
                 temporaryAeLockApplied = !aeLocked && !manualExposure &&
-                    runCatching { applyCameraAeLock(activeCamera, true) }.getOrDefault(false)
+                    applyCameraAeLockAndAwait(activeCamera, true)
                 temporaryAwbLockApplied = !manualColorTempEnabled &&
                     runCatching { applyCameraAwbLock(activeCamera, true) }.getOrDefault(false)
                 temporaryAfLockApplied = !focusLocked && manualFocus <= 0f && !milkyWayInfinityFocusEnabled &&
@@ -6147,12 +6147,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     exposureNs in exposureRange &&
                                                     isoValue in sensitivityRange
                                                 if (canPinExactExposure) {
-                                                    val applied = runCatching {
-                                                        applyManualExposure(activeCamera, isoValue!!, exposureNs!!)
-                                                        true
-                                                    }.onFailure {
-                                                        android.util.Log.e("FUJI_LUNANOVA", "Could not pin first-frame exposure for the Nova stack", it)
-                                                    }.getOrDefault(false)
+                                                    val applied = applyManualExposureAndAwait(
+                                                        activeCamera,
+                                                        isoValue!!,
+                                                        exposureNs!!
+                                                    )
                                                     if (applied) {
                                                         temporaryAeManualFallbackApplied = true
                                                         delay(70L)
@@ -12828,6 +12827,59 @@ private fun applyCameraAwbLock(camera: Camera, locked: Boolean): Boolean {
     }.onFailure {
         android.util.Log.w("FUJI_AWB", "Could not apply CONTROL_AWB_LOCK=$locked cameraId=$cameraId", it)
     }.getOrDefault(false)
+}
+
+private suspend fun applyCamera2OptionsAndAwait(
+    camera: Camera,
+    options: CaptureRequestOptions,
+    operation: String
+): Boolean = withContext(Dispatchers.IO) {
+    runCatching {
+        Camera2CameraControl.from(camera.cameraControl)
+            .addCaptureRequestOptions(options)
+            .get(750L, TimeUnit.MILLISECONDS)
+        true
+    }.onFailure {
+        android.util.Log.w("FUJI_CAMERA2_CONTROL", "$operation was not accepted by Camera2", it)
+    }.getOrDefault(false)
+}
+
+private suspend fun applyCameraAeLockAndAwait(camera: Camera, locked: Boolean): Boolean {
+    val cameraId = runCatching { Camera2CameraInfo.from(camera.cameraInfo).cameraId }
+        .getOrNull() ?: "unknown"
+    val available = runCatching {
+        Camera2CameraInfo.from(camera.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_LOCK_AVAILABLE) == true
+    }.getOrDefault(false)
+    if (!available) {
+        android.util.Log.w("FUJI_AF", "CONTROL_AE_LOCK unavailable cameraId=$cameraId")
+        return !locked
+    }
+    val options = CaptureRequestOptions.Builder()
+        .setCaptureRequestOption(CaptureRequest.CONTROL_AE_LOCK, locked)
+        .build()
+    val applied = applyCamera2OptionsAndAwait(camera, options, "CONTROL_AE_LOCK=$locked cameraId=$cameraId")
+    android.util.Log.i("FUJI_AF", "CONTROL_AE_LOCK=$locked accepted=$applied cameraId=$cameraId")
+    return applied
+}
+
+private suspend fun applyManualExposureAndAwait(
+    camera: Camera,
+    iso: Int,
+    exposureNs: Long
+): Boolean {
+    val options = CaptureRequestOptions.Builder()
+        .setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
+        .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+        .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
+        .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs)
+        .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(exposureNs, 10_000_000L))
+        .build()
+    return applyCamera2OptionsAndAwait(
+        camera,
+        options,
+        "Manual exposure ISO=$iso exposureNs=$exposureNs"
+    )
 }
 
 private fun applyCameraAeLock(camera: Camera, locked: Boolean): Boolean {

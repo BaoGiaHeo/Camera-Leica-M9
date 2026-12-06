@@ -6,6 +6,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.zip.GZIPInputStream
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipFile
+import java.security.MessageDigest
 
 plugins {
     id("com.android.application")
@@ -102,7 +104,7 @@ val verifyFullLicensedCameraPack = tasks.register("verifyFullLicensedCameraPack"
         check(fullLicensedCameraPack.length() == 327_959_186L) {
             "Complete camera asset archive size mismatch: ${fullLicensedCameraPack.length()} bytes."
         }
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        val digest = MessageDigest.getInstance("SHA-256")
         fullLicensedCameraPack.inputStream().buffered().use { input ->
             val buffer = ByteArray(1024 * 1024)
             while (true) {
@@ -118,7 +120,7 @@ val verifyFullLicensedCameraPack = tasks.register("verifyFullLicensedCameraPack"
             "Complete licensed camera archive SHA-256 mismatch."
         }
 
-        java.util.zip.ZipFile(fullLicensedCameraPack).use { archive ->
+        ZipFile(fullLicensedCameraPack).use { archive ->
             check(archive.size() == 2397) {
                 "Complete licensed archive must contain 2,397 entries; found ${archive.size()}."
             }

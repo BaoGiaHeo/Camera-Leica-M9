@@ -110,6 +110,10 @@ internal fun XPro3ModeUi(
     focusStatus: Int,
     activeFilter: String,
     filterItems: List<Pair<String, String>>,
+    selectedInterface: CameraInterfaceMode,
+    interfaceMenuExpanded: Boolean,
+    onInterfaceToggle: () -> Unit,
+    onInterfaceSelect: (CameraInterfaceMode) -> Unit,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
     onGallery: () -> Unit,
@@ -394,9 +398,14 @@ internal fun XPro3ModeUi(
             Modifier.offset(px(884f), sideKeyTop + sideKeyHeight + sideKeyGap).size(sideKeyWidth, sideKeyHeight),
             onSettings
         )
-        XProStandardButton(
-            Modifier.offset(px(884f), sideKeyTop + (sideKeyHeight + sideKeyGap) * 2f).size(sideKeyWidth, sideKeyHeight),
-            onReturnToStandard
+        CameraInterfaceSwitcher(
+            selected = selectedInterface,
+            expanded = interfaceMenuExpanded,
+            onToggle = onInterfaceToggle,
+            onSelect = onInterfaceSelect,
+            layout = CameraInterfaceSwitcherLayout.STANDARD_COLUMN,
+            modifier = Modifier.offset(px(884f), sideKeyTop + (sideKeyHeight + sideKeyGap) * 2f)
+                .size(sideKeyWidth, sideKeyHeight)
         )
 
         val plateShape = RoundedCornerShape(13.dp)

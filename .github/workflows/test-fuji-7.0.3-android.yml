@@ -19,7 +19,7 @@ concurrency:
 jobs:
   connected-tests:
     name: Run Android instrumentation tests on emulator
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-22.04
     timeout-minutes: 60
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -66,9 +66,9 @@ jobs:
           api-level: 35
           target: google_apis
           arch: x86_64
-          profile: pixel_6
+          profile: pixel_2
           disable-animations: true
-          emulator-options: -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048
           script: |
             gradle -p CamUI-src :app:connectedDebugAndroidTest --no-daemon --stacktrace
 

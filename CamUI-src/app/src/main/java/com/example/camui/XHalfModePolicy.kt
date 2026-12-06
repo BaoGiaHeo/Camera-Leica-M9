@@ -14,7 +14,8 @@ internal object XHalfModePolicy {
         val fuji = items.filter { (id, name) ->
             id != "None" && XPro3ModePolicy.isFujifilmLook(id, name)
         }.distinctBy { it.first }
-        return listOf("None" to "Original") + fuji
+        // X Half keeps a fixed 16-look Fujifilm film roll; other global catalogs remain independent.
+        return listOf("None" to "Original") + fuji.take(16)
     }
 
     fun allowsNovaOne(): Boolean = false

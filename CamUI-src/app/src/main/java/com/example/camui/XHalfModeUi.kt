@@ -111,6 +111,7 @@ internal fun XHalfModeUi(
         mutableIntStateOf(modePrefs.getInt("film_frames_captured", 0).coerceIn(0, XHalfModePolicy.FILM_ROLL_FRAMES))
     }
     var lastCountedUri by remember { mutableStateOf(capturedFrameUri) }
+    var captureFlashVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(filmMode) { modePrefs.edit().putBoolean("film_mode_enabled", filmMode).apply() }
     LaunchedEffect(filmFrameCount) { modePrefs.edit().putInt("film_frames_captured", filmFrameCount).apply() }
@@ -121,6 +122,9 @@ internal fun XHalfModeUi(
             if (filmMode && filmFrameCount < XHalfModePolicy.FILM_ROLL_FRAMES) {
                 filmFrameCount = (filmFrameCount + 1).coerceAtMost(XHalfModePolicy.FILM_ROLL_FRAMES)
             }
+            captureFlashVisible = true
+            delay(72L)
+            captureFlashVisible = false
         }
     }
     LaunchedEffect(transitionTarget) {
@@ -162,7 +166,8 @@ internal fun XHalfModeUi(
                 onFilmMode = { if (transitionTarget == null) transitionTarget = !filmMode },
                 onPlay = onGallery,
                 onSettings = onSettings,
-                onExit = onReturnToStandard
+                onExit = onReturnToStandard,
+                albumThumbnail = albumThumbnail
             )
             Row(
                 Modifier.fillMaxSize().weight(1f),
@@ -243,6 +248,15 @@ internal fun XHalfModeUi(
                     modifier = Modifier.weight(0.18f).fillMaxHeight()
                 )
             }
+        }
+
+        AnimatedVisibility(
+            visible = captureFlashVisible,
+            enter = fadeIn(tween(35)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.32f)))
         }
 
         AnimatedVisibility(

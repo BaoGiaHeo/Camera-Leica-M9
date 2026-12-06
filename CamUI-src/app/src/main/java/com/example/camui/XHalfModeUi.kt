@@ -43,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -647,6 +648,7 @@ private fun XHalfFilmRollPanel(
     onFilterStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val latestFilterStep by rememberUpdatedState(onFilterStep)
     val shape = RoundedCornerShape(18.dp)
     Column(
         modifier.shadow(9.dp, shape, clip = false)
@@ -679,8 +681,8 @@ private fun XHalfFilmRollPanel(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF080B0A))
                 .border(1.dp, Color(0xFF555E59), RoundedCornerShape(10.dp))
-                .animaTClickable(onClick = { onFilterStep(1) })
-                .pointerInput(onFilterStep) {
+                .animaTClickable(onClick = { latestFilterStep(1) })
+                .pointerInput(Unit) {
                     var accumulatedDragPx = 0f
                     val thresholdPx = 42.dp.toPx()
                     detectDragGestures(
@@ -690,7 +692,7 @@ private fun XHalfFilmRollPanel(
                         accumulatedDragPx += dragAmount.y
                         if (kotlin.math.abs(accumulatedDragPx) >= thresholdPx) {
                             // Swipe up = next look; swipe down = previous look.
-                            onFilterStep(if (accumulatedDragPx < 0f) 1 else -1)
+                            latestFilterStep(if (accumulatedDragPx < 0f) 1 else -1)
                             accumulatedDragPx = 0f
                         }
                         change.consume()

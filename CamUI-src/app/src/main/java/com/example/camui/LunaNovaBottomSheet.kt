@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -133,7 +135,10 @@ internal fun LunaNovaBottomSheet(
             label = "novaFramePulseAlpha"
         ).value
 
-    Dialog(
+    CompositionLocalProvider(
+        LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
+    ) {
+        Dialog(
         onDismissRequest = { animatedDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
@@ -327,6 +332,7 @@ internal fun LunaNovaBottomSheet(
                                     },
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
+                                    fontFamily = FujiHtmlTypography.mono,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis,
@@ -541,6 +547,7 @@ internal fun LunaNovaBottomSheet(
                 }
             }
         }
+    }
     }
 }
 

@@ -79,7 +79,7 @@ object CameraHardwareScanner {
      * Full read-only discovery:
      * 1) all public CameraManager IDs,
      * 2) all logical-camera physical IDs (including IDs hidden from cameraIdList),
-     * 3) optional best-effort numeric OEM probe (0..511 by default).
+     * 3) optional best-effort numeric OEM probe (0..127 by default).
      *
      * Numeric probing calls only getCameraCharacteristics(). It never opens a camera,
      * creates a capture session, or touches the active CameraX graph.

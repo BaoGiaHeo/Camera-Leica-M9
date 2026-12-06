@@ -77,6 +77,8 @@ import androidx.compose.ui.res.painterResource
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 class MainActivity : AppCompatActivity() {
     private var frameMetricsDiagnostics: CameraFrameMetricsDiagnostics? = null
@@ -361,6 +363,35 @@ class MainActivity : AppCompatActivity() {
                 var bootSplashVisible by remember { mutableStateOf(true) }
                 val bootSplashAlpha = remember { Animatable(1f) }
                 LaunchedEffect(Unit) {
+                    // The full licensed pack is bundled in the APK. Install it once on first launch
+                    // off the main thread, before the splash disappears, so filters and watermarks
+                    // are ready without a manual ZIP import step.
+                    val bundledAssetInstall = withContext(Dispatchers.IO) {
+                        runCatching {
+                            ensureBundledLicensedCameraAssetPackInstalled(this@MainActivity)
+                        }
+                    }
+                    bundledAssetInstall.onSuccess { result ->
+                        if (result != null) {
+                            android.util.Log.i(
+                                "FUJI_ASSET_BOOTSTRAP",
+                                "FIRST_LAUNCH_INSTALL_COMPLETE pngLuts=${result.importedPngLuts} " +
+                                    "watermarks=${result.watermarkTemplateCount}"
+                            )
+                        }
+                    }.onFailure { failure ->
+                        android.util.Log.e(
+                            "FUJI_ASSET_BOOTSTRAP",
+                            "FIRST_LAUNCH_INSTALL_FAILED; camera will start without publishing partial assets",
+                            failure
+                        )
+                        android.widget.Toast.makeText(
+                            this@MainActivity,
+                            "Không thể cài gói tài nguyên camera: ${failure.message ?: "lỗi không xác định"}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+
                     // Keep the camera/preview bound while an optional user-selected boot sound plays.
                     // Reuse the preferences instance opened by onCreate before Compose starts.
                     val bootUri = settingsPrefs.getString("boot_sound_uri", null)

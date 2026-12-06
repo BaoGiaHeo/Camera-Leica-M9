@@ -4496,9 +4496,9 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                         result.excludedHdrLutCount + " HDR LUTs skipped · " +
                         result.cameraRecipeCount + " recipes · " +
                         result.watermarkTemplateCount + " watermark templates · " +
-                        result.processorLibraryCount + " native libraries · " +
-                        result.modelAssetCount + " models · " +
-                        result.parameterAssetCount + " parameter tables · " +
+                        result.processorLibraryCount + " vendor libraries stored (not loaded) · " +
+                        result.modelAssetCount + " model files stored (not activated) · " +
+                        result.parameterAssetCount + " parameter files · " +
                         result.nativeAbi,
                     Toast.LENGTH_LONG
                 ).show()
@@ -4571,7 +4571,7 @@ fun ContentManagementScreen(onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                "Installs 1_LUT, 2_BO_LOC, 3_XU_LY_BO_LOC and 4_WATERMARK into private app storage. Verified PNG/CLU1 LUTs are registered with the live preview and photo-export pipeline.",
+                "Installs all four licensed groups in private app storage. Verified PNG/CLU1 LUTs use the existing live-preview and photo-export pipeline. Vendor .so/model files are preserved for research and are not loaded by the camera.",
                 color = FujiSkin.muted,
                 fontSize = 9.sp
             )

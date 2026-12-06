@@ -33,6 +33,7 @@ This document describes what is present in the 6.6.9 source branch. Hardware-dep
 - The camera-interface switcher can move between the standard camera, X-Pro 3 and X Half surfaces without leaving the live camera screen.
 - X-Pro 3 and X Half have separate Compose camera layouts and action sets; each offers a route back to the standard camera.
 - X Half is a reduced single-frame surface: Nova 1, Night Shot and Star Trails are unavailable, and stale saved selections are forced off when X Half is activated or restored on app start.
+- X Half forces a portrait 3:4 CameraX ViewPort and saved-photo crop inside its landscape LCD/body; it does not overwrite the user's Standard/X-Pro 3 aspect-ratio preference.
 - X Half locks camera zoom to **1.0×**. The lock is enforced for initial preferences, CameraX binding/restoration, Camera2 result observation, the throttled zoom command queue and independent tele-camera routing.
 - X Half exposes only the Fujifilm film-simulation subset. The film tray contains the complete filtered list, scrolls vertically and uses a fade transition when expanded/collapsed.
 
@@ -69,9 +70,11 @@ This document describes what is present in the 6.6.9 source branch. Hardware-dep
 ### Luna Nova 1
 - Nova 1 is the **only** selectable multi-frame model. The old LunaDream 1.0 / 1.5 / 2.0 / 2.6 / 3.0 processing modes and their runtime processors are removed from the active app source.
 - Capture collects up to eight same-exposure JPEG frames and requires at least five valid frames before native fusion.
+- Before native fusion, the processor validates EXIF exposure time and ISO across all frames with a 12% maximum spread. Missing metadata or a bracket-like change rejects the stack; it never silently treats changing exposures as an HDR merge.
 - The Kotlin capture processor converts captured JPEG frames into YUV 4:2:0 and passes them to the bundled JNI/C++ Luna Nova engine.
 - The native processing path performs frame alignment/fusion, motion-aware ghost rejection, denoising and detail restoration. It does not use HDR or exposure bracketing.
 - The final JPEG output target is 60,000,000 pixels through the shared tiled encoder. The app verifies the photographed content region and rejects undersized or invalid output before publication.
+- The 60MP value is a final JPEG pixel target after Lanczos-3 tile resampling, not native 60MP sensor detail; the interface and diagnostics identify that distinction.
 - Nova 1 is JPEG-only. RAW/DNG remains separate. A failed Nova operation does not fall back to old LunaDream code, another processor or an unprocessed image reported as success.
 - Legacy preference IDs are accepted only during one-time settings migration to `lunanova_mode=nova1`; the legacy preference key is then removed.
 

@@ -14,6 +14,11 @@ Luna Nova 1 replaces the legacy LunaDream multi-frame processing path in FujiFil
 - Nova 1 is JPEG-only. RAW/DNG remains a separate sensor-output mode; RAW+JPEG and RAW processing are not part of Nova 1.
 - Night Shot remains a separate mode and processor. Nova 1 and Night Shot are not aliases.
 
+## Exposure and output verification
+
+- Before native fusion, the Kotlin processor verifies shutter-time and ISO EXIF across all frames with a maximum 12% spread. Missing or materially inconsistent metadata rejects the stack; it does not allow a bracket-like input.
+- The 60MP figure is a final JPEG pixel target after Lanczos-3 tile resampling, not a claim of 60MP native sensor detail.
+
 ## Legacy removal
 
 - LunaDream 1.0 / 1.5 / 2.0 / 2.6 / 3.0 processor policies, tests and UI mode labels are removed from the active app source.

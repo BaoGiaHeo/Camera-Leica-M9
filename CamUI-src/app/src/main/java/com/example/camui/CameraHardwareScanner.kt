@@ -89,137 +89,33 @@ object CameraHardwareScanner {
         context: Context,
         numericProbeRange: IntRange = CameraIdDeepProbePolicy.DEFAULT_RANGE
     ): CameraHardwareReport {
-        val manager = context.applicationContext
-            .getSystemService(Context.CAMERA_SERVICE) as CameraManager
-
-        val publicListResult = runCatching { manager.cameraIdList.toList().distinct() }
-        val publicIds = publicListResult.getOrElse { emptyList() }
-        val publicListError = publicListResult.exceptionOrNull()?.let {
-            it.javaClass.simpleName + ": " + it.message.orEmpty()
-        }
+        // Share the one CameraKit scan with CameraScreen and Camera2Info. This avoids
+        // three independent ID enumerators racing the camera service or disagreeing on IDs.
+        val sharedScan = CameraEnumerator.scanDetailed(context, numericProbeRange)
+        val publicIds = sharedScan.publicIds
+        val publicListError = sharedScan.publicListError
         val publicIdSet = publicIds.toSet()
-        val unreadableIds = linkedSetOf<String>()
-        val rawEntries = mutableListOf<RawEntry>()
-        val rawEntryKeys = linkedSetOf<Pair<String, String?>>()
+        val unreadableIds = linkedSetOf<String>().apply { addAll(sharedScan.unreadableIds) }
+        val rawEntries = sharedScan.cameras.map { entry ->
+            RawEntry(
+                id = entry.id,
+                source = when (entry.source) {
+                    CameraKitSource.LISTED -> "Camera ID công khai · CameraKit"
+                    CameraKitSource.PHYSICAL -> "Physical ID lấy từ Logical Camera"
+                    CameraKitSource.PROBED_HIDDEN -> "ID phát hiện bằng quét sâu OEM · CameraKit"
+                },
+                parentId = entry.parentLogicalId,
+                characteristics = entry.characteristics,
+                physicalIds = entry.physicalIds.toList()
+            )
+        }
         val allVendorKeys = linkedSetOf<String>()
-        val discoveredPhysicalIds = linkedSetOf<String>()
-        val numericProbeFoundIds = linkedSetOf<String>()
-        val numericProbeAttempts = linkedSetOf<String>()
-
-        fun addRawEntry(
-            id: String,
-            source: String,
-            parentId: String?,
-            characteristics: CameraCharacteristics,
-            physicalIds: List<String>
-        ) {
-            if (rawEntryKeys.add(id to parentId)) {
-                rawEntries += RawEntry(
-                    id = id,
-                    source = source,
-                    parentId = parentId,
-                    characteristics = characteristics,
-                    physicalIds = physicalIds
-                )
-            }
-        }
-
-        fun readPhysicalChildren(parentId: String, characteristics: CameraCharacteristics) {
-            val physicalIds = runCatching {
-                characteristics.physicalCameraIds.toList().distinct().sorted()
-            }.getOrDefault(emptyList())
-
-            for (physicalId in physicalIds) {
-                discoveredPhysicalIds += physicalId
-                // If this physical camera is also a public ID, its standalone entry is already
-                // scanned in pass 1. Keep the parent-to-child relationship without a duplicate card.
-                if (physicalId in publicIdSet) continue
-                if ((physicalId to parentId) in rawEntryKeys) continue
-
-                val physicalCharacteristics = runCatching {
-                    manager.getCameraCharacteristics(physicalId)
-                }.getOrElse {
-                    unreadableIds += physicalId
-                    null
-                } ?: continue
-
-                val childPhysicalIds = runCatching {
-                    physicalCharacteristics.physicalCameraIds.toList().distinct().sorted()
-                }.getOrDefault(emptyList())
-
-                addRawEntry(
-                    id = physicalId,
-                    source = if (physicalId in publicIdSet) {
-                        "Physical ID đồng thời xuất hiện trong cameraIdList"
-                    } else {
-                        "Physical ID ẩn lấy từ Logical Camera"
-                    },
-                    parentId = parentId,
-                    characteristics = physicalCharacteristics,
-                    physicalIds = childPhysicalIds
-                )
-            }
-        }
-
-        // Pass 1: the authoritative public list returned by Android.
-        for (cameraId in publicIds) {
-            val characteristics = runCatching {
-                manager.getCameraCharacteristics(cameraId)
-            }.getOrElse {
-                unreadableIds += cameraId
-                null
-            } ?: continue
-
-            val physicalIds = runCatching {
-                characteristics.physicalCameraIds.toList().distinct().sorted()
-            }.getOrDefault(emptyList())
-
-            addRawEntry(
-                id = cameraId,
-                source = "Camera ID công khai · CameraManager.cameraIdList",
-                parentId = null,
-                characteristics = characteristics,
-                physicalIds = physicalIds
-            )
-            readPhysicalChildren(cameraId, characteristics)
-        }
-
-        // Pass 2: OEM numeric IDs not listed publicly and not already known as physical IDs.
-        // This is deliberately a bounded heuristic, never a fabricated-ID fallback.
-        val safeRange = CameraIdDeepProbePolicy.sanitizeRange(numericProbeRange)
-        for (candidateNumber in safeRange) {
-            val candidateId = candidateNumber.toString()
-            if (!CameraIdDeepProbePolicy.shouldProbe(
-                    candidateId = candidateId,
-                    publicIds = publicIdSet,
-                    discoveredPhysicalIds = discoveredPhysicalIds,
-                    alreadyProbedIds = numericProbeAttempts
-                )
-            ) {
-                continue
-            }
-            numericProbeAttempts += candidateId
-
-            val characteristics = runCatching {
-                manager.getCameraCharacteristics(candidateId)
-            }.getOrNull() ?: continue
-
-            numericProbeFoundIds += candidateId
-            val physicalIds = runCatching {
-                characteristics.physicalCameraIds.toList().distinct().sorted()
-            }.getOrDefault(emptyList())
-
-            addRawEntry(
-                id = candidateId,
-                source = "ID phát hiện bằng quét sâu OEM · không nằm trong cameraIdList",
-                parentId = null,
-                characteristics = characteristics,
-                physicalIds = physicalIds
-            )
-            // A probed ID may itself be a logical camera on some vendor implementations.
-            readPhysicalChildren(candidateId, characteristics)
-        }
-
+        val discoveredPhysicalIds = sharedScan.cameras
+            .filter { it.source == CameraKitSource.PHYSICAL }
+            .mapTo(linkedSetOf()) { it.id }
+        val numericProbeFoundIds = sharedScan.numericProbeFoundIds.toMutableSet()
+        val numericProbeAttempts = sharedScan.numericProbeAttempts
+        val safeRange = sharedScan.numericProbeRange
         val backCameraEquivalents = rawEntries
             .mapNotNull { raw ->
                 val facing = runCatching {
@@ -410,13 +306,9 @@ object CameraHardwareScanner {
                 }
             }
 
-        val concurrentSets = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                manager.concurrentCameraIds.map { ids -> ids.sorted().joinToString(" + ") }.sorted()
-            }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
+        val concurrentSets = sharedScan.concurrentCameraSets
+            .map { ids -> ids.sorted().joinToString(" + ") }
+            .sorted()
 
         val limitations = buildList {
             add(
@@ -425,7 +317,7 @@ object CameraHardwareScanner {
                     "đọc characteristics nhưng không được mở độc lập nếu không nằm trong cameraIdList."
             )
             add(
-                "Quét sâu số 0..511 là dò thử OEM không được Android bảo đảm. ID chỉ được nhận khi " +
+                "Quét sâu trong khoảng đã chọn là dò thử OEM không được Android bảo đảm. ID chỉ được nhận khi " +
                     "getCameraCharacteristics() thực sự trả metadata; không tự tạo ID từ số đoán."
             )
             add(
@@ -454,7 +346,7 @@ object CameraHardwareScanner {
             vendorMetadataKeys = allVendorKeys.toList().sorted(),
             limitations = limitations,
             numericProbeRange = if (safeRange.isEmpty()) "Tắt" else "${safeRange.first}..${safeRange.last}",
-            numericProbeAttempts = numericProbeAttempts.size,
+            numericProbeAttempts = numericProbeAttempts,
             numericProbeFoundIds = numericProbeFoundIds.toList().sortedBy { it.toIntOrNull() },
             concurrentCameraSets = concurrentSets
         )

@@ -556,6 +556,31 @@ object NightShotProcessor {
                 enhanceNightStarPeaks(base!!)
             }
 
+            if (mode == MergeMode.NIGHT_SHOT || mode == MergeMode.MILKY_WAY_STACK) {
+                beginStage("ONNX detail restoration and denoising", Tuning.CAPTURE_DETAIL_BUDGET_MS)
+                val fusedNightBitmap = base
+                    ?: error("Night Shot fusion produced no base bitmap for ONNX.")
+                val aiStartedAt = SystemClock.elapsedRealtime()
+                base = LunaNovaAiRuntime.enhanceBlocking(
+                    context = context,
+                    input = fusedNightBitmap,
+                    recycleInput = true
+                ) { done, total ->
+                    val aiProgress = 82 + (done * 13 / total.coerceAtLeast(1))
+                    runCatching { onProgress?.invoke(aiProgress.coerceIn(82, 95)) }
+                }
+                check(base!!.width == width && base!!.height == height) {
+                    "ONNX Night Shot post-process changed the fused image dimensions."
+                }
+                checkStage()
+                Log.i(
+                    TAG,
+                    "ONNX_NIGHT_SHOT_RESTORATION_COMPLETE mode=$mode model=lunanova.onnx " +
+                        "elapsedMs=${SystemClock.elapsedRealtime() - aiStartedAt} " +
+                        "size=${base!!.width}x${base!!.height} runtime=${LunaNovaAiRuntime.status()}"
+                )
+            }
+
             runCatching { onProgress?.invoke(96) }
             beginStage("encode merged JPEG", Tuning.CAPTURE_ENCODE_BUDGET_MS)
             val encodeStarted = SystemClock.elapsedRealtime()

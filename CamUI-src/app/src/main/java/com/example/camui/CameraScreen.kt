@@ -1206,20 +1206,6 @@ fun CameraScreen(
         zoomBarDrawRatio.floatValue = actualZoomRatio
     }
 
-    LaunchedEffect(xHalfModeEnabled, camera) {
-        if (!xHalfModeEnabled) return@LaunchedEffect
-        val lockedZoom = XHalfModePolicy.lockedZoomRatio()
-        zoomPreferredCameraId = null
-        zoomSel = lockedZoom
-        zoomBarDrawRatio.floatValue = lockedZoom
-        actualZoomRatio = lockedZoom
-        digitalZoomCropScale = lockedZoom
-        zoomRestorePending = false
-        zoomInteractionGeneration[0]++
-        appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
-        runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
-            .onFailure { android.util.Log.w("FUJI_XHALF", "Could not apply fixed 1x CameraX zoom", it) }
-    }
     var zoomButtonsSwapped by remember {
         mutableStateOf(appPrefs.getString("zoom_buttons_mode", "standard") == "swapped")
     }
@@ -1696,6 +1682,21 @@ fun CameraScreen(
     var droppedFrameReportsAtCapture by remember { mutableLongStateOf(0L) }
     var thumb by remember { mutableStateOf<ImageBitmap?>(null) }
     var camera by remember { mutableStateOf<Camera?>(null) }
+
+    LaunchedEffect(xHalfModeEnabled, camera) {
+        if (!xHalfModeEnabled) return@LaunchedEffect
+        val lockedZoom = XHalfModePolicy.lockedZoomRatio()
+        zoomPreferredCameraId = null
+        zoomSel = lockedZoom
+        zoomBarDrawRatio.floatValue = lockedZoom
+        actualZoomRatio = lockedZoom
+        digitalZoomCropScale = lockedZoom
+        zoomRestorePending = false
+        zoomInteractionGeneration[0]++
+        appPrefs.edit().putFloat("camera_zoom_ratio", lockedZoom).apply()
+        runCatching { camera?.cameraControl?.setZoomRatio(lockedZoom) }
+            .onFailure { android.util.Log.w("FUJI_XHALF", "Could not apply fixed 1x CameraX zoom", it) }
+    }
 
     fun applyEvCommandNow(index: Int, persist: Boolean) {
         val active = camera

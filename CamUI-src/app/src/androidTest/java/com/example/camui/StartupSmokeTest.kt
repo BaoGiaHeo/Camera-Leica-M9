@@ -159,7 +159,7 @@ class StartupSmokeTest {
     }
 
     @Test
-    fun landscapeFilterAndLunaDreamPanelsFitAndRemainReachable() {
+    fun landscapeFilterAndLunaNovaPanelsFitAndRemainReachable() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val automation = instrumentation.uiAutomation
         val device = UiDevice.getInstance(instrumentation)
@@ -190,25 +190,27 @@ class StartupSmokeTest {
             assertNotNull("Filter dialog must provide a close action", closeButton)
             closeButton!!.click()
 
-            var lunaButton = findFirst(device, By.text("LunaDream"))
+            var novaButton = findFirst(device, By.text("LUNA NOVA 1 · 60MP"))
             repeat(4) {
-                if (lunaButton == null) {
+                if (novaButton == null) {
                     device.swipe(scrollX, fromY, scrollX, toY, 18)
-                    lunaButton = findFirst(device, By.text("LunaDream"))
+                    novaButton = findFirst(device, By.text("LUNA NOVA 1 · 60MP"))
                 }
             }
-            assertNotNull("LunaDream control must be reachable in landscape", lunaButton)
-            lunaButton!!.click()
-            assertTrue("LunaDream 1.5 option must be visible", device.wait(Until.hasObject(By.text("LunaDream 1.5")), 8_000L))
-            assertTrue("LunaDream 2.0 option must be visible", device.wait(Until.hasObject(By.text("LunaDream 2.0")), 5_000L))
+            assertNotNull("Luna Nova control must be reachable in landscape", novaButton)
+            novaButton!!.click()
+            assertTrue("Luna Nova panel title must be visible", device.wait(Until.hasObject(By.text("LUNA NOVA")), 8_000L))
+            assertTrue("Nova 1 model card must be visible", device.wait(Until.hasObject(By.text("NOVA 1")), 5_000L))
+            assertTrue("Night Shot card must remain available", device.wait(Until.hasObject(By.text("NIGHT SHOT")), 5_000L))
+            assertFalse("Legacy LunaDream UI must not be present", device.hasObject(By.textContains("LunaDream")))
 
-            val mode15 = device.findObject(By.text("LunaDream 1.5"))
-            val mode20 = device.findObject(By.text("LunaDream 2.0"))
+            val novaCard = device.findObject(By.text("NOVA 1"))
+            val nightShotCard = device.findObject(By.text("NIGHT SHOT"))
             assertTrue(
-                "LunaDream model cards must be arranged side-by-side in landscape",
-                mode15.visibleBounds.centerX() < mode20.visibleBounds.centerX()
+                "Nova 1 and Night Shot cards must be arranged side-by-side in landscape",
+                novaCard.visibleBounds.centerX() < nightShotCard.visibleBounds.centerX()
             )
-            // The test only inspects the options; it never toggles either model.
+            // The test only inspects the options; it never activates either capture mode.
             device.pressBack()
         } finally {
             restorePortrait(automation)

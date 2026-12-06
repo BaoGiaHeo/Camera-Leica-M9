@@ -29,6 +29,22 @@ class XHalfModePolicyTest {
     }
 
     @Test
+    fun filterCounterUsesTheSameUniqueCatalogForPositionAndTotal() {
+        val items = listOf(
+            "None" to "Original",
+            "provia" to "Provia",
+            "velvia" to "Velvia",
+            "provia" to "Provia duplicate"
+        )
+
+        assertEquals(3, XHalfModePolicy.filterCount(items))
+        assertEquals(1, XHalfModePolicy.filterPosition(items, "None"))
+        assertEquals(2, XHalfModePolicy.filterPosition(items, "provia"))
+        assertEquals(3, XHalfModePolicy.filterPosition(items, "velvia"))
+        assertEquals(1, XHalfModePolicy.filterPosition(items, "missing"))
+    }
+
+    @Test
     fun computationalModesAreNotAvailableInXHalf() {
         assertFalse(XHalfModePolicy.allowsNovaOne())
         assertFalse(XHalfModePolicy.allowsNightShot())

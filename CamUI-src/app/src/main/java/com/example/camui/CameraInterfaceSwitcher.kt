@@ -284,7 +284,7 @@ private fun StandardInterfaceKey(
             Box(
                 Modifier.fillMaxWidth().weight(1f)
                     .clip(RoundedCornerShape(6.dp))
-                    .clickable(onClick = onOpenMenu),
+                    .animaTClickable(onClick = onOpenMenu),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -310,7 +310,7 @@ private fun InterfaceSegment(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
+            .animaTClickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -408,7 +408,7 @@ private fun InterfaceMenu(
                         color = if (active) Color(0xFFFFC857) else Color(0xFF596467),
                         shape = RoundedCornerShape(8.dp)
                     )
-                    .clickable { onSelect(option) }
+                    .animaTClickable { onSelect(option) }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {

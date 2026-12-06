@@ -158,7 +158,7 @@ internal fun XHalfFilmModeUi(
                     )
                 )
                 .border(1.dp, Color(0xFF606469), CircleShape)
-                .clickable(onClick = onWatermarkToggle),
+                .animaTClickable(onClick = onWatermarkToggle),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -194,7 +194,7 @@ internal fun XHalfFilmModeUi(
                             if (selected) XHalfPalette.fujiGold else Color(0xFF4D5558),
                             RoundedCornerShape(7.dp)
                         )
-                        .clickable(enabled = maximumFocusDiopters > 0f) {
+                        .animaTClickable(enabled = maximumFocusDiopters > 0f) {
                             onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[index])
                         }
                         .padding(vertical = 2.dp),
@@ -478,7 +478,7 @@ private fun XHalfAfMfSwitch(
         Text("AF", color = if (!manual) Color.White else Color(0xFF8C9691), fontSize = 11.sp, fontWeight = FontWeight.Black)
         BoxWithConstraints(
             Modifier.weight(1f).height(44.dp)
-                .clickable(enabled = enabled) {
+                .animaTClickable(enabled = enabled) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggle()
                 },
@@ -517,7 +517,7 @@ private fun XHalfDistanceModeButton(
 ) {
     Column(
         modifier.height(55.dp).clip(RoundedCornerShape(8.dp))
-            .clickable(enabled = enabled, onClick = onClick)
+            .animaTClickable(enabled = enabled, onClick = onClick)
             .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
             .background(if (selected) Color(0xFF323A37) else Color(0xFF171D1B))
             .border(1.dp, if (selected) Color(0xFFFFD05E) else Color(0xFF49534E), RoundedCornerShape(8.dp))

@@ -147,7 +147,12 @@ internal fun XHalfModeUi(
 
     val filmLooks = remember(filterItems) { filterItems.filter { it.first != "None" } }
     val activeIndex = filmLooks.indexOfFirst { it.first == activeFilter }.let { if (it < 0) 0 else it + 1 }
-    val activeName = filterItems.firstOrNull { it.first == activeFilter }?.second ?: "Fujifilm CC"
+    val activeName = filterItems.firstOrNull { it.first == activeFilter }?.second ?: "CC"
+    val verticalFilterLabel = when {
+        activeFilter == "None" -> "ORIGINAL"
+        activeName.contains("fuji", ignoreCase = true) -> activeName
+        else -> "Fujifilm $activeName"
+    }
     val rollCount = if (filmMode) {
         "${XHalfModePolicy.remainingFilmFrames(filmFrameCount)}/${XHalfModePolicy.FILM_ROLL_FRAMES}"
     } else {
@@ -179,7 +184,7 @@ internal fun XHalfModeUi(
             ) {
                 XHalfFilmRollPanel(
                     countText = rollCount,
-                    verticalLabel = if (filmMode) "FUJIFILM FILM" else activeName,
+                    verticalLabel = if (filmMode) "FUJIFILM FILM" else verticalFilterLabel,
                     modifier = Modifier.weight(0.14f).fillMaxHeight()
                 )
                 if (filmMode) {
@@ -265,12 +270,12 @@ internal fun XHalfModeUi(
 
         AnimatedVisibility(
             visible = transitionVisible,
-            enter = fadeIn(tween(120)),
+            enter = fadeIn(tween(250)),
             exit = fadeOut(tween(250)),
             modifier = Modifier.fillMaxSize()
         ) {
             Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-                AnimatedVisibility(visible = transitionTitleVisible, enter = fadeIn(tween(250)), exit = fadeOut(tween(170))) {
+                AnimatedVisibility(visible = transitionTitleVisible, enter = fadeIn(tween(250)), exit = fadeOut(tween(250))) {
                     Text(
                         if (transitionTarget == true) "X HALF FILM MODE" else "X HALF MODE",
                         color = Color(0xFFF4F4F0),

@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -249,7 +250,7 @@ private fun XHalfFilmLcdPanel(
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             LcdBatteryBars(battery)
-                            Text("ISO ${isoValue.takeIf { it > 0 } ?: 100}", color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Black)
+                            Text("ISO ${isoValue.takeIf { it > 0 } ?: 100}", color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FontFamily.Monospace)
                         }
                         Text("BATTERY", color = XHalfPalette.lcdInk.copy(alpha = 0.66f), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                     }
@@ -264,6 +265,8 @@ private fun XHalfFilmLcdPanel(
                             color = XHalfPalette.lcdInk,
                             fontSize = if (remainingText.length >= 4) 20.sp else 26.sp,
                             fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace,
+                            letterSpacing = 1.1.sp,
                             maxLines = 1,
                             softWrap = false,
                             textAlign = TextAlign.End,
@@ -283,10 +286,11 @@ private fun XHalfFilmLcdPanel(
                             fNumber.takeIf { it.isNotBlank() } ?: "F2.8",
                             color = XHalfPalette.lcdInk,
                             fontSize = 14.sp,
-                            fontWeight = FontWeight.Black
+                            fontWeight = FontWeight.Black,
+                            fontFamily = FontFamily.Monospace
                         )
-                        Text(timeText, color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        Text(dateText, color = XHalfPalette.lcdInk.copy(alpha = 0.82f), fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                        Text(timeText, color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
+                        Text(dateText, color = XHalfPalette.lcdInk.copy(alpha = 0.82f), fontSize = 9.sp, fontWeight = FontWeight.Bold, fontFamily = FontFamily.Monospace)
                     }
                     Box(
                         Modifier.size(76.dp).shadow(2.dp, RoundedCornerShape(8.dp))

@@ -69,7 +69,6 @@ import kotlin.math.abs
 @Composable
 internal fun XHalfFilmModeUi(
     modifier: Modifier = Modifier,
-    preview: @Composable () -> Unit,
     remainingShots: Int,
     capturedFrames: Int,
     batteryPercent: Int,
@@ -117,11 +116,8 @@ internal fun XHalfFilmModeUi(
                 )
             )
     ) {
-        // Keep the CameraX PreviewView composed and attached for autofocus/exposure,
-        // while the film interface hides its live pixels beneath the opaque LCD HUD.
-        Box(Modifier.fillMaxSize().graphicsLayer { alpha = 0f }) {
-            preview()
-        }
+        // The parent X-Half host keeps one PreviewView attached behind this opaque HUD.
+        // Do not create a second AndroidView while AnimatedContent changes interfaces.
         Box(
             Modifier.fillMaxSize()
                 .background(
@@ -563,8 +559,10 @@ private fun XHalfFilmFocusTrack(
                 .pointerInput(stopFractions, manual) {
                     if (manual) {
                         detectTapGestures { point ->
-                            val raw = (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            onValueChange(snapToFilmStop(raw, stopFractions))
+                            val inset = 28.dp.toPx()
+                            val travel = (size.width - inset * 2f).coerceAtLeast(1f)
+                            val fraction = ((point.x - inset) / travel).coerceIn(0f, 1f)
+                            onValueChange(fraction)
                             onFinished()
                         }
                     }
@@ -575,8 +573,10 @@ private fun XHalfFilmFocusTrack(
                             onDragEnd = onFinished,
                             onDragCancel = onFinished
                         ) { change, _ ->
-                            val raw = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            onValueChange(snapToFilmStop(raw, stopFractions))
+                            val inset = 28.dp.toPx()
+                            val travel = (size.width - inset * 2f).coerceAtLeast(1f)
+                            val fraction = ((change.position.x - inset) / travel).coerceIn(0f, 1f)
+                            onValueChange(fraction)
                             change.consume()
                         }
                     }
@@ -584,8 +584,8 @@ private fun XHalfFilmFocusTrack(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val cy = size.height / 2f
-                val left = 22.dp.toPx()
-                val right = size.width - 22.dp.toPx()
+                val left = 28.dp.toPx()
+                val right = size.width - 28.dp.toPx()
                 drawLine(Color(0xFF030505), Offset(left, cy), Offset(right, cy), 12.dp.toPx(), cap = StrokeCap.Round)
                 drawLine(Color(0xFF333A37), Offset(left, cy), Offset(right, cy), 7.dp.toPx(), cap = StrokeCap.Round)
                 repeat(41) { index ->
@@ -636,7 +636,7 @@ private fun XHalfFilmFocusTrack(
             }
         }
         Text(
-            if (manual) "MANUAL FOCUS  ·  SNAP TO FOUR DISTANCES" else "AF ACTIVE  ·  SWITCH TO MF TO ADJUST",
+            if (manual) "MANUAL FOCUS  ·  FREE ADJUSTMENT" else "AF ACTIVE  ·  SWITCH TO MF TO ADJUST",
             color = if (manual) Color(0xFFB8C3BC) else Color(0xFF8B9490),
             fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
@@ -650,12 +650,6 @@ private fun nearestStopIndex(value: Float, stops: List<Float>): Int {
     if (stops.isEmpty()) return 0
     return stops.indices.minByOrNull { index -> abs(stops[index] - value) } ?: 0
 }
-
-private fun snapToFilmStop(value: Float, stops: List<Float>): Float {
-    if (stops.isEmpty()) return value.coerceIn(0f, 1f)
-    return stops.minByOrNull { abs(it - value) }?.coerceIn(0f, 1f) ?: value.coerceIn(0f, 1f)
-}
-
 
 @Composable
 private fun XHalfFocusStatusIndicator(

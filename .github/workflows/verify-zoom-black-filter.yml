@@ -52,3 +52,12 @@ jobs:
       - name: Build native camera libraries, run JVM unit tests and compile instrumentation tests
         working-directory: CamUI-src
         run: gradle :app:externalNativeBuildDebug :app:testDebugUnitTest :app:compileDebugAndroidTestKotlin :app:assembleDebug --stacktrace
+
+      - name: Upload installable debug APK
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: FujiFilm-Mode-6.6.9-debug
+          path: CamUI-src/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7

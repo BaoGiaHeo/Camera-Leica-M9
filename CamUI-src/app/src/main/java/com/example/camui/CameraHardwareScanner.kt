@@ -93,7 +93,6 @@ object CameraHardwareScanner {
         val sharedScan = CameraEnumerator.scanDetailed(context, numericProbeRange)
         val publicIds = sharedScan.publicIds
         val publicListError = sharedScan.publicListError
-        val publicIdSet = publicIds.toSet()
         val unreadableIds = linkedSetOf<String>().apply { addAll(sharedScan.unreadableIds) }
         val rawEntries = sharedScan.cameras.map { entry ->
             RawEntry(

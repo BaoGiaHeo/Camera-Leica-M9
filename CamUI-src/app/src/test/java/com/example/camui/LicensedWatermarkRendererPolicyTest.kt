@@ -35,4 +35,24 @@ class LicensedWatermarkRendererPolicyTest {
             listOf("bottom", "center", "top"), locationEnabled = true
         ))
     }
+
+    @Test
+    fun watermarkTemplateScaleIsSmallerAndHonorsUserSizeControl() {
+        val normal = licensedWatermarkRenderScale(1200, 1f)
+        val smaller = licensedWatermarkRenderScale(1200, 0.9f)
+        val larger = licensedWatermarkRenderScale(1200, 1.1f)
+        assertTrue(normal < (1200f / 400f))
+        assertTrue(smaller < normal)
+        assertTrue(larger > normal)
+        assertEquals(0.8f, normal / (1200f / 400f), 0.0001f)
+    }
+
+    @Test
+    fun genericLogoPlaceholderIsOnlyFujifilmBrandedForFujiGroups() {
+        assertTrue(isFujifilmWatermarkGroup("Fujifilm"))
+        assertTrue(isFujifilmWatermarkGroup("fuji"))
+        assertFalse(isFujifilmWatermarkGroup("Leica"))
+        assertFalse(isFujifilmWatermarkGroup("Film"))
+        assertFalse(isFujifilmWatermarkGroup("Disney"))
+    }
 }

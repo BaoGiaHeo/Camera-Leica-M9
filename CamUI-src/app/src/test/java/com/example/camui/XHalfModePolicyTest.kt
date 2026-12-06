@@ -35,16 +35,40 @@ class XHalfModePolicyTest {
     }
 
     @Test
-    fun portraitGripProducesLandscapeFrameAndLandscapeGripProducesPortraitFrame() {
+    fun captureOrientationFollowsGripButPreviewAndHudStayLandscapeLocked() {
         val portraitGripFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(false)
         val landscapeGripFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(true)
 
         assertTrue(portraitGripFrameLandscape)
         assertFalse(landscapeGripFrameLandscape)
+
+        // Portrait physical grip produces a landscape 4:3 still.
         assertEquals(3f / 4f, XHalfModePolicy.outputHeightOverWidth(portraitGripFrameLandscape), 0f)
-        assertEquals(4f / 3f, XHalfModePolicy.previewWidthOverHeight(portraitGripFrameLandscape), 0f)
+        // Landscape physical grip produces a portrait 3:4 still.
         assertEquals(4f / 3f, XHalfModePolicy.outputHeightOverWidth(landscapeGripFrameLandscape), 0f)
+
+        // The preview viewport never rotates with the sensor. Its UI frame is always 3:4
+        // while the overall app and HUD stay in their fixed landscape window.
+        assertEquals(3f / 4f, XHalfModePolicy.previewWidthOverHeight(portraitGripFrameLandscape), 0f)
         assertEquals(3f / 4f, XHalfModePolicy.previewWidthOverHeight(landscapeGripFrameLandscape), 0f)
+    }
+
+    @Test
+    fun filmTimerCyclesThroughTheFourRequiredStates() {
+        assertEquals(2, XHalfModePolicy.nextFilmTimerSeconds(0))
+        assertEquals(5, XHalfModePolicy.nextFilmTimerSeconds(2))
+        assertEquals(10, XHalfModePolicy.nextFilmTimerSeconds(5))
+        assertEquals(0, XHalfModePolicy.nextFilmTimerSeconds(10))
+    }
+
+    @Test
+    fun filmDistanceFeetAndLcdFormattingMatchTheReference() {
+        assertEquals(listOf("0.3", "1", "10", "16"), XHalfModePolicy.FILM_FOCUS_FEET_LABELS)
+        assertEquals("3000", XHalfModePolicy.formatRemainingFrames(3000))
+        assertEquals("9.9K", XHalfModePolicy.formatRemainingFrames(10000))
+        assertEquals("----", XHalfModePolicy.formatRemainingFrames(-1))
+        assertEquals("00", XHalfModePolicy.formatFilmFrameCounter(0))
+        assertEquals(318, XHalfModePolicy.remainingFilmFrames(0))
     }
 
     @Test

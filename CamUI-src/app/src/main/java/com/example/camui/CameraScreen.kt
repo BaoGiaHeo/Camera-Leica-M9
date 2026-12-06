@@ -10369,7 +10369,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 )
             } ?: 2f
             fun queueUiZoomTarget(rawTarget: Float) {
-                if (xHalfModeEnabled) {
+                if (target == CameraInterfaceMode.X_HALF ||
+                    target == CameraInterfaceMode.X_HALF_FILM
+                ) {
                     val lockedZoom = XHalfModePolicy.lockedZoomRatio()
                     zoomSel = lockedZoom
                     zoomBarDrawRatio.floatValue = lockedZoom

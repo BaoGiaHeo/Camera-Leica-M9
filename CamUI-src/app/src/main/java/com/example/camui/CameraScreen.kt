@@ -2012,7 +2012,6 @@ fun CameraScreen(
 
     LaunchedEffect(xHalfModeEnabled, lunaNovaMode, nightShotMode) {
         if (!xHalfModeEnabled) return@LaunchedEffect
-        showLunaNova = false
         nightShotTonePadVisible = false
         val editor = appPrefs.edit()
         if (lunaNovaMode != LunaNovaCapturePolicy.MODE_OFF && !XHalfModePolicy.allowsNovaOne()) {

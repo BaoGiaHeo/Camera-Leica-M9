@@ -299,36 +299,21 @@ object DeepSensorInspector {
      * StreamConfigurationMap để không bỏ sót thông số cảm biến nào mà hệ điều hành cho phép.
      */
     fun scanAllSensors(context: Context, lastActivePhysicalId: String? = null): DeepSensorReport {
-        val manager = context.applicationContext
-            .getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val logicalIds = runCatching { manager.cameraIdList.toList() }.getOrDefault(emptyList())
-        val unreadable = mutableListOf<String>()
-
+        val scan = CameraEnumerator.scanDetailed(context)
+        val logicalIds = scan.publicIds
+        val unreadable = scan.unreadableIds.toMutableList()
         val parentsById = linkedMapOf<String, MutableSet<String>>()
         val isLogicalMap = linkedMapOf<String, Boolean>()
         val charMap = linkedMapOf<String, CameraCharacteristics>()
 
-        for (logicalId in logicalIds) {
-            val c = runCatching { manager.getCameraCharacteristics(logicalId) }
-                .onFailure { unreadable += logicalId }
-                .getOrNull() ?: continue
-            charMap[logicalId] = c
-            isLogicalMap[logicalId] = true
-            parentsById.getOrPut(logicalId) { linkedSetOf() }
-
-            val physicalIds = runCatching { c.physicalCameraIds.toList().sorted() }
-                .getOrDefault(emptyList())
-            for (pid in physicalIds) {
-                parentsById.getOrPut(pid) { linkedSetOf() }.add(logicalId)
-                if (pid !in charMap) {
-                    val pc = runCatching { manager.getCameraCharacteristics(pid) }
-                        .onFailure { unreadable += pid }
-                        .getOrNull()
-                    if (pc != null) {
-                        charMap[pid] = pc
-                        isLogicalMap.putIfAbsent(pid, false)
-                    }
-                }
+        scan.cameras.forEach { entry ->
+            charMap.putIfAbsent(entry.id, entry.characteristics)
+            if (entry.parentLogicalId == null) {
+                parentsById.getOrPut(entry.id) { linkedSetOf() }
+                if (entry.source != CameraKitSource.PHYSICAL) isLogicalMap[entry.id] = true
+            } else {
+                parentsById.getOrPut(entry.id) { linkedSetOf() }.add(entry.parentLogicalId)
+                isLogicalMap.putIfAbsent(entry.id, false)
             }
         }
 
@@ -348,16 +333,11 @@ object DeepSensorInspector {
             )
         }
 
-        val concurrentPairs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { manager.concurrentCameraIds.map { it.toSet() } }.getOrDefault(emptyList())
-        } else {
-            emptyList()
-        }
-
+        val concurrentPairs = scan.concurrentCameraSets
         val notes = buildList {
-            add("Đã quét ${logicalIds.size} Camera ID logic và hợp nhất ${specsList.size} cảm biến duy nhất.")
+            add("CameraKit đã quét ${logicalIds.size} ID công khai, ${scan.cameras.count { it.source == CameraKitSource.PHYSICAL }} physical entries và ${scan.numericProbeFoundIds.size} ID OEM tìm thấy qua probe trong khoảng ${scan.numericProbeRange}.")
             add("Bao gồm kiểm tra SCALER_STREAM_CONFIGURATION_MAP_MAXIMUM_RESOLUTION (API 31+) để không bỏ sót chế độ full 50MP/108MP/200MP.")
-            add("Lưu ý phần cứng: các cảm biến phụ (macro/depth/IR) bị firmware/HAL của hãng ẩn khỏi CameraManager.cameraIdList và chặn ở SELinux cameraserver thì ứng dụng thường không thể mở khoá nếu không có quyền hệ thống.")
+            add("CameraKit chỉ có thể đọc ID/metadata mà Camera2 service cho phép. Firmware, SELinux hoặc quyền vendor có thể chặn camera ẩn; numeric probe không đảm bảo mở được camera.")
         }
 
         return DeepSensorReport(
@@ -900,7 +880,8 @@ class UltraFastBurstEngine(private val context: Context) {
         preferHighFpsOverMaxRes: Boolean = false
     ): BurstFeasibilityPlan {
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val c = manager.getCameraCharacteristics(cameraId)
+        val c = CameraEnumerator.characteristics(context, cameraId)
+            ?: error("Không đọc được CameraCharacteristics của $cameraId")
         val map = c.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?: error("StreamConfigurationMap không khả dụng cho camera $cameraId")
 
@@ -1001,7 +982,7 @@ class UltraFastBurstEngine(private val context: Context) {
         cameraHandler = handler
 
         val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val chars = runCatching { manager.getCameraCharacteristics(cameraId) }.getOrNull()
+        val chars = CameraEnumerator.characteristics(context, cameraId)
         if (chars == null) {
             onReady(false, "Không đọc được CameraCharacteristics của $cameraId")
             return

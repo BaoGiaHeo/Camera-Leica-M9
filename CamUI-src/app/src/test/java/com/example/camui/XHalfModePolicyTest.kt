@@ -35,6 +35,12 @@ class XHalfModePolicyTest {
     }
 
     @Test
+    fun photoAndPreviewFrameArePortraitThreeByFourInsideLandscapeUi() {
+        assertEquals(4f / 3f, XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH, 0f)
+        assertEquals(3f / 4f, XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT, 0f)
+    }
+
+    @Test
     fun zoomIsFixedAtOneTimesRegardlessOfSavedCameraZoom() {
         assertEquals(XHalfModePolicy.LOCKED_ZOOM_RATIO, XHalfModePolicy.lockedZoomRatio(), 0f)
     }

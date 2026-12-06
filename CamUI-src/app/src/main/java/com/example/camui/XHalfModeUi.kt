@@ -11,6 +11,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -135,23 +136,34 @@ internal fun XHalfModeUi(
                     .clip(screenShape)
                     .background(Color.Black)
                     .border(7.dp, Color(0xFF252A29), screenShape)
-                    .pointerInput(onTapFocus) {
-                        detectTapGestures { point ->
-                            onTapFocus(
-                                (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                                (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            )
-                        }
-                    }
             ) {
-                preview()
+                // Keep the LCD/body landscape, but make the actual captured preview a
+                // centered portrait 3:4 frame, matching X Half's vertical photo format.
                 Box(
-                    Modifier.fillMaxSize().background(
-                        Brush.verticalGradient(
-                            listOf(Color.Black.copy(alpha = 0.18f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
+                    Modifier.fillMaxHeight()
+                        .aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(Color.Black)
+                        .border(1.dp, Color(0xFF69716D), RoundedCornerShape(16.dp))
+                        .pointerInput(onTapFocus) {
+                            detectTapGestures { point ->
+                                onTapFocus(
+                                    (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                    (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                )
+                            }
+                        }
+                ) {
+                    preview()
+                    Box(
+                        Modifier.fillMaxSize().background(
+                            Brush.verticalGradient(
+                                listOf(Color.Black.copy(alpha = 0.18f), Color.Transparent, Color.Black.copy(alpha = 0.12f))
+                            )
                         )
                     )
-                )
+                }
                 Column(
                     Modifier.align(Alignment.TopStart).padding(start = 24.dp, top = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(5.dp)

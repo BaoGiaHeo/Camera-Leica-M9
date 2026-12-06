@@ -3048,7 +3048,9 @@ fun CameraScreen(
             // aspectRatioForOrientation returns image height / width for the current grip.
             // Freeze the ViewPort's sensor-space crop at bind time. Later orientation changes
             // rotate existing use cases via setTargetRotation() while preserving the same sensor FOV.
-            val selectedHeightOverWidth = aspectRatioForOrientation(ratioIdx, isLandscape)
+            val selectedHeightOverWidth = if (xHalfModeEnabled) {
+                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+            } else aspectRatioForOrientation(ratioIdx, isLandscape)
             val ratio = Rational(
                 1000,
                 (selectedHeightOverWidth * 1000f).roundToInt().coerceAtLeast(1)
@@ -5761,8 +5763,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureIsLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(captureRotation)
             // One height/width ratio source is shared by the Preview frame and saved-photo crop.
             // Landscape uses the reciprocal height/width ratio; the selected crop still applies.
-            val selectedFrameHeightOverWidth =
+            val selectedFrameHeightOverWidth = if (xHalfModeEnabled) {
+                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+            } else {
                 aspectRatioForOrientation(ratioIdx, captureIsLandscape)
+            }
             val outputHeightOverWidth = selectedFrameHeightOverWidth
             // Orientation detection uses the camera's neutral width/height ratio and never crops to it.
             val expectedOrientationAspectRatio = if (captureIsLandscape) 4f / 3f else 3f / 4f

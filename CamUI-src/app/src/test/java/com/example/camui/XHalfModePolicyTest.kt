@@ -35,9 +35,17 @@ class XHalfModePolicyTest {
     }
 
     @Test
-    fun photoAndPreviewFrameArePortraitThreeByFourInsideLandscapeUi() {
-        assertEquals(4f / 3f, XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH, 0f)
-        assertEquals(3f / 4f, XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT, 0f)
+    fun photoAndPreviewFrameFollowPhysicalGripWhileUiRemainsLandscape() {
+        assertEquals(4f / 3f, XHalfModePolicy.outputHeightOverWidth(false), 0f)
+        assertEquals(3f / 4f, XHalfModePolicy.previewWidthOverHeight(false), 0f)
+        assertEquals(3f / 4f, XHalfModePolicy.outputHeightOverWidth(true), 0f)
+        assertEquals(4f / 3f, XHalfModePolicy.previewWidthOverHeight(true), 0f)
+    }
+
+    @Test
+    fun filmModeDisablesManualSensorAdjustmentsWithoutChangingXHalfMode() {
+        assertTrue(XHalfModePolicy.allowsManualExposureControls(false))
+        assertFalse(XHalfModePolicy.allowsManualExposureControls(true))
     }
 
     @Test

@@ -1165,8 +1165,9 @@ fun CameraScreen(
         xHalfFilmModeEnabled
     val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
     val xHalfPhysicalLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
+    val xHalfFrameLandscape = XHalfModePolicy.frameIsLandscapeForPhysicalRotation(xHalfPhysicalLandscape)
     val cameraViewportKey = (
-        (if (xHalfModeEnabled) XHalfModePolicy.outputHeightOverWidth(xHalfPhysicalLandscape)
+        (if (xHalfModeEnabled) XHalfModePolicy.outputHeightOverWidth(xHalfFrameLandscape)
         else aspectRatioForOrientation(ratioIdx, isLandscape)) * 1000f
     ).roundToInt() to (if (xHalfModeEnabled) targetRotation else initialDeviceRotation)
     val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
@@ -3065,7 +3066,9 @@ fun CameraScreen(
             // rotate existing use cases via setTargetRotation() while preserving the same sensor FOV.
             val selectedHeightOverWidth = if (xHalfModeEnabled) {
                 XHalfModePolicy.outputHeightOverWidth(
-                    DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
+                    XHalfModePolicy.frameIsLandscapeForPhysicalRotation(
+                        DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
+                    )
                 )
             } else aspectRatioForOrientation(ratioIdx, isLandscape)
             val ratio = Rational(
@@ -5811,14 +5814,17 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val captureIsLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(captureRotation)
             // One height/width ratio source is shared by the Preview frame and saved-photo crop.
             // Landscape uses the reciprocal height/width ratio; the selected crop still applies.
+            val xHalfFrameIsLandscape = if (xHalfModeEnabled) {
+                XHalfModePolicy.frameIsLandscapeForPhysicalRotation(captureIsLandscape)
+            } else captureIsLandscape
             val selectedFrameHeightOverWidth = if (xHalfModeEnabled) {
-                XHalfModePolicy.outputHeightOverWidth(captureIsLandscape)
+                XHalfModePolicy.outputHeightOverWidth(xHalfFrameIsLandscape)
             } else {
                 aspectRatioForOrientation(ratioIdx, captureIsLandscape)
             }
             val outputHeightOverWidth = selectedFrameHeightOverWidth
             // Orientation detection uses the camera's neutral width/height ratio and never crops to it.
-            val expectedOrientationAspectRatio = if (captureIsLandscape) 4f / 3f else 3f / 4f
+            val expectedOrientationAspectRatio = if (xHalfFrameIsLandscape) 4f / 3f else 3f / 4f
             if (captureRotation != targetRotation ||
                 boundCameraRotation != captureRotation ||
                 boundCameraLandscape != captureIsLandscape
@@ -11098,7 +11104,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 XHalfModeUi(
                     modifier = Modifier.fillMaxSize(),
                     filmMode = xHalfFilmModeEnabled,
-                    previewLandscape = xHalfPhysicalLandscape,
+                    previewLandscape = xHalfFrameLandscape,
                     selectedInterface = selectedCameraInterface,
                     interfaceMenuExpanded = showInterfaceMenu,
                     onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },

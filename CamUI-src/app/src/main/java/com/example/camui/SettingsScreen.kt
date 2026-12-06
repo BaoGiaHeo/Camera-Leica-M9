@@ -46,8 +46,10 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
@@ -153,7 +155,10 @@ fun SettingsScreen(
             else -> 156.dp
         }
     }
-    Box(
+    CompositionLocalProvider(
+        LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
+    ) {
+        Box(
         Modifier.fillMaxSize()
             .background(
                 Brush.radialGradient(
@@ -320,6 +325,7 @@ fun SettingsScreen(
             }
                     }
                 }
+    }
     if (showCaptureDiagnostics) {
         CaptureDiagnosticsDialog(onDismiss = { showCaptureDiagnostics = false })
     }

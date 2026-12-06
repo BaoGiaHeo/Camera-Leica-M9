@@ -6,10 +6,10 @@ import java.io.File
 import java.util.Locale
 
 /**
- * Metadata-only index of the 85 still-photo templates from the licensed watermark
- * bundle. The vendor layout tree is retained verbatim in private storage; this index
- * deliberately does not pretend that the app's native WatermarkRenderer understands
- * the vendor's custom Layout/ImageView/TextView schema yet.
+ * Index of licensed still-photo templates installed under app-private storage.
+ * WatermarkPanelScreen validates each candidate with LicensedWatermarkRenderer.prepare()
+ * before exposing it, and capture finalization renders the selected template through
+ * the same renderer. Unsupported nodes or missing assets fail closed.
  */
 internal data class LicensedWatermarkTemplate(
     /** Unique path key; template IDs may repeat across vendor groups. */

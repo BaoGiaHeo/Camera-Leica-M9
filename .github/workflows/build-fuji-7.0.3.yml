@@ -17,9 +17,9 @@ concurrency:
 
 jobs:
   build:
-    name: Unit tests, native build and APK verification
+    name: Unit tests, native build and full-asset APK verification
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -28,6 +28,21 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: fuji-7.0.3
+
+      - name: Download and verify the original complete camera resource archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACK="CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip"
+          mkdir -p "$(dirname "$PACK")"
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-6.6.9-full-assets/loc_lut_watermark.zip" \
+            --output "$PACK"
+          test "$(stat -c %s "$PACK")" = "327959186"
+          echo "Complete licensed asset archive:"
+          sha256sum "$PACK"
+          test "$(sha256sum "$PACK" | cut -d ' ' -f1)" = \
+            "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -61,55 +76,97 @@ jobs:
         with:
           gradle-version: '9.3.1'
 
-      - name: Run native build, unit tests and assemble APK
+      - name: Build native libraries, run all tests and assemble 7.0.3
         shell: bash
         run: |
           set -euo pipefail
           gradle -p CamUI-src \
             :app:externalNativeBuildDebug \
             :app:testDebugUnitTest \
+            :app:compileDebugAndroidTestKotlin \
             :app:assembleDebug \
+            -PrequireCompleteLicensedPack=true \
             --no-daemon --stacktrace
 
-      - name: Verify APK version and LunaNOVA ONNX model
+      - name: Verify version, all 2,397 licensed assets and LunaNOVA ONNX inside APK
         shell: bash
         run: |
           set -euo pipefail
           APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee apk-badging.txt
-          grep -F "versionCode='73' versionName='7.0.3'" apk-badging.txt
+          grep -F "package: name='com.fujiflim.mode' versionCode='73' versionName='7.0.3'" apk-badging.txt
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_STORED
           import hashlib
 
           apk = Path("CamUI-src/app/build/outputs/apk/debug/app-debug.apk")
+          expected_pack_size = 327_959_186
+          expected_pack_sha = "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
+          expected_model_size = 445_475
+          pack_member = "assets/licensed_camera_asset_pack.zip"
+          model_member = "assets/lunanova.onnx"
+          staged_pack = Path("/tmp/licensed_camera_asset_pack.from-apk.zip")
+
           with ZipFile(apk) as package:
               names = set(package.namelist())
-              model = "assets/lunanova.onnx"
-              assert model in names, "lunanova.onnx is missing from APK assets"
-              info = package.getinfo(model)
-              assert info.compress_type == ZIP_STORED, "ONNX model should be stored uncompressed"
-              assert info.file_size == 445475, f"Unexpected ONNX model size: {info.file_size}"
+
+              assert pack_member in names, "Complete licensed asset archive missing from APK"
+              pack_info = package.getinfo(pack_member)
+              assert pack_info.file_size == expected_pack_size, pack_info.file_size
+              assert pack_info.compress_type == ZIP_STORED, "Full asset ZIP must remain uncompressed inside APK"
+
               digest = hashlib.sha256()
-              with package.open(model) as stream:
-                  while chunk := stream.read(1024 * 1024):
+              with package.open(pack_member) as source, staged_pack.open("wb") as target:
+                  while chunk := source.read(1024 * 1024):
                       digest.update(chunk)
-              print(f"ONNX_IN_APK_PASS bytes={info.file_size} sha256={digest.hexdigest()}")
-          print(f"APK_SIZE_BYTES={apk.stat().st_size}")
+                      target.write(chunk)
+              actual_pack_sha = digest.hexdigest()
+              assert actual_pack_sha == expected_pack_sha, actual_pack_sha
+
+              assert model_member in names, "lunanova.onnx missing from APK assets"
+              model_info = package.getinfo(model_member)
+              assert model_info.file_size == expected_model_size, model_info.file_size
+              assert model_info.compress_type == ZIP_STORED, "ONNX model must remain uncompressed"
+              model_digest = hashlib.sha256()
+              with package.open(model_member) as source:
+                  while chunk := source.read(1024 * 1024):
+                      model_digest.update(chunk)
+              model_sha = model_digest.hexdigest()
+
+          with ZipFile(staged_pack) as asset_pack:
+              assert asset_pack.testzip() is None, "Corrupt entry in bundled camera asset archive"
+              assert asset_pack.namelist().__len__() == 2397, f"Expected 2,397 entries, got {len(asset_pack.namelist())}"
+              roots = {name.split("/", 1)[0] for name in asset_pack.namelist() if name}
+              expected_roots = {"1_LUT", "2_BO_LOC", "3_XU_LY_BO_LOC", "4_WATERMARK"}
+              assert expected_roots.issubset(roots), f"Missing asset groups: {expected_roots - roots}"
+
+          apk_sha = hashlib.sha256(apk.read_bytes()).hexdigest()
+          apk_size = apk.stat().st_size
+          print(f"FULL_ASSET_ARCHIVE_PASS bytes={expected_pack_size} sha256={actual_pack_sha} entries=2397")
+          print(f"ASSET_GROUPS_PASS {sorted(expected_roots)}")
+          print(f"LUNANOVA_ONNX_PASS bytes={expected_model_size} sha256={model_sha}")
+          print(f"APK_SIZE_BYTES={apk_size}")
+          Path("output").mkdir(exist_ok=True)
+          Path("output/apk-verification.txt").write_text(
+              f"versionName=7.0.3\\nversionCode=73\\napkBytes={apk_size}\\napkSha256={apk_sha}\\n"
+              f"assetArchiveBytes={expected_pack_size}\\nassetArchiveSha256={actual_pack_sha}\\nassetEntries=2397\\n"
+              f"assetGroups={','.join(sorted(expected_roots))}\\nonnxBytes={expected_model_size}\\nonnxSha256={model_sha}\\n",
+              encoding="utf-8"
+          )
+          Path("output/Fujifilm-Mode-7.0.3.apk").write_bytes(apk.read_bytes())
+          Path("output/SHA256SUMS.txt").write_text(f"{apk_sha}  Fujifilm-Mode-7.0.3.apk\\n", encoding="ascii")
           PY
-          mkdir -p output
-          cp "$APK" output/Fujifilm-Mode-7.0.3-debug.apk
-          sha256sum output/Fujifilm-Mode-7.0.3-debug.apk | tee output/SHA256SUMS.txt
 
       - name: Upload installable Fujifilm Mode 7.0.3 APK
         uses: actions/upload-artifact@v4
         with:
-          name: Fujifilm-Mode-7.0.3-debug
+          name: Fujifilm-Mode-7.0.3
           path: |
-            output/Fujifilm-Mode-7.0.3-debug.apk
+            output/Fujifilm-Mode-7.0.3.apk
             output/SHA256SUMS.txt
+            output/apk-verification.txt
             apk-badging.txt
           if-no-files-found: error
           retention-days: 14

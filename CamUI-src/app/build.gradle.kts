@@ -89,7 +89,9 @@ val requireFullLicensedCameraPack = providers.gradleProperty("requireCompleteLic
     .map { it.toBoolean() }
     .orElse(false)
 val verifyFullLicensedCameraPack = tasks.register("verifyFullLicensedCameraPack") {
-    inputs.file(fullLicensedCameraPack)
+    // Source/unit-test builds may intentionally omit the Release asset; only the
+    // dedicated full-assets workflow sets requireCompleteLicensedPack=true.
+    inputs.file(fullLicensedCameraPack).optional()
     doLast {
         if (!fullLicensedCameraPack.isFile) {
             check(!requireFullLicensedCameraPack.get()) {

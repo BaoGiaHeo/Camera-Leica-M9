@@ -356,7 +356,7 @@ private fun InterfaceMenu(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    option.fullLabel,
+                    option.label,
                     color = if (active) Color(0xFFFFC857) else Color.White,
                     fontSize = 12.sp,
                     fontWeight = if (active) FontWeight.Black else FontWeight.Bold,

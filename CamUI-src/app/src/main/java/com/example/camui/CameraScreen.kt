@@ -6717,10 +6717,6 @@ withContext(Dispatchers.Main.immediate) {
                                                                     "Night Shot · ONNX tái tạo chi tiết và khử nhiễu"
                                                                 captureUseNightShot ->
                                                                     "Night Shot · căn khung và fusion nhiều ảnh"
-                                                                captureUseMilkyWayStack && boundedProgress >= 90 ->
-                                                                    "Milky Way · ONNX tái tạo chi tiết và khử nhiễu"
-                                                                captureUseMilkyWayStack ->
-                                                                    "Milky Way · căn chỉnh sao và fusion"
                                                                 else -> "Multi-frame · đang ghép"
                                                             }
                                                             processingProgress = maxOf(

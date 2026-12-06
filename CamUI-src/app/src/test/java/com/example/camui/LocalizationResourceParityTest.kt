@@ -41,30 +41,16 @@ class LocalizationResourceParityTest {
     }
 
     @Test
-    fun onlyTwoLunaDreamTiersAndTheirMegapixelTargetsAreAdvertised() {
+    fun removedLunaDreamResourcesAreNotAdvertisedAndNovaHasOneOutputTarget() {
         val english = readStringResources(File("src/main/res/values/strings.xml"))
         val vietnamese = readStringResources(File("src/main/res/values-vi/strings.xml"))
 
-        assertEquals("LunaDream 1.0", english.getValue("lunadream_15_title"))
-        assertEquals("LunaDream 1.0", vietnamese.getValue("lunadream_15_title"))
-        assertEquals("LunaDream 2.0", english.getValue("lunadream_20_title"))
-        assertEquals("LunaDream 2.0", vietnamese.getValue("lunadream_20_title"))
-        assertTrue(english.getValue("lunadream_15_subtitle").contains("50 MP"))
-        assertTrue(vietnamese.getValue("lunadream_15_subtitle").contains("50 MP"))
-        assertTrue(english.getValue("lunadream_20_subtitle").contains("108 MP"))
-        assertTrue(vietnamese.getValue("lunadream_20_subtitle").contains("108 MP"))
-
-        // Legacy resource keys are migration aliases, not separately advertised models.
-        for (key in listOf("lunadream_25_title", "lunadream_30_title")) {
-            assertEquals("LunaDream 2.0", english.getValue(key))
-            assertEquals("LunaDream 2.0", vietnamese.getValue(key))
-        }
-        for (key in listOf("lunadream_25_subtitle", "lunadream_30_subtitle")) {
-            assertTrue(english.getValue(key).contains("108 MP"))
-            assertTrue(vietnamese.getValue(key).contains("108 MP"))
-            assertFalse(english.getValue(key).contains("180 MP"))
-            assertFalse(vietnamese.getValue(key).contains("180 MP"))
-        }
+        assertTrue(english.keys.none { it.contains("lunadream", ignoreCase = true) })
+        assertTrue(vietnamese.keys.none { it.contains("lunadream", ignoreCase = true) })
+        assertTrue(english.values.none { it.contains("LunaDream", ignoreCase = true) })
+        assertTrue(vietnamese.values.none { it.contains("LunaDream", ignoreCase = true) })
+        assertEquals(60_000_000L, LunaNovaCapturePolicy.OUTPUT_PIXELS)
+        assertEquals(LunaNovaCapturePolicy.MODE_NOVA_1, LunaNovaCapturePolicy.normalizeMode("luna30"))
     }
 
     @Test

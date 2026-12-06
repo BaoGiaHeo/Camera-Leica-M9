@@ -1165,9 +1165,10 @@ fun CameraScreen(
         xHalfFilmModeEnabled
     val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
     val xHalfPhysicalLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
-    val cameraViewportAspectKey = if (xHalfModeEnabled) {
-        XHalfModePolicy.outputHeightOverWidth(xHalfPhysicalLandscape)
-    } else aspectRatioForOrientation(ratioIdx, isLandscape)
+    val cameraViewportKey = (
+        (if (xHalfModeEnabled) XHalfModePolicy.outputHeightOverWidth(xHalfPhysicalLandscape)
+        else aspectRatioForOrientation(ratioIdx, isLandscape)) * 1000f
+    ).roundToInt() to (if (xHalfModeEnabled) targetRotation else initialDeviceRotation)
     val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
@@ -2785,7 +2786,7 @@ fun CameraScreen(
         nativeImageProcessingEnabled, livePhotoEnabled, lunaNovaMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        zoomPreferredCameraId, deepCameraRebindToken, cameraViewportAspectKey
+        zoomPreferredCameraId, deepCameraRebindToken, cameraViewportKey
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request

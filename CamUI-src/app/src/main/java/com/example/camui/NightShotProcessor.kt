@@ -973,7 +973,7 @@ object NightShotProcessor {
                 }
             ) {
                 selected.add(candidate.x to candidate.y)
-                if (selected.size >= LUNA_LK_MAX_FEATURES) break
+                if (selected.size >= ALIGNMENT_LK_MAX_FEATURES) break
             }
         }
         return selected

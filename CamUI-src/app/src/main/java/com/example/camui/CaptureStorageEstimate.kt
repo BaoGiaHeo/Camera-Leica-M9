@@ -40,7 +40,7 @@ internal object CaptureStorageEstimate {
             rawCaptureMode == "raw" -> 50L * MB
             nightShotMode == "night" -> 72L * MB
             rawCaptureMode == "raw_dream" -> 55L * MB
-            lunaNovaMode == "nova1" -> 60L * MB
+            LunaNovaCapturePolicy.normalizeMode(lunaNovaMode) == LunaNovaCapturePolicy.MODE_NOVA_1 -> 60L * MB
             
             
             else -> 8L * MB

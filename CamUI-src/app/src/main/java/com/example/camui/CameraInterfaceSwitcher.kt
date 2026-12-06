@@ -318,6 +318,7 @@ private fun InterfaceSegment(
         Text(
             title,
             color = if (selected) Color(0xFF2B1700) else Color(0xFFAEB7BA),
+            fontFamily = FujiHtmlTypography.condensed,
             fontSize = 14.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 0.7.sp,
@@ -328,6 +329,7 @@ private fun InterfaceSegment(
         Text(
             subtitle,
             color = if (selected) Color(0xFF54300C) else Color(0xFF788286),
+            fontFamily = FujiHtmlTypography.condensed,
             fontSize = 7.sp,
             fontWeight = FontWeight.Black,
             letterSpacing = 1.2.sp,
@@ -349,7 +351,7 @@ private fun HalfInterfaceKey(
             .clip(shape)
             .background(Brush.verticalGradient(listOf(Color(0xFF323638), Color(0xFF111516))))
             .border(1.dp, Color(0xFF6E797C).copy(alpha = 0.94f), shape)
-            .clickable(onClick = onClick)
+            .animaTClickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -357,6 +359,7 @@ private fun HalfInterfaceKey(
         Text(
             selected.fullLabel,
             color = Color.White,
+            fontFamily = FujiHtmlTypography.condensed,
             fontSize = 11.sp,
             fontWeight = FontWeight.Black,
             textAlign = TextAlign.Center,
@@ -415,6 +418,7 @@ private fun InterfaceMenu(
                 Text(
                     option.label,
                     color = if (active) Color(0xFFFFC857) else Color.White,
+                    fontFamily = FujiHtmlTypography.condensed,
                     fontSize = 12.sp,
                     fontWeight = if (active) FontWeight.Black else FontWeight.Bold,
                     maxLines = 1,

@@ -27,6 +27,20 @@ class XHalfModePolicyTest {
     }
 
     @Test
+    fun xHalfFilmRollDisplaysExactlySixteenFujifilmLooks() {
+        val source = buildList {
+            add("None" to "Original")
+            repeat(22) { index -> add("fuji_custom_$index" to "Fujifilm Look $index") }
+            add("portra_400" to "Portra 400")
+            add("leica_vivid" to "Leica Vivid")
+        }
+        val visible = XHalfModePolicy.visibleFilters(source)
+        assertEquals("None", visible.first().first)
+        assertEquals(16, visible.drop(1).size)
+        assertTrue(visible.drop(1).all { (id, name) -> XPro3ModePolicy.isFujifilmLook(id, name) })
+    }
+
+    @Test
     fun computationalModesAreNotAvailableInXHalf() {
         assertFalse(XHalfModePolicy.allowsNovaOne())
         assertFalse(XHalfModePolicy.allowsNightShot())

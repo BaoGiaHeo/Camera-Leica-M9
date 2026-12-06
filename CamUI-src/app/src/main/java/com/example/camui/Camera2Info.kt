@@ -14,8 +14,8 @@ import kotlin.math.roundToInt
 /**
  * Camera2 capability discovery for the active CameraX device.
  *
- * Camera IDs are always discovered from CameraManager. Logical-camera physical IDs are
- * queried when the vendor exposes them; they are not assumed to exist on every device.
+ * Camera IDs are discovered centrally by CameraEnumerator. Logical-camera physical IDs
+ * and bounded OEM probes are included when the platform exposes readable metadata.
  */
 data class CamDetails(
     val id: String,

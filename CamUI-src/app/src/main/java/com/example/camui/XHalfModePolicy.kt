@@ -9,12 +9,19 @@ internal object XHalfModePolicy {
     const val PORTRAIT_PREVIEW_WIDTH_OVER_HEIGHT = 3f / 4f
     const val LANDSCAPE_PREVIEW_WIDTH_OVER_HEIGHT = 4f / 3f
 
-    fun outputHeightOverWidth(isLandscapeCapture: Boolean): Float =
-        if (isLandscapeCapture) LANDSCAPE_OUTPUT_HEIGHT_OVER_WIDTH
+    /**
+     * X Half's viewfinder sensor is mounted perpendicular to the landscape-locked app canvas:
+     * physical portrait grip therefore produces a landscape 4:3 frame, and physical landscape
+     * grip produces the portrait 3:4 frame (the same cross-axis behaviour as the X Half UI).
+     */
+    fun frameIsLandscapeForPhysicalRotation(physicalLandscape: Boolean): Boolean = !physicalLandscape
+
+    fun outputHeightOverWidth(isLandscapeFrame: Boolean): Float =
+        if (isLandscapeFrame) LANDSCAPE_OUTPUT_HEIGHT_OVER_WIDTH
         else PORTRAIT_OUTPUT_HEIGHT_OVER_WIDTH
 
-    fun previewWidthOverHeight(isLandscapeCapture: Boolean): Float =
-        if (isLandscapeCapture) LANDSCAPE_PREVIEW_WIDTH_OVER_HEIGHT
+    fun previewWidthOverHeight(isLandscapeFrame: Boolean): Float =
+        if (isLandscapeFrame) LANDSCAPE_PREVIEW_WIDTH_OVER_HEIGHT
         else PORTRAIT_PREVIEW_WIDTH_OVER_HEIGHT
 
     /** Film mode is auto-exposure/auto-WB only; ordinary X Half retains sensor controls. */

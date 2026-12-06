@@ -104,36 +104,40 @@ class PhotoOutputGeometryTest {
     }
 
     @Test
-    fun lunaDreamOutputTargetsMatchTheCapturePipelineBudgets() {
-        val luna10 = PhotoOutputGeometry.calculate(4000, 3000, 50_000_000L, 4f / 3f)
-        val luna20 = PhotoOutputGeometry.calculate(4000, 3000, Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS, 4f / 3f)
+    fun lunaNovaAndNightShotOutputTargetsMatchTheirCaptureBudgets() {
+        val nova = PhotoOutputGeometry.calculate(
+            4000, 3000, LunaNovaCapturePolicy.OUTPUT_PIXELS, 4f / 3f
+        )
+        val nightShot = PhotoOutputGeometry.calculate(
+            4000, 3000, Tuning.NIGHT_SHOT_OUTPUT_PIXELS, 4f / 3f
+        )
 
-        assertTrue(luna10.outputPixels <= Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS)
-        assertTrue(luna10.outputPixels >= Tuning.LUNA_DREAM_10_MAX_OUTPUT_PIXELS * 995L / 1000L)
-        assertTrue(luna20.outputPixels <= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS)
-        assertTrue(luna20.outputPixels >= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 995L / 1000L)
-        assertTrue(luna20.outputPixels > luna10.outputPixels)
+        assertTrue(nova.outputPixels <= LunaNovaCapturePolicy.OUTPUT_PIXELS)
+        assertTrue(nova.outputPixels >= LunaNovaCapturePolicy.OUTPUT_PIXELS * 995L / 1000L)
+        assertTrue(nightShot.outputPixels <= Tuning.NIGHT_SHOT_OUTPUT_PIXELS)
+        assertTrue(nightShot.outputPixels >= Tuning.NIGHT_SHOT_OUTPUT_PIXELS * 995L / 1000L)
+        assertTrue(nightShot.outputPixels > nova.outputPixels)
     }
 
     @Test
-    fun lunaDream20OutputDimensionsAreAlignedToSixteenPixels() {
+    fun lunaNovaOutputDimensionsAreAlignedToSixteenPixels() {
         val geometry = PhotoOutputGeometry.calculate(
             sourceWidth = 4000,
             sourceHeight = 3000,
-            targetPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS,
+            targetPixels = LunaNovaCapturePolicy.OUTPUT_PIXELS,
             targetHeightOverWidth = 4f / 3f,
             dimensionAlignment = 16
         )
 
         assertEquals(0, geometry.outputWidth % 16)
         assertEquals(0, geometry.outputHeight % 16)
-        assertTrue(geometry.outputPixels <= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS)
-        assertTrue(geometry.outputPixels >= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 995L / 1000L)
+        assertTrue(geometry.outputPixels <= LunaNovaCapturePolicy.OUTPUT_PIXELS)
+        assertTrue(geometry.outputPixels >= LunaNovaCapturePolicy.OUTPUT_PIXELS * 995L / 1000L)
         assertTrue(abs(geometry.outputWidth.toDouble() / geometry.outputHeight - 3.0 / 4.0) < 0.001)
     }
 
     @Test
-    fun lunaDream20AllSupportedAspectRatiosStayWithinHalfPercentOf108Megapixels() {
+    fun nightShotAllSupportedAspectRatiosStayWithinHalfPercentOf108Megapixels() {
         val ratios = listOf(
             4f / 3f, 1f, 16f / 9f, 21f / 9f,
             3f / 4f, 9f / 16f, 9f / 21f,
@@ -143,14 +147,14 @@ class PhotoOutputGeometryTest {
             val geometry = PhotoOutputGeometry.calculate(
                 sourceWidth = 65_000,
                 sourceHeight = 65_000,
-                targetPixels = Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS,
+                targetPixels = Tuning.NIGHT_SHOT_OUTPUT_PIXELS,
                 targetHeightOverWidth = heightOverWidth,
                 dimensionAlignment = 16
             )
             assertEquals(0, geometry.outputWidth % 16)
             assertEquals(0, geometry.outputHeight % 16)
-            assertTrue(geometry.outputPixels <= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS)
-            assertTrue(geometry.outputPixels >= Tuning.LUNA_DREAM_20_MAX_OUTPUT_PIXELS * 995L / 1000L)
+            assertTrue(geometry.outputPixels <= Tuning.NIGHT_SHOT_OUTPUT_PIXELS)
+            assertTrue(geometry.outputPixels >= Tuning.NIGHT_SHOT_OUTPUT_PIXELS * 995L / 1000L)
         }
     }
 

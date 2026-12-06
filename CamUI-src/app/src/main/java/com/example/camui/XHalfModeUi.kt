@@ -21,8 +21,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.weight
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -356,6 +358,7 @@ private fun XHalfClassicModeUi(
                             }
                             Box(
                                 Modifier.align(Alignment.TopStart).padding(6.dp)
+                                    .widthIn(min = 48.dp).heightIn(min = 44.dp)
                                     .clip(RoundedCornerShape(5.dp)).background(Color(0x99070A09))
                                     .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(5.dp))
                                     .clickable { showGrid = !showGrid }.padding(horizontal = 8.dp, vertical = 5.dp)

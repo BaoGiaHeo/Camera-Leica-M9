@@ -10,12 +10,12 @@ class CaptureStorageEstimateTest {
     @Test
     fun remainingShotEstimateUsesAvailableSharedStorageAndReservesHeadroom() {
         val normal = CaptureStorageEstimate.estimateShots(2L * gb, "off", "off", "jpeg")
-        val luna10 = CaptureStorageEstimate.estimateShots(2L * gb, "luna10", "off", "jpeg")
-        val luna20 = CaptureStorageEstimate.estimateShots(2L * gb, "luna20", "off", "jpeg")
-        val luna30 = CaptureStorageEstimate.estimateShots(2L * gb, "luna30", "off", "jpeg")
-        assertTrue(normal > luna10)
-        assertTrue(luna10 > luna20)
-        assertTrue(luna20 > luna30)
+        val nova = CaptureStorageEstimate.estimateShots(2L * gb, "nova1", "off", "jpeg")
+        val legacyNovaAliases = listOf("luna10", "luna20", "luna30")
+            .map { CaptureStorageEstimate.estimateShots(2L * gb, it, "off", "jpeg") }
+
+        assertTrue(normal > nova)
+        assertEquals(listOf(nova, nova, nova), legacyNovaAliases)
     }
 
     @Test
@@ -25,9 +25,10 @@ class CaptureStorageEstimateTest {
     }
 
     @Test
-    fun highResolutionLunaDreamThreeUsesTheConservativeLargeCaptureBudget() {
-        val luna20 = CaptureStorageEstimate.estimateShots(2L * gb, "luna20", "off", "jpeg")
-        val luna30 = CaptureStorageEstimate.estimateShots(2L * gb, "luna30", "off", "jpeg")
-        assertTrue(luna30 < luna20)
+    fun novaOneUsesTheConservativeLargeCaptureBudget() {
+        val normal = CaptureStorageEstimate.estimateShots(2L * gb, "off", "off", "jpeg")
+        val nova = CaptureStorageEstimate.estimateShots(2L * gb, "nova1", "off", "jpeg")
+        assertTrue(nova < normal)
+        assertEquals(nova, CaptureStorageEstimate.estimateShots(2L * gb, "luna30", "off", "jpeg"))
     }
 }

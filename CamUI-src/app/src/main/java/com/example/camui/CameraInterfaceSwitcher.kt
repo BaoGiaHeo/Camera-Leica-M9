@@ -2,6 +2,11 @@ package com.example.camui
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -20,6 +25,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -140,8 +150,20 @@ internal fun CameraInterfaceSwitcher(
         CameraInterfaceSwitcherLayout.STANDARD_COLUMN -> InterfaceMenuPlacement.LEFT_OF_ANCHOR
         CameraInterfaceSwitcherLayout.HALF_PANEL -> InterfaceMenuPlacement.BELOW_ANCHOR
     }
-    val popupPositionProvider = androidx.compose.runtime.remember(layout) {
+    val popupPositionProvider = remember(layout) {
         InterfaceMenuPositionProvider(placement)
+    }
+    var popupMounted by remember { mutableStateOf(expanded) }
+    var popupVisible by remember { mutableStateOf(expanded) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            popupMounted = true
+            popupVisible = true
+        } else if (popupMounted) {
+            popupVisible = false
+            kotlinx.coroutines.delay(200L)
+            if (!expanded) popupMounted = false
+        }
     }
 
     BoxWithConstraints(modifier) {
@@ -154,7 +176,12 @@ internal fun CameraInterfaceSwitcher(
             }
         }
 
-        if (expanded) {
+        if (popupMounted) {
+            val menuWidth = if (layout == CameraInterfaceSwitcherLayout.HALF_PANEL) {
+                maxWidth.coerceAtLeast(220.dp)
+            } else {
+                206.dp
+            }
             Popup(
                 popupPositionProvider = popupPositionProvider,
                 onDismissRequest = onDismiss,
@@ -165,15 +192,26 @@ internal fun CameraInterfaceSwitcher(
                     clippingEnabled = true
                 )
             ) {
-                InterfaceMenu(
-                    selected = selected,
-                    width = if (layout == CameraInterfaceSwitcherLayout.HALF_PANEL) {
-                        maxWidth.coerceAtLeast(220.dp)
-                    } else {
-                        206.dp
-                    },
-                    onSelect = onSelect
-                )
+                Box(Modifier.width(menuWidth).height(206.dp)) {
+                    AnimatedVisibility(
+                        visible = popupVisible,
+                        modifier = Modifier.fillMaxSize(),
+                        enter = fadeIn(tween(200)) + scaleIn(
+                            initialScale = 0.96f,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                        ),
+                        exit = fadeOut(tween(200)) + scaleOut(
+                            targetScale = 0.96f,
+                            animationSpec = tween(200, easing = FastOutSlowInEasing)
+                        )
+                    ) {
+                        InterfaceMenu(
+                            selected = selected,
+                            width = menuWidth,
+                            onSelect = onSelect
+                        )
+                    }
+                }
             }
         }
     }

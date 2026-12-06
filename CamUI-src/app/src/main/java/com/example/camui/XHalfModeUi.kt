@@ -66,6 +66,7 @@ import kotlin.math.cos
 internal fun XHalfModeUi(
     modifier: Modifier = Modifier,
     filmMode: Boolean = false,
+    previewLandscape: Boolean = false,
     selectedInterface: CameraInterfaceMode,
     interfaceMenuExpanded: Boolean,
     onInterfaceToggle: () -> Unit,
@@ -143,11 +144,11 @@ internal fun XHalfModeUi(
                     .background(Color.Black)
                     .border(7.dp, Color(0xFF252A29), screenShape)
             ) {
-                // Keep the LCD/body landscape, but make the actual captured preview a
-                // centered portrait 3:4 frame, matching X Half's vertical photo format.
+                // The app body stays landscape; the film frame follows the physical grip.
+                // Portrait grip shows 3:4, landscape grip shows the reciprocal 4:3 window.
                 Box(
                     Modifier.fillMaxHeight()
-                        .aspectRatio(XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT)
+                        .aspectRatio(XHalfModePolicy.previewWidthOverHeight(previewLandscape))
                         .align(Alignment.Center)
                         .clip(RoundedCornerShape(16.dp))
                         .background(Color.Black)

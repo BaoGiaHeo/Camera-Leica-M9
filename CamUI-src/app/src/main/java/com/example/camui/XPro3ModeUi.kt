@@ -537,7 +537,7 @@ internal fun XPro3ModeUi(
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(
-                            Modifier.fillMaxWidth().clickable { focusSliderActive = !focusSliderActive },
+                            Modifier.fillMaxWidth().animaTClickable { focusSliderActive = !focusSliderActive },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
@@ -673,7 +673,7 @@ internal fun XPro3ModeUi(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF424A4F), Color(0xFF1B2226))))
                 .border(1.dp, Color(0xFF748086), RoundedCornerShape(10.dp))
-                .clickable(onClick = onSettings),
+                .animaTClickable(onClick = onSettings),
             contentAlignment = Alignment.Center
         ) {
             Text("⚙", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
@@ -872,7 +872,7 @@ private fun XProFocusModeToggle(active: Boolean, modifier: Modifier, onClick: ()
         modifier.clip(CircleShape)
             .background(if (active) Color(0xFFE85B58) else Color(0xFF30383B))
             .border(1.dp, if (active) Color(0xFFFFB2AA) else Color(0xFF596367), CircleShape)
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize().padding(4.dp)) {
@@ -952,7 +952,7 @@ private fun XProRoundIconButton(
                 if (active) Color(0xFFFFD36D) else Color(0xFF8B989D),
                 CircleShape
             )
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.fillMaxSize().padding(2.dp)) {
@@ -1018,7 +1018,7 @@ private fun XProSideFilterButton(
             .clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
             .border(1.dp, Color(0xFF68767B), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .animaTClickable(onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -1046,7 +1046,7 @@ private fun XProGridButton(
             .clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
             .border(1.dp, if (enabled) Color(0xFFF5B81C) else Color(0xFF596468), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.size(33.dp)) {
@@ -1071,7 +1071,7 @@ private fun XProWatermarkButton(
             .clip(CircleShape)
             .background(Brush.radialGradient(listOf(Color(0xFF41484C), Color(0xFF121719))))
             .border(1.dp, if (enabled) Color(0xFFFFC85A) else Color(0xFF626D72), CircleShape)
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -1088,7 +1088,7 @@ private fun XProMenuButton(modifier: Modifier, onClick: () -> Unit) {
             .clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
             .border(1.dp, Brush.linearGradient(listOf(Color(0xFF9AA5A9), Color(0xFF596468))), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Canvas(Modifier.size(36.dp, 30.dp)) {
@@ -1130,7 +1130,7 @@ private fun XProNovaModeSelector(
                 Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp))
                     .background(Color(0xFF252B2E))
                     .border(1.dp, Color(0xFF596468), RoundedCornerShape(10.dp))
-                    .clickable(onClick = onToggle)
+                    .animaTClickable(onClick = onToggle)
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1198,7 +1198,7 @@ private fun XProNovaModeSelector(
                                 if (selectedMode == mode) Color(0xFF91D3CC) else Color(0xFF566166),
                                 RoundedCornerShape(8.dp)
                             )
-                            .clickable {
+                            .animaTClickable {
                                 if (selectedMode == mode) onToggle() else onSelect(mode)
                             },
                         contentAlignment = Alignment.Center
@@ -1219,7 +1219,7 @@ private fun XProNovaModeSelector(
                         .clip(RoundedCornerShape(7.dp))
                         .background(Color(0xFF30383B))
                         .border(1.dp, Color(0xFF596468), RoundedCornerShape(7.dp))
-                        .clickable(onClick = onToggle),
+                        .animaTClickable(onClick = onToggle),
                     contentAlignment = Alignment.Center
                 ) {
                     Text("⌃", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Black)
@@ -1236,7 +1236,7 @@ private fun XProGalleryButton(modifier: Modifier, thumbnail: ImageBitmap?, onCli
             .clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
             .border(1.dp, Brush.linearGradient(listOf(Color(0xFF9AA5A9), Color(0xFF596468))), RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         if (thumbnail != null) {
@@ -1269,7 +1269,7 @@ private fun XProSquareButton(label: String, modifier: Modifier, onClick: () -> U
         modifier.clip(RoundedCornerShape(9.dp))
             .background(if (accent) Color(0xFF31585A) else Color(0xFF252B2E))
             .border(1.dp, if (accent) Color(0xFF91D3CC) else Color(0xFF596468), RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = Color.White, fontSize = if (large) 23.sp else 10.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, lineHeight = 13.sp)
@@ -1282,7 +1282,7 @@ private fun XProStandardButton(modifier: Modifier, onClick: () -> Unit) {
         modifier.clip(RoundedCornerShape(9.dp))
             .background(Color(0xFF252B2E))
             .border(1.dp, Color(0xFF596468), RoundedCornerShape(9.dp))
-            .clickable(onClick = onClick),
+            .animaTClickable(onClick = onClick),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {

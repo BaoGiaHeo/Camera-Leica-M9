@@ -3,7 +3,6 @@ package com.example.camui
 import android.content.Context
 import android.graphics.ImageFormat
 import android.hardware.camera2.CameraCharacteristics
-import android.hardware.camera2.CameraManager
 import android.hardware.camera2.CaptureRequest
 import android.hardware.camera2.CaptureResult
 import android.util.Log
@@ -49,7 +48,9 @@ data class CamDetails(
     val maximumResolutionJpegSize: String? = null,
     val maximumResolutionRawSize: String? = null,
     val supportsHighQualityNoiseReduction: Boolean = false,
-    val supportsHighQualityEdge: Boolean = false
+    val supportsHighQualityEdge: Boolean = false,
+    val supportsBackwardCompatibleStill: Boolean = false,
+    val source: CameraKitSource = CameraKitSource.LISTED
 )
 
 data class LiveReading(
@@ -94,27 +95,18 @@ object Camera2Info {
      * from being returned.
      */
     fun listCameras(context: Context): List<CamDetails> {
-        val manager = context.applicationContext
-            .getSystemService(Context.CAMERA_SERVICE) as CameraManager
-        val result = ArrayList<CamDetails>()
-
-        val cameraIds = runCatching { manager.cameraIdList.toList() }.getOrDefault(emptyList())
-        for (id in cameraIds) {
-            val characteristics = runCatching { manager.getCameraCharacteristics(id) }.getOrNull()
-                ?: continue
-            val physicalIds = runCatching { characteristics.physicalCameraIds.toSet() }
-                .getOrDefault(emptySet())
-
-            result += details(id, null, characteristics, physicalIds)
-
-            for (physicalId in physicalIds) {
-                val physicalCharacteristics = runCatching {
-                    manager.getCameraCharacteristics(physicalId)
-                }.getOrNull() ?: continue
-                result += details(physicalId, id, physicalCharacteristics, emptySet())
-            }
-        }
-        val cameras = result.distinctBy { it.id to it.parentId }
+        // CameraEnumerator is the single source of IDs. It discovers public, logical-physical,
+        // and bounded OEM-probed entries once; this conversion preserves their provenance.
+        val scan = CameraEnumerator.scanDetailed(context)
+        val cameras = scan.cameras.map { entry ->
+            details(
+                id = entry.id,
+                parentId = entry.parentLogicalId,
+                characteristics = entry.characteristics,
+                physicalIds = entry.physicalIds,
+                source = entry.source
+            )
+        }.distinctBy { it.id to it.parentId }
         val rearLenses = cameras.filter { it.facing == "BACK" }
         val rearEquivalents = rearLenses.flatMap { lens ->
             listOfNotNull(lens.eq35Mm, lens.eq35MmMaximum)
@@ -123,13 +115,19 @@ object Camera2Info {
         Log.i(
             "FUJI_ZOOM_LENS_INVENTORY",
             "cameraEntries=${cameras.size} rearEntries=${rearLenses.size} " +
-                "lenses35mm=${rearLenses.joinToString { lens ->
-                    "${lens.id}(parent=${lens.parentId ?: "none"},eq=${lens.eq35Mm ?: "?"}..${lens.eq35MmMaximum ?: lens.eq35Mm ?: "?"})"
-                }} " +
+                "lenses35mm=[${rearLenses.joinToString { lens ->
+                    "${lens.id}(source=${lens.source},parent=${lens.parentId ?: "none"},eq=${lens.eq35Mm ?: "?"}..${lens.eq35MmMaximum ?: lens.eq35Mm ?: "?"})"
+                }}] " +
                 "main35mm=${deviceOpticalAssessment.mainEquivalent35Mm} " +
                 "longest35mm=${deviceOpticalAssessment.longestEquivalent35Mm} " +
                 "opticalTele=${deviceOpticalAssessment.hasOpticalTelephoto} " +
                 "opticalRatio=${deviceOpticalAssessment.opticalRatio}"
+        )
+        Log.i(
+            "FUJI_CAMERA_KIT_SCAN",
+            "public=${scan.publicIds.size} physical=${scan.cameras.count { it.source == CameraKitSource.PHYSICAL }} " +
+                "probed=${scan.numericProbeFoundIds} attempted=${scan.numericProbeAttempts} " +
+                "range=${scan.numericProbeRange} unreadable=${scan.unreadableIds}"
         )
         return cameras
     }
@@ -296,7 +294,8 @@ object Camera2Info {
         id: String,
         parentId: String?,
         characteristics: CameraCharacteristics,
-        physicalIds: Set<String>
+        physicalIds: Set<String>,
+        source: CameraKitSource = CameraKitSource.LISTED
     ): CamDetails {
         val focalLengths = characteristics
             .get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS)
@@ -400,7 +399,10 @@ object Camera2Info {
             supportsHighQualityNoiseReduction =
                 CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY in noiseReductionModes,
             supportsHighQualityEdge =
-                CaptureRequest.EDGE_MODE_HIGH_QUALITY in edgeModes
+                CaptureRequest.EDGE_MODE_HIGH_QUALITY in edgeModes,
+            supportsBackwardCompatibleStill =
+                capabilities.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE),
+            source = source
         )
     }
 }

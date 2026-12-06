@@ -11123,6 +11123,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onInterfaceSelect = { cameraUiActions.onInterfaceSelect(it) },
                     onFlash = { cameraUiActions.onFlash() },
                     onTimer = { cameraUiActions.onTimerMenu() },
+                    nightShotActive = nightShotMode != "off",
+                    onNightShot = { cameraUiActions.onCycleNightShot() },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {

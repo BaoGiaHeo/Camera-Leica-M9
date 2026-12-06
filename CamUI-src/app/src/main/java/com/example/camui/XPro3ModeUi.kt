@@ -151,13 +151,13 @@ internal fun XPro3ModeUi(
                 availableHeightDp = maxHeight.value,
                 smallestScreenWidthDp = configuration.smallestScreenWidthDp,
                 densityDpi = configuration.densityDpi,
-                designWidthDp = 1536f,
-                designHeightDp = 688f
+                designWidthDp = 1288f,
+                designHeightDp = 595f
             )
         }
         val designScale = adaptiveScale.geometryScale
-        val designWidth = 1536.dp * designScale
-        val designHeight = 688.dp * designScale
+        val designWidth = 1288.dp * designScale
+        val designHeight = 595.dp * designScale
         val horizontalInset = (maxWidth - designWidth) / 2f
         val verticalInset = (maxHeight - designHeight) / 2f
         Box(Modifier.offset(horizontalInset, verticalInset).size(designWidth, designHeight)) {
@@ -171,8 +171,8 @@ internal fun XPro3ModeUi(
                 LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = xProUiFont)
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    fun px(value: Float): Dp = value.dp
-                    fun py(value: Float): Dp = value.dp
+                    fun px(value: Float): Dp = (value * (1288f / 1536f)).dp
+                    fun py(value: Float): Dp = (value * (595f / 688f)).dp
                     val previewContainerWidth = px(748f)
                     val previewContainerHeight = py(552f)
                     val afReticleSize = py(76f)

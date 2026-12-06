@@ -556,7 +556,7 @@ object NightShotProcessor {
                 enhanceNightStarPeaks(base!!)
             }
 
-            if (mode == MergeMode.NIGHT_SHOT || mode == MergeMode.MILKY_WAY_STACK) {
+            if (mode == MergeMode.NIGHT_SHOT) {
                 beginStage("ONNX detail restoration and denoising", Tuning.CAPTURE_DETAIL_BUDGET_MS)
                 val fusedNightBitmap = base
                     ?: error("Night Shot fusion produced no base bitmap for ONNX.")

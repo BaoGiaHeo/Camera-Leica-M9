@@ -35,7 +35,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -195,7 +197,10 @@ internal fun XHalfModeUi(
         "FILTER ${activeIndex}/${filmLooks.size.coerceAtLeast(1)}"
     }
 
-    BoxWithConstraints(modifier.fillMaxSize()) {
+    CompositionLocalProvider(
+        LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
+    ) {
+        BoxWithConstraints(modifier.fillMaxSize()) {
         val baseDensity = LocalDensity.current
         val configuration = LocalConfiguration.current
         val adaptiveScale = CameraUiAdaptiveScalePolicy.calculate(
@@ -525,6 +530,7 @@ internal fun XHalfModeUi(
                 }
             }
         }
+    }
     }
 }
 

@@ -11101,8 +11101,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } else if (xHalfModeEnabled) {
                 XHalfModeUi(
                     modifier = Modifier.fillMaxSize(),
+                    leather = bgLeatherPainter,
                     filmMode = xHalfFilmModeEnabled,
-                    previewLandscape = xHalfFrameLandscape,
+                    // The app/HUD stays landscape. The live viewfinder is fixed portrait 3:4;
+                    // physical grip changes only the still image crop and output orientation.
+                    previewLandscape = false,
                     selectedInterface = selectedCameraInterface,
                     interfaceMenuExpanded = showInterfaceMenu,
                     onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },
@@ -11111,13 +11114,34 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
                     isoText = cameraUiIsoText.value,
+                    kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
+                    shutterFraction = cameraUiShutterFraction.floatValue,
+                    isoFraction = cameraUiIsoFraction.floatValue,
+                    kelvinFraction = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
+                    shutterAuto = !manualShutterEnabled,
+                    isoAuto = !manualIsoEnabled,
+                    kelvinAuto = !manualColorTempEnabled,
                     evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
+                    evMinimum = uiEvMin,
+                    evMaximum = uiEvMax,
+                    focusFraction = manualFocusDrawPositionState.floatValue,
+                    focusAuto = proAfMode != "MF",
                     batteryPercent = batteryPercent,
-                    statsLines = cameraUiState.cameraSummary,
+                    remainingShots = remainingShotsEstimate,
+                    capturedFrameUri = lastUri?.toString(),
+                    fNumber = cameraUiState.fNumber,
+                    actualIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get(),
+                    maximumFocusDiopters = maxFocus,
+                    manualFocusMode = proAfMode == "MF",
+                    focusStatus = centerAfStatus,
+                    timerSeconds = timerSec,
                     activeFilter = activeFilter,
                     filterItems = xHalfFilterPresets,
-                    onFlash = { cameraUiActions.onFlash() },
-                    onTimer = { cameraUiActions.onTimerMenu() },
+                    onTimer = {
+                        timerSec = XHalfModePolicy.nextFilmTimerSeconds(timerSec)
+                        appPrefs.edit().putInt("camera_timer_seconds", timerSec).apply()
+                        timerMenuVisible = false
+                    },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {
@@ -11125,7 +11149,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     },
                     onShutter = { cameraUiActions.onShutter() },
                     onFilterSelect = { cameraUiActions.onFilterSelect(it) },
-                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) }
+                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
+                    onShutterFraction = { cameraUiActions.onShutterFraction(it) },
+                    onIsoFraction = { cameraUiActions.onIsoFraction(it) },
+                    onKelvinFraction = { cameraUiActions.onKelvinFraction(it) },
+                    onShutterAuto = { cameraUiActions.onShutterAuto() },
+                    onIsoAuto = { cameraUiActions.onIsoAuto() },
+                    onKelvinAuto = { cameraUiActions.onKelvinAuto() },
+                    onSensorFinished = { commitManualSensorCommand() },
+                    onEvChange = { cameraUiActions.onEvChange(it) },
+                    onEvFinished = { commitEvCommand() },
+                    onFocusChange = { cameraUiActions.onFocusChange(it) },
+                    onFocusFinished = { commitManualFocusCommand() },
+                    onFocusAuto = { cameraUiActions.onFocusAuto() },
+                    onFocusModeToggle = { selectProAfMode(if (proAfMode == "MF") "AF-S" else "MF") }
                 )
             } else {
                 CameraUi(

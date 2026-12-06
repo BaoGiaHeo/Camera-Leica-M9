@@ -542,7 +542,7 @@ private fun XHalfTopBar(
             .clip(RoundedCornerShape(11.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFFE1E4DF), Color(0xFF9AA19C))))
             .border(1.dp, Color(0xFFF5F6F2), RoundedCornerShape(11.dp))
-            .padding(horizontal = 13.dp, vertical = 4.dp),
+            .padding(horizontal = 13.dp).padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(9.dp)
     ) {
@@ -550,20 +550,20 @@ private fun XHalfTopBar(
             Text(
                 "FUJIFILM",
                 color = Color(0xFF222725),
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 fontWeight = FontWeight.Black,
                 letterSpacing = 1.8.sp
             )
             Text(
                 "X HALF CAMERA",
                 color = Color(0xFF4B5550),
-                fontSize = 8.sp,
+                fontSize = 8.5.sp,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 1.4.sp
             )
         }
         XHalfTopBarButton("FILM MODE", selected = filmMode, onClick = onFilmMode)
-        XHalfTopBarButton("PLAY", selected = false, onClick = onPlay, thumbnail = albumThumbnail)
+        XHalfTopBarButton("PLAY", selected = false, onClick = onPlay)
         XHalfTopBarButton("SETTING", selected = false, onClick = onSettings)
     }
 }
@@ -584,7 +584,7 @@ private fun XHalfTopBarButton(
     )
     val shape = RoundedCornerShape(10.dp)
     Row(
-        Modifier.width(112.dp).height(46.dp)
+        Modifier.width(112.dp).height(29.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
             .shadow(if (pressed) 1.dp else 4.dp, shape, clip = false)
             .clip(shape)
@@ -621,7 +621,7 @@ private fun XHalfTopBarButton(
         Text(
             label,
             color = Color.White,
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
             maxLines = 1,
             softWrap = false,

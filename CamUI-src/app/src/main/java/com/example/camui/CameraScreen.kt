@@ -10902,7 +10902,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusReticleX = focusReticleX,
                     focusReticleY = focusReticleY,
                     focusReticleVisible = focusReticleVisible && !isProcessing,
-                    focusStatus = centerAfStatus,
+                    focusStatus = when {
+                        centerAfStatus == 1 -> 1
+                        centerAfStatus < 0 -> -1
+                        focusReticleVisible -> 0
+                        else -> -1
+                    },
                     activeFilter = activeFilter,
                     filterItems = xPro3FilterPresets,
                     onFlash = { cameraUiActions.onFlash() },

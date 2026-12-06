@@ -392,7 +392,7 @@ internal fun XHalfModeUi(
                                             Modifier.align(Alignment.TopStart).padding(9.dp)
                                                 .clip(RoundedCornerShape(4.dp))
                                                 .background(Color(0x99060908))
-                                                .clickable { onTapFocus(0.5f, 0.5f) }
+                                                .animaTClickable { onTapFocus(0.5f, 0.5f) }
                                                 .padding(horizontal = 7.dp, vertical = 4.dp)
                                         ) {
                                             Text("AF", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
@@ -492,7 +492,7 @@ internal fun XHalfModeUi(
                             .clip(RoundedCornerShape(4.dp))
                             .background(Brush.verticalGradient(listOf(Color(0xFF8A8C90), Color(0xFF5F6165))))
                             .border(1.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(4.dp))
-                            .clickable(onClick = onTimer),
+                            .animaTClickable(onClick = onTimer),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -677,7 +677,7 @@ private fun XHalfFilmRollPanel(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Color(0xFF080B0A))
                 .border(1.dp, Color(0xFF555E59), RoundedCornerShape(10.dp))
-                .clickable(onClick = onNextFilter)
+                .animaTClickable(onClick = onNextFilter)
                 .padding(horizontal = 4.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
@@ -759,7 +759,7 @@ private fun XHalfRightRail(
                 .clip(RoundedCornerShape(10.dp))
                 .background(Brush.verticalGradient(listOf(Color(0xFF303835), Color(0xFF111715))))
                 .border(1.dp, Color(0xFF69736D), RoundedCornerShape(10.dp))
-                .clickable(onClick = onTimer),
+                .animaTClickable(onClick = onTimer),
             contentAlignment = Alignment.Center
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -971,7 +971,7 @@ private fun XHalfClassicModeUi(
                                     .clip(RoundedCornerShape(5.dp))
                                     .background(Color(0x99070A09))
                                     .border(1.dp, Color.White.copy(alpha = 0.34f), RoundedCornerShape(5.dp))
-                                    .clickable { showGrid = !showGrid }
+                                    .animaTClickable { showGrid = !showGrid }
                                     .padding(horizontal = 8.dp, vertical = 5.dp)
                             ) {
                                 Text(
@@ -1147,7 +1147,7 @@ private fun XHalfVerticalControl(
         }
         Box(
             Modifier.fillMaxWidth().height(44.dp)
-                .clickable {
+                .animaTClickable {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onAuto()
                     onFinished()
@@ -1248,7 +1248,7 @@ private fun XHalfHorizontalControl(
             if (showAuto) {
                 Box(
                     Modifier.width(54.dp).height(40.dp)
-                        .clickable {
+                        .animaTClickable {
                             onAuto()
                             onFinished()
                         },

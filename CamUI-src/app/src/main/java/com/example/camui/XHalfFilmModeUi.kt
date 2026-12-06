@@ -370,14 +370,18 @@ private fun XHalfAfMfSwitch(
     ) {
         Text("AF", color = if (!manual) Color.White else Color(0xFF8C9691), fontSize = 11.sp, fontWeight = FontWeight.Black)
         BoxWithConstraints(
-            Modifier.weight(1f).height(30.dp).clip(CircleShape)
-                .background(Color(0xFF0B0E0D))
-                .border(1.dp, Color(0xFF59625F), CircleShape)
+            Modifier.weight(1f).height(44.dp)
                 .clickable(enabled = enabled) {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onToggle()
-                }
+                },
+            contentAlignment = Alignment.CenterStart
         ) {
+            Box(
+                Modifier.fillMaxWidth().height(30.dp).clip(CircleShape)
+                    .background(Color(0xFF0B0E0D))
+                    .border(1.dp, Color(0xFF59625F), CircleShape)
+            )
             val knobX by animateDpAsState(
                 targetValue = if (manual) (maxWidth - 28.dp).coerceAtLeast(2.dp) else 2.dp,
                 animationSpec = androidx.compose.animation.core.tween(180),

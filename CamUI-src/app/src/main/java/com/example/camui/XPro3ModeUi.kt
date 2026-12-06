@@ -116,6 +116,8 @@ internal fun XPro3ModeUi(
     onInterfaceSelect: (CameraInterfaceMode) -> Unit,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
+    nightShotActive: Boolean,
+    onNightShot: () -> Unit,
     onGallery: () -> Unit,
     onSettings: () -> Unit,
     onReturnToStandard: () -> Unit,
@@ -176,8 +178,15 @@ internal fun XPro3ModeUi(
                     val afReticleSize = py(76f)
                     fun spx(value: Float) = value.sp
                     var hudHidden by remember { mutableStateOf(false) }
+                    var gridVisible by remember { mutableStateOf(true) }
                     var focusSliderActive by remember { mutableStateOf(false) }
                     var lunaMenuExpanded by remember { mutableStateOf(false) }
+                    val watermarkPrefs = remember(uiContext) {
+                        uiContext.getSharedPreferences("fujifilm_settings", android.content.Context.MODE_PRIVATE)
+                    }
+                    var watermarkEnabled by remember(uiContext) {
+                        mutableStateOf(WatermarkPreferences.isEnabled(watermarkPrefs))
+                    }
 
         // X-Pro 3 chassis: layered graphite alloy with restrained brushed-metal depth.
         Box(
@@ -271,8 +280,10 @@ internal fun XPro3ModeUi(
                 for (i in 1..2) {
                     val x = size.width * i / 3f
                     val y = size.height * i / 3f
-                    drawLine(grid, Offset(x, 0f), Offset(x, size.height), 0.8.dp.toPx())
-                    drawLine(grid, Offset(0f, y), Offset(size.width, y), 0.8.dp.toPx())
+                    if (gridVisible) {
+                        drawLine(grid, Offset(x, 0f), Offset(x, size.height), 0.8.dp.toPx())
+                        drawLine(grid, Offset(0f, y), Offset(size.width, y), 0.8.dp.toPx())
+                    }
                 }
                 drawRect(
                     Color.White.copy(alpha = 0.96f),
@@ -380,23 +391,52 @@ internal fun XPro3ModeUi(
             }
         }
 
-        XProRoundIconButton("flash", Modifier.offset(px(20f), py(38f)).size(px(52f), py(52f)), onFlash)
-        XProRoundIconButton("timer", Modifier.offset(px(20f), py(101f)).size(px(52f), py(52f)), onTimer)
-        XProRoundIconButton("frame", Modifier.offset(px(20f), py(164f)).size(px(52f), py(52f))) { hudHidden = !hudHidden }
+        // Left camera controls: flash, timer, HUD/frame and Night Shot.
+        val leftKeySize = 45.dp
+        XProRoundIconButton(
+            "flash",
+            Modifier.offset(px(20f), py(51f)).size(leftKeySize, 44.dp),
+            onFlash
+        )
+        XProRoundIconButton(
+            "timer",
+            Modifier.offset(px(20f), py(114f)).size(leftKeySize, 44.dp),
+            onTimer
+        )
+        XProRoundIconButton(
+            "frame",
+            Modifier.offset(px(20f), py(176f)).size(leftKeySize, 44.dp)
+        ) { hudHidden = !hudHidden }
+        XProRoundIconButton(
+            "night",
+            Modifier.offset(px(20f), py(239f)).size(leftKeySize, 44.dp),
+            onNightShot,
+            active = nightShotActive
+        )
 
-        // Three physical side keys share the same hit area and height; spacing is uniform.
+        // The narrow right rail follows the supplied film-camera reference:
+        // thumbnail, quick filter, live grid, then interface selector.
         val sideKeyWidth = px(76f)
-        val sideKeyHeight = py(102f)
-        val sideKeyGap = py(12f)
-        val sideKeyTop = py(66f)
         XProGalleryButton(
-            Modifier.offset(px(884f), sideKeyTop).size(sideKeyWidth, sideKeyHeight),
+            Modifier.offset(px(884f), py(75f)).size(sideKeyWidth, py(96f)),
             albumThumbnail,
             onGallery
         )
-        XProMenuButton(
-            Modifier.offset(px(884f), sideKeyTop + sideKeyHeight + sideKeyGap).size(sideKeyWidth, sideKeyHeight),
-            onSettings
+        XProSideFilterButton(
+            modifier = Modifier.offset(px(884f), py(185f)).size(sideKeyWidth, py(126f)),
+            activeFilter = activeFilter,
+            onClick = {
+                if (filterItems.isNotEmpty()) {
+                    val currentIndex = filterItems.indexOfFirst { it.first == activeFilter }
+                    val baseIndex = if (currentIndex < 0) 0 else currentIndex
+                    onFilterSelect(filterItems[(baseIndex + 1).mod(filterItems.size)].first)
+                }
+            }
+        )
+        XProGridButton(
+            modifier = Modifier.offset(px(884f), py(325f)).size(sideKeyWidth, py(72f)),
+            enabled = gridVisible,
+            onClick = { gridVisible = !gridVisible }
         )
         CameraInterfaceSwitcher(
             selected = selectedInterface,
@@ -404,8 +444,7 @@ internal fun XPro3ModeUi(
             onToggle = onInterfaceToggle,
             onSelect = onInterfaceSelect,
             layout = CameraInterfaceSwitcherLayout.STANDARD_COLUMN,
-            modifier = Modifier.offset(px(884f), sideKeyTop + (sideKeyHeight + sideKeyGap) * 2f)
-                .size(sideKeyWidth, sideKeyHeight * 2f + sideKeyGap)
+            modifier = Modifier.offset(px(884f), py(410f)).size(sideKeyWidth, py(152f))
         )
 
         val plateShape = RoundedCornerShape(13.dp)
@@ -572,7 +611,18 @@ internal fun XPro3ModeUi(
             onZoomFinished()
         }
 
-        // The focus-mode toggle now sits beside the shutter, leaving the EV track clear.
+        // Watermark toggle from the X-Pro side control plate.
+        XProWatermarkButton(
+            enabled = watermarkEnabled,
+            modifier = Modifier.offset(px(1002f), py(390f)).size(px(44f), py(44f)),
+            onClick = {
+                val next = !watermarkEnabled
+                if (WatermarkPreferences.setEnabled(watermarkPrefs, next)) {
+                    watermarkEnabled = next
+                }
+            }
+        )
+        // Focus slider selector remains independent of the watermark switch.
         XProFocusModeToggle(
             active = focusSliderActive,
             modifier = Modifier.offset(px(1444f), py(356f)).size(px(42f), py(42f)),
@@ -635,6 +685,16 @@ internal fun XPro3ModeUi(
             onSelect = { selected -> onNovaModeSelect(selected); lunaMenuExpanded = false },
             modifier = Modifier.offset(px(1000f), py(566f)).size(px(284f), py(64f))
         )
+        Box(
+            Modifier.offset(px(1460f), py(566f)).size(px(58f), py(64f))
+                .clip(RoundedCornerShape(10.dp))
+                .background(Brush.verticalGradient(listOf(Color(0xFF424A4F), Color(0xFF1B2226))))
+                .border(1.dp, Color(0xFF748086), RoundedCornerShape(10.dp))
+                .clickable(onClick = onSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            Text("⚙", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+        }
         Image(logo, contentDescription = "FUJIFILM",
             modifier = Modifier.offset(px(420f), py(627f)).size(px(210f), py(34f)),
             contentScale = ContentScale.Fit)
@@ -889,12 +949,26 @@ private fun XProSliderTrack(
 
 
 @Composable
-private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () -> Unit) {
+private fun XProRoundIconButton(
+    kind: String,
+    modifier: Modifier,
+    onClick: () -> Unit,
+    active: Boolean = false
+) {
     Box(
         modifier.shadow(6.dp, CircleShape, clip = false)
             .clip(CircleShape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF586267), Color(0xFF293236), Color(0xFF141B1E))))
-            .border(1.dp, Brush.linearGradient(listOf(Color(0xFFB1BBBE), Color(0xFF647176), Color(0xFF9DA8AC))), CircleShape)
+            .background(
+                Brush.verticalGradient(
+                    if (active) listOf(Color(0xFF6F5724), Color(0xFF352B18), Color(0xFF14110A))
+                    else listOf(Color(0xFF586267), Color(0xFF293236), Color(0xFF141B1E))
+                )
+            )
+            .border(
+                1.dp,
+                if (active) Color(0xFFFFD36D) else Color(0xFF8B989D),
+                CircleShape
+            )
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -927,6 +1001,13 @@ private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () ->
                     drawLine(white, Offset(cx, size.height * 0.05f), Offset(cx, 0f), stroke)
                     drawLine(white, Offset(cx - size.width * 0.13f, 0f), Offset(cx + size.width * 0.13f, 0f), stroke)
                 }
+                "night" -> {
+                    drawCircle(white, size.minDimension * 0.34f, Offset(cx, cy), style = Stroke(stroke))
+                    drawCircle(Color(0xFF293236), size.minDimension * 0.31f, Offset(cx + size.width * 0.12f, cy - size.height * 0.08f))
+                    drawCircle(white, size.minDimension * 0.34f, Offset(cx, cy), style = Stroke(stroke))
+                    drawCircle(Color(0xFF293236), size.minDimension * 0.29f, Offset(cx + size.width * 0.13f, cy - size.height * 0.08f))
+                    drawCircle(white, 1.2.dp.toPx(), Offset(cx - size.width * 0.18f, cy + size.height * 0.16f))
+                }
                 "frame" -> {
                     val inset = size.width * 0.16f
                     val arm = size.width * 0.20f
@@ -940,6 +1021,80 @@ private fun XProRoundIconButton(kind: String, modifier: Modifier, onClick: () ->
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun XProSideFilterButton(
+    modifier: Modifier,
+    activeFilter: String,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.shadow(5.dp, RoundedCornerShape(10.dp), clip = false)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
+            .border(1.dp, Color(0xFF68767B), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Canvas(Modifier.size(33.dp)) {
+                val color = Color(0xFFF5B81C)
+                drawCircle(color, size.minDimension * 0.18f, Offset(size.width * 0.50f, size.height * 0.30f))
+                drawCircle(color, size.minDimension * 0.18f, Offset(size.width * 0.30f, size.height * 0.67f))
+                drawCircle(color, size.minDimension * 0.18f, Offset(size.width * 0.70f, size.height * 0.67f))
+            }
+            Text("BỘ LỌC", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black, textAlign = TextAlign.Center)
+            Text(activeFilter.take(8).uppercase(Locale.US), color = Color(0xFFFFD36D), fontSize = 7.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun XProGridButton(
+    modifier: Modifier,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.shadow(5.dp, RoundedCornerShape(10.dp), clip = false)
+            .clip(RoundedCornerShape(10.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFF485257), Color(0xFF242D31), Color(0xFF141A1D))))
+            .border(1.dp, if (enabled) Color(0xFFF5B81C) else Color(0xFF596468), RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(Modifier.size(33.dp)) {
+            val line = if (enabled) Color(0xFFF5B81C) else Color.White.copy(alpha = 0.58f)
+            for (index in 1..2) {
+                val p = size.width * index / 3f
+                drawLine(line, Offset(p, 2.dp.toPx()), Offset(p, size.height - 2.dp.toPx()), 1.1.dp.toPx())
+                drawLine(line, Offset(2.dp.toPx(), p), Offset(size.width - 2.dp.toPx(), p), 1.1.dp.toPx())
+            }
+        }
+    }
+}
+
+@Composable
+private fun XProWatermarkButton(
+    enabled: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier.shadow(4.dp, CircleShape, clip = false)
+            .clip(CircleShape)
+            .background(Brush.radialGradient(listOf(Color(0xFF41484C), Color(0xFF121719))))
+            .border(1.dp, if (enabled) Color(0xFFFFC85A) else Color(0xFF626D72), CircleShape)
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(16.dp).clip(CircleShape)
+                .background(if (enabled) Color(0xFFFFC85A) else Color(0xFF6D7376))
+        )
     }
 }
 

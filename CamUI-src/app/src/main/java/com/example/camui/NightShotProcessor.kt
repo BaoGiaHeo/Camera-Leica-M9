@@ -194,24 +194,26 @@ object NightShotProcessor {
                             frameCaptureExecutor,
                             object : ImageCapture.OnImageCapturedCallback() {
                                 override fun onCaptureSuccess(image: ImageProxy) {
-                                    // Snapshot every ImageInfo field before closing the reader buffer.
-                                    // ImageProxy implementations may reject metadata access after close().
-                                    val imageInfo = image.imageInfo
-                                    val timestampNanos = imageInfo.timestamp
-                                    val cameraXRotationDegrees = imageInfo.rotationDegrees
+                                    // Read image metadata and plane bytes while the CameraX reader buffer is open.
+                                    // Always close it, including when a vendor ImageProxy throws during metadata access.
+                                    val frameData = try {
+                                        runCatching {
+                                            val imageInfo = image.imageInfo
+                                            val plane = image.planes.firstOrNull()
+                                                ?: error("Captured JPEG has no image plane")
+                                            val buffer = plane.buffer.duplicate()
+                                            val bytes = ByteArray(buffer.remaining()).apply { buffer.get(this) }
+                                            Triple(imageInfo.timestamp, imageInfo.rotationDegrees, bytes)
+                                        }.onFailure {
+                                            Log.e(TAG, "Could not copy captured ImageProxy frame", it)
+                                        }.getOrNull()
+                                    } finally {
+                                        runCatching { image.close() }
+                                    }
+                                    val timestampNanos = frameData?.first
+                                    val cameraXRotationDegrees = frameData?.second ?: 0
                                     val rotationDegrees = normalizedRotationOverride ?: cameraXRotationDegrees
-                                    val jpegBytes = runCatching {
-                                        val plane = image.planes.firstOrNull()
-                                            ?: error("Captured JPEG has no image plane")
-                                        val buffer = plane.buffer.duplicate()
-                                        ByteArray(buffer.remaining()).apply { buffer.get(this) }
-                                    }.onFailure {
-                                        Log.e(TAG, "Could not copy captured ImageProxy bytes", it)
-                                    }.getOrNull()
-                                    // Copy the compressed JPEG, then release the camera buffer immediately.
-                                    // Do not read ImageProxy or ImageInfo again after this point.
-                                    runCatching { image.close() }
-                                    val validJpeg = jpegBytes?.takeIf { it.isNotEmpty() }
+                                    val validJpeg = frameData?.third?.takeIf { it.isNotEmpty() }
                                     Log.i(TAG, "Stack frame rotationDegrees=$rotationDegrees cameraX=$cameraXRotationDegrees explicitOverride=${normalizedRotationOverride != null}")
                                     if (continuation.isActive) {
                                         continuation.resume(

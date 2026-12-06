@@ -77,6 +77,8 @@ internal fun XHalfFilmModeUi(
     focusStatus: Int,
     focusFraction: Float,
     maximumFocusDiopters: Float,
+    watermarkEnabled: Boolean,
+    onWatermarkToggle: () -> Unit,
     onToggleFocusMode: () -> Unit,
     onSelectDistance: (Float) -> Unit,
     onFocusChange: (Float) -> Unit,
@@ -96,138 +98,142 @@ internal fun XHalfFilmModeUi(
             XHalfModePolicy.focusFractionForDistance(it, maximumFocusDiopters)
         }
     }
+    val activeDistanceStop = nearestStopIndex(focusFraction, stopFractions)
+    val distanceIcons = listOf("●", "◉", "●●", "⌁")
+    val distanceLabels = listOf("NEAR", "PORTRAIT", "GROUP", "LAND")
 
-    Row(
-        modifier.fillMaxSize().padding(horizontal = 9.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
+    Box(
+        modifier.fillMaxSize()
+            .clip(RoundedCornerShape(3.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF050607), Color(0xFF111415), Color(0xFF060808))
+                )
+            )
     ) {
-        // Independent compact-camera viewfinder.
+        // X Half Film reference replaces the live finder image with its recessed LCD film UI.
+        // The CameraX preview remains bound underneath; capture and processing are unchanged.
         Box(
-            Modifier.weight(0.42f).fillMaxHeight(),
+            Modifier.fillMaxSize()
+                .background(
+                    Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.045f), Color.Transparent, Color.Transparent)
+                    )
+                )
+        )
+        XHalfFilmLcdPanel(
+            remainingShots = remainingShots,
+            capturedFrames = capturedFrames,
+            batteryPercent = batteryPercent,
+            isoValue = isoValue,
+            fNumber = fNumber,
+            timeText = timeText,
+            dateText = dateText,
+            modifier = Modifier.offset(18.dp, 20.dp).size(292.dp, 114.dp)
+        )
+
+        XHalfAfMfSwitch(
+            manual = manualFocusMode,
+            enabled = maximumFocusDiopters > 0f,
+            onToggle = onToggleFocusMode,
+            modifier = Modifier.offset(22.dp, 158.dp).size(123.dp, 62.dp)
+        )
+        // Small AF status lens beside the AF/MF rocker.
+        XHalfFocusStatusIndicator(
+            focusStatus = focusStatus,
+            modifier = Modifier.offset(151.dp, 176.dp).size(25.dp)
+        )
+
+        Box(
+            Modifier.offset(217.dp, 158.dp).size(72.dp)
+                .shadow(5.dp, CircleShape, clip = false)
+                .clip(CircleShape)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color(0xFF343638), Color(0xFF17191A), Color(0xFF070809))
+                    )
+                )
+                .border(1.dp, Color(0xFF606469), CircleShape)
+                .clickable(onClick = onWatermarkToggle),
             contentAlignment = Alignment.Center
         ) {
-            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                val viewfinderWidth = minOf(
-                    maxWidth,
-                    maxHeight * XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
-                )
-                val viewfinderHeight = viewfinderWidth / XHalfModePolicy.PREVIEW_WIDTH_OVER_HEIGHT
-                Box(
-                    Modifier.width(viewfinderWidth).height(viewfinderHeight)
-                    .shadow(12.dp, RoundedCornerShape(12.dp), clip = false)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color.Black)
-                    .border(6.dp, Color(0xFF101415), RoundedCornerShape(12.dp))
-                    .padding(2.dp)
-            ) {
-                Box(Modifier.fillMaxSize().clip(RoundedCornerShape(7.dp))) {
-                    preview()
-                    Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.linearGradient(
-                                listOf(Color.White.copy(alpha = 0.13f), Color.Transparent, Color.Transparent)
+            Box(
+                Modifier.size(20.dp).clip(CircleShape)
+                    .background(if (watermarkEnabled) Color(0xFFF5B81C) else Color(0xFF6D6510))
+                    .then(
+                        if (watermarkEnabled) Modifier.border(
+                            1.dp, Color(0xFFFFE4A1), CircleShape
+                        ) else Modifier
+                    )
+                    .shadow(if (watermarkEnabled) 8.dp else 0.dp, CircleShape)
+            )
+        }
+
+        Row(
+            Modifier.offset(20.dp, 224.dp).size(288.dp, 46.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            distanceIcons.forEachIndexed { index, icon ->
+                val selected = manualFocusMode && activeDistanceStop == index
+                Column(
+                    Modifier.size(44.dp, 46.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(
+                            Brush.verticalGradient(
+                                if (selected) listOf(Color(0xFF343A38), Color(0xFF171B1A))
+                                else listOf(Color(0xFF242829), Color(0xFF0D1011))
                             )
                         )
-                    )
-                    XHalfBatteryIndicator(
-                        batteryPercent,
-                        Modifier.align(Alignment.TopEnd).padding(8.dp)
-                    )
-                    Box(
-                        Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                            .background(Color(0x99070A09)).padding(horizontal = 8.dp, vertical = 7.dp)
-                    ) {
-                        Text(
-                            "X HALF FILM  ·  3:4",
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Black,
-                            letterSpacing = 0.7.sp
+                        .border(
+                            1.dp,
+                            if (selected) XHalfPalette.fujiGold else Color(0xFF4D5558),
+                            RoundedCornerShape(7.dp)
                         )
-                    }
-                }
+                        .clickable(enabled = maximumFocusDiopters > 0f) {
+                            onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[index])
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        icon,
+                        color = if (selected) Color(0xFFFFD66D) else Color(0xFFD7DCDA),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Black,
+                        maxLines = 1
+                    )
+                    Text(
+                        distanceLabels[index],
+                        color = if (selected) Color(0xFFFFD66D) else Color(0xFF929A96),
+                        fontSize = 6.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.2.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }
 
-        Column(
-            Modifier.weight(0.58f).fillMaxHeight(),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            XHalfFilmLcdPanel(
-                remainingShots = remainingShots,
-                capturedFrames = capturedFrames,
-                batteryPercent = batteryPercent,
-                isoValue = isoValue,
-                fNumber = fNumber,
-                timeText = timeText,
-                dateText = dateText,
-                modifier = Modifier.fillMaxWidth().weight(0.47f)
-            )
-            Row(
-                Modifier.fillMaxWidth().height(45.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                XHalfAfMfSwitch(
-                    manual = manualFocusMode,
-                    enabled = maximumFocusDiopters > 0f,
-                    onToggle = onToggleFocusMode,
-                    modifier = Modifier.weight(1f).fillMaxHeight()
-                )
-                XHalfFocusStatusIndicator(
-                    focusStatus = focusStatus,
-                    modifier = Modifier.size(36.dp)
-                )
-            }
-            Row(
-                Modifier.fillMaxWidth().weight(0.20f),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                XHalfDistanceModeButton(
-                    label = "NEAR",
-                    icon = "◎",
-                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 0,
-                    enabled = maximumFocusDiopters > 0f,
-                    onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[0]) },
-                    modifier = Modifier.weight(1f)
-                )
-                XHalfDistanceModeButton(
-                    label = "PORTRAIT",
-                    icon = "◉",
-                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 1,
-                    enabled = maximumFocusDiopters > 0f,
-                    onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[1]) },
-                    modifier = Modifier.weight(1f)
-                )
-                XHalfDistanceModeButton(
-                    label = "GROUP",
-                    icon = "●●",
-                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 2,
-                    enabled = maximumFocusDiopters > 0f,
-                    onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[2]) },
-                    modifier = Modifier.weight(1f)
-                )
-                XHalfDistanceModeButton(
-                    label = "LAND",
-                    icon = "⌁",
-                    selected = manualFocusMode && nearestStopIndex(focusFraction, stopFractions) == 3,
-                    enabled = maximumFocusDiopters > 0f,
-                    onClick = { onSelectDistance(XHalfModePolicy.FILM_FOCUS_METERS[3]) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            XHalfFilmFocusTrack(
-                fraction = focusFraction,
-                stopFractions = stopFractions,
-                manual = manualFocusMode,
-                onValueChange = onFocusChange,
-                onFinished = onFocusFinished,
-                modifier = Modifier.fillMaxWidth().weight(0.33f)
-            )
-        }
+        XHalfFilmFocusTrack(
+            fraction = focusFraction,
+            stopFractions = stopFractions,
+            manual = manualFocusMode,
+            onValueChange = onFocusChange,
+            onFinished = onFocusFinished,
+            modifier = Modifier.offset(18.dp, 276.dp).size(292.dp, 128.dp)
+        )
+
+        Text(
+            if (manualFocusMode) "MF · FOUR SNAP DISTANCES" else "AF · AUTO FOCUS",
+            color = if (manualFocusMode) Color(0xFFFFD36A) else Color(0xFFAEB6B2),
+            fontSize = 8.sp,
+            fontWeight = FontWeight.Black,
+            letterSpacing = 0.7.sp,
+            modifier = Modifier.offset(18.dp, 424.dp)
+        )
     }
 }
 

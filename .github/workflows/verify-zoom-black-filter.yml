@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fuji-6.6.9-zoom-black-filter-fix
+      - fuji-6.6.9-staged-work
 
 permissions:
   contents: read

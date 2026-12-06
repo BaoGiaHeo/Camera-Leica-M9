@@ -44,7 +44,7 @@ internal fun CameraModeIrisTransition(
     val duration = when {
         reducedMotion -> 1
         performanceMode -> 170
-        else -> 360
+        else -> 305
     }
     val irisScale = animateFloatAsState(
         targetValue = if (irisVisible) 1.16f else 0f,
@@ -102,6 +102,7 @@ internal fun CameraModeIrisTransition(
             Text(
                 message,
                 color = Color.White,
+                fontFamily = FujiHtmlTypography.condensed,
                 fontSize = 22.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 2.7.sp,

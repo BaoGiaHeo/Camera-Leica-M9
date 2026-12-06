@@ -10630,6 +10630,27 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     delay(15_000L)
                 }
             }
+
+            // X Half Film's remaining-shot counter should respond to the saved image at once,
+            // then reconcile against real free storage after MediaStore finishes publishing it.
+            var lastRemainingCountedUri by remember { mutableStateOf(lastUri) }
+            LaunchedEffect(lastUri) {
+                val newlySavedUri = lastUri ?: return@LaunchedEffect
+                if (newlySavedUri == lastRemainingCountedUri) return@LaunchedEffect
+                lastRemainingCountedUri = newlySavedUri
+                if (remainingShotsEstimate >= 0) {
+                    remainingShotsEstimate = (remainingShotsEstimate - 1).coerceAtLeast(0)
+                }
+                delay(1_200L)
+                remainingShotsEstimate = withContext(Dispatchers.IO) {
+                    CaptureStorageEstimate.availableShots(
+                        context = context,
+                        lunaNovaMode = lunaNovaMode,
+                        nightShotMode = nightShotMode,
+                        rawCaptureMode = rawCaptureMode
+                    ) ?: remainingShotsEstimate
+                }
+            }
             val cameraStatusLines = listOf(
                 "NHIỆT PIN: " + (measuredBatteryTempC.takeIf { it >= 0 }?.let { "$it°C" } ?: "--°C"),
                 "GIỜ: $cameraClockText",

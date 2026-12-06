@@ -556,7 +556,6 @@ private fun preferredPhotoJpegSize(
     targetPixels: Long = 12_500_000L
 ): Size? {
     if (cameraId.isNullOrBlank()) return null
-    val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
     val sizes = runCatching {
         CameraEnumerator.requireCharacteristics(context, cameraId)
             .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -583,7 +582,6 @@ private fun preferredPhotoRawSize(
     targetPixels: Long = 50_000_000L
 ): Size? {
     if (cameraId.isNullOrBlank()) return null
-    val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
     val sizes = runCatching {
         CameraEnumerator.requireCharacteristics(context, cameraId)
             .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
@@ -2877,18 +2875,12 @@ fun CameraScreen(
             val extensionsManager = runCatching { extensionsFuture.get() }.getOrNull()
             val defaultSelector = if (front) CameraSelector.DEFAULT_FRONT_CAMERA
                 else CameraSelector.DEFAULT_BACK_CAMERA
-            val cameraManager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
             val defaultCameraInfo = runCatching {
                 defaultSelector.filter(provider.availableCameraInfos).firstOrNull()
             }.getOrNull()
-            val defaultCameraId = defaultCameraInfo?.let { info ->
-                CameraKit.cameraIdOf(info)
-            } ?: runCatching {
-                cameraManager.cameraIdList.firstOrNull { id ->
-                    CameraEnumerator.requireCharacteristics(context, id).get(CameraCharacteristics.LENS_FACING) ==
-                        if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
-                }
-            }.getOrNull()
+            // CameraX must expose the mapping before an ID can be used for a route.
+            // No numeric/default CameraManager fallback is allowed here.
+            val defaultCameraId = defaultCameraInfo?.let { CameraKit.cameraIdOf(it) }
 
             if (front) {
                 zoomDefaultCameraId = defaultCameraId
@@ -2962,8 +2954,7 @@ fun CameraScreen(
                         CameraSelector.Builder()
                             .addCameraFilter { cameraInfos ->
                                 cameraInfos.filter { info ->
-                                    runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }
-                                        .getOrDefault(false)
+                                    CameraKit.cameraIdOf(info) == preferredId
                                 }
                             }
                             .build()
@@ -2976,7 +2967,7 @@ fun CameraScreen(
                     ?.let { CameraKit.cameraIdOf(it) }
             }.getOrNull() ?: defaultCameraId
             val selectedCameraInfo = provider.availableCameraInfos.firstOrNull { info ->
-                runCatching { Camera2CameraInfo.from(info).cameraId == activeFacingId }.getOrDefault(false)
+                CameraKit.cameraIdOf(info) == activeFacingId
             }
             val rawSupportedFormats = selectedCameraInfo?.let { cameraInfo ->
                 runCatching {
@@ -3069,7 +3060,7 @@ fun CameraScreen(
                 (selectedHeightOverWidth * 1000f).roundToInt().coerceAtLeast(1)
             )
             // Updated after CameraX binds so live capture results use the actual logical camera,
-            // not the first camera ID returned by CameraManager.
+            // not an assumed or numerically guessed camera ID.
             var activeCameraCharacteristics: CameraCharacteristics? = null
             var faceSensorToDisplayRotation = 0
 
@@ -7900,8 +7891,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     /**
-     * Re-route only when a standalone rear camera is present in both CameraManager's
-     * inventory and CameraX's openable CameraInfo list. Nested physical IDs stay on
+     * Re-route only when a standalone rear camera is present in both CameraKit's
+     * enumerated inventory and CameraX's openable CameraInfo list. Nested physical IDs stay on
      * their logical parent and are switched by Camera2 CONTROL_ZOOM_RATIO.
      *
      * Returns the route and whether the currently bound CameraX camera matches it.

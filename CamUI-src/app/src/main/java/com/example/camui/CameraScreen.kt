@@ -558,7 +558,7 @@ private fun preferredPhotoJpegSize(
     if (cameraId.isNullOrBlank()) return null
     val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
     val sizes = runCatching {
-        manager.getCameraCharacteristics(cameraId)
+        CameraEnumerator.requireCharacteristics(context, cameraId)
             .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputSizes(ImageFormat.JPEG)
             ?.toList()
@@ -585,7 +585,7 @@ private fun preferredPhotoRawSize(
     if (cameraId.isNullOrBlank()) return null
     val manager = context.getSystemService(Context.CAMERA_SERVICE) as? CameraManager ?: return null
     val sizes = runCatching {
-        manager.getCameraCharacteristics(cameraId)
+        CameraEnumerator.requireCharacteristics(context, cameraId)
             .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
             ?.getOutputSizes(ImageFormat.RAW_SENSOR)
             ?.toList()
@@ -1970,12 +1970,11 @@ fun CameraScreen(
             return@LaunchedEffect
         }
 
-        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val cameraId = activeCameraDetails?.id
-            ?: runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
+            ?: CameraKit.cameraIdOf(active.cameraInfo)
         if (cameraId.isNullOrBlank()) return@LaunchedEffect
         val availableModes = runCatching {
-            manager.getCameraCharacteristics(cameraId)
+            CameraEnumerator.requireCharacteristics(context, cameraId)
                 .get(CameraCharacteristics.STATISTICS_INFO_AVAILABLE_FACE_DETECT_MODES)
                 ?: intArrayOf()
         }.getOrDefault(intArrayOf())
@@ -2883,10 +2882,10 @@ fun CameraScreen(
                 defaultSelector.filter(provider.availableCameraInfos).firstOrNull()
             }.getOrNull()
             val defaultCameraId = defaultCameraInfo?.let { info ->
-                runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+                CameraKit.cameraIdOf(info)
             } ?: runCatching {
                 cameraManager.cameraIdList.firstOrNull { id ->
-                    cameraManager.getCameraCharacteristics(id).get(CameraCharacteristics.LENS_FACING) ==
+                    CameraEnumerator.requireCharacteristics(context, id).get(CameraCharacteristics.LENS_FACING) ==
                         if (front) CameraCharacteristics.LENS_FACING_FRONT else CameraCharacteristics.LENS_FACING_BACK
                 }
             }.getOrNull()
@@ -2901,7 +2900,7 @@ fun CameraScreen(
             } else {
                 zoomDefaultCameraId = defaultCameraId
                 val accessibleBackLenses = provider.availableCameraInfos.mapNotNull { info ->
-                    val id = runCatching { Camera2CameraInfo.from(info).cameraId }.getOrNull()
+                    val id = CameraKit.cameraIdOf(info)
                         ?: return@mapNotNull null
                     val details = discoveredCamera2.firstOrNull {
                         it.id == id && it.parentId == null && it.facing == "BACK"
@@ -2909,14 +2908,7 @@ fun CameraScreen(
                     // Only route to a camera that can produce ordinary JPEG stills.
                     // Depth-only/metadata-only IDs remain visible in CameraIdList but
                     // must never become a photo zoom target.
-                    val hasBackwardCompatibleStill = runCatching {
-                        val capabilities = cameraManager.getCameraCharacteristics(id)
-                            .get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
-                        capabilities != null &&
-                            capabilities.contains(
-                                CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_BACKWARD_COMPATIBLE
-                            )
-                    }.getOrDefault(false)
+                    val hasBackwardCompatibleStill = details.supportsBackwardCompatibleStill
                     if (!hasBackwardCompatibleStill) return@mapNotNull null
                     val equivalent = details.eq35Mm ?: details.eq35MmMaximum
                         ?: return@mapNotNull null
@@ -2963,7 +2955,7 @@ fun CameraScreen(
 
             val preferredCameraSelector = (if (xHalfModeEnabled) null else zoomPreferredCameraId)
                 ?.takeIf { preferredId -> provider.availableCameraInfos.any { info ->
-                    runCatching { Camera2CameraInfo.from(info).cameraId == preferredId }.getOrDefault(false)
+                    CameraKit.cameraIdOf(info) == preferredId
                 } }
                 ?.let { preferredId ->
                     runCatching {
@@ -2981,7 +2973,7 @@ fun CameraScreen(
             val activeFacingId = runCatching {
                 baseSelector.filter(provider.availableCameraInfos)
                     .firstOrNull()
-                    ?.let { Camera2CameraInfo.from(it).cameraId }
+                    ?.let { CameraKit.cameraIdOf(it) }
             }.getOrNull() ?: defaultCameraId
             val selectedCameraInfo = provider.availableCameraInfos.firstOrNull { info ->
                 runCatching { Camera2CameraInfo.from(info).cameraId == activeFacingId }.getOrDefault(false)
@@ -3014,7 +3006,7 @@ fun CameraScreen(
             }
             val hardwareLevel = activeFacingId?.let { id ->
                 runCatching {
-                    cameraManager.getCameraCharacteristics(id)
+                    CameraEnumerator.requireCharacteristics(context, id)
                         .get(CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL)
                 }.getOrNull()
             }
@@ -3218,7 +3210,7 @@ fun CameraScreen(
                 }
                 val distortionModes = activeFacingId?.let { id ->
                     runCatching {
-                        cameraManager.getCameraCharacteristics(id)
+                        CameraEnumerator.requireCharacteristics(context, id)
                             .get(CameraCharacteristics.DISTORTION_CORRECTION_AVAILABLE_MODES)
                             ?.toSet()
                     }.getOrDefault(emptySet())
@@ -3234,7 +3226,7 @@ fun CameraScreen(
                 }
                 val aberrationModes = activeFacingId?.let { id ->
                     runCatching {
-                        cameraManager.getCameraCharacteristics(id)
+                        CameraEnumerator.requireCharacteristics(context, id)
                             .get(CameraCharacteristics.COLOR_CORRECTION_AVAILABLE_ABERRATION_MODES)
                             ?.toSet()
                     }.getOrDefault(emptySet())
@@ -3250,7 +3242,7 @@ fun CameraScreen(
                 }
                 val shadingModes = activeFacingId?.let { id ->
                     runCatching {
-                        cameraManager.getCameraCharacteristics(id)
+                        CameraEnumerator.requireCharacteristics(context, id)
                             .get(CameraCharacteristics.SHADING_AVAILABLE_MODES)
                             ?.toSet()
                     }.getOrDefault(emptySet())
@@ -3270,7 +3262,7 @@ fun CameraScreen(
                 val previewBuilder = Preview.Builder().setTargetRotation(graphTargetRotation)
                 val advertisedPreviewFpsRanges = activeFacingId?.let { id ->
                     runCatching {
-                        cameraManager.getCameraCharacteristics(id)
+                        CameraEnumerator.requireCharacteristics(context, id)
                             .get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
                             ?.map { range -> PreviewFpsRange(range.lower, range.upper) }
                             .orEmpty()
@@ -3280,7 +3272,7 @@ fun CameraScreen(
                 }.orEmpty()
                 val activeStreamDurations = activeFacingId?.let { id ->
                     runCatching {
-                        val streamMap = cameraManager.getCameraCharacteristics(id)
+                        val streamMap = CameraEnumerator.requireCharacteristics(context, id)
                             .get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP)
                         streamMap?.getOutputSizes(android.graphics.SurfaceTexture::class.java)
                             .orEmpty()
@@ -3646,12 +3638,9 @@ fun CameraScreen(
                     )
                 }
                 if (softwareStackCaptureRequested) {
-                    val stackCameraCharacteristics = runCatching {
-                        val manager = context.getSystemService(Context.CAMERA_SERVICE) as CameraManager
-                        activeFacingId?.takeIf { it.isNotBlank() }?.let { cameraId ->
-                            manager.getCameraCharacteristics(cameraId)
-                        }
-                    }.getOrNull()
+                    val stackCameraCharacteristics = activeFacingId
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { id -> CameraEnumerator.characteristics(context, id) }
                     val availableNoiseModes = stackCameraCharacteristics?.get(
                         CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES
                     )
@@ -3750,9 +3739,9 @@ fun CameraScreen(
                         !nightExtensionActive &&
                         !nativeProcessingExtensionActive
                 if (isSingleJpegPhotoCapture) {
-                    val stillCharacteristics = activeFacingId?.takeIf { it.isNotBlank() }?.let { id ->
-                        runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
-                    }
+                    val stillCharacteristics = activeFacingId
+                        ?.takeIf { it.isNotBlank() }
+                        ?.let { id -> CameraEnumerator.characteristics(context, id) }
                     val availableNoiseModes = stillCharacteristics
                         ?.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES)
                         ?.toSet().orEmpty()
@@ -3859,7 +3848,7 @@ fun CameraScreen(
                     nightShotMode == "star_trails" && mode == "Pro"
                 ) {
                     val characteristics = activeFacingId?.let { id ->
-                        runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
+                        CameraEnumerator.characteristics(context, id)
                     }
                     val capabilities = characteristics?.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)
                     val exposureRange = characteristics?.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
@@ -4256,7 +4245,7 @@ fun CameraScreen(
                 val bound = provider.bindToLifecycle(lifecycleOwner, selector, group)
                 android.util.Log.i(
                     "FUJI_CAMERA_REBIND",
-                    "BOUND generation=$bindGeneration cameraId=${runCatching { Camera2CameraInfo.from(bound.cameraInfo).cameraId }.getOrNull() ?: "unknown"}"
+                    "BOUND generation=$bindGeneration cameraId=${CameraKit.cameraIdOf(bound.cameraInfo) ?: "unknown"}"
                 )
                 camera = bound
                 imageCapture = capture
@@ -4265,9 +4254,9 @@ fun CameraScreen(
                 val actualCamera2Info = runCatching {
                     Camera2CameraInfo.from(bound.cameraInfo)
                 }.getOrNull()
-                val actualCameraId = actualCamera2Info?.cameraId
+                val actualCameraId = CameraKit.cameraIdOf(bound.cameraInfo)
                 activeCameraCharacteristics = actualCameraId?.let { id ->
-                    runCatching { cameraManager.getCameraCharacteristics(id) }.getOrNull()
+                    CameraEnumerator.characteristics(context, id)
                 }
                 faceSensorToDisplayRotation = runCatching {
                     bound.cameraInfo.getSensorRotationDegrees(rotation)
@@ -6239,7 +6228,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             }
                                             if (deepBurstEligible) {
                                                 val logicalCameraId = runCatching {
-                                                    Camera2CameraInfo.from(activeCamera.cameraInfo).cameraId
+                                                    CameraKit.cameraIdOf(activeCamera.cameraInfo)
                                                 }.getOrNull()
                                                 if (logicalCameraId != null) {
                                                     withContext(Dispatchers.Main.immediate) {
@@ -7933,7 +7922,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         )
         val mainEquivalent = assessment.mainEquivalent35Mm
             ?: zoomCameraLensOptions.firstOrNull { it.cameraId == zoomDefaultCameraId }?.equivalent35Mm
-        val currentId = runCatching { Camera2CameraInfo.from(active.cameraInfo).cameraId }.getOrNull()
+        val currentId = CameraKit.cameraIdOf(active.cameraInfo)
         val route = resolveIndependentZoomCameraRoute(
             requestedTotalZoomRatio = requestedTotalZoom,
             defaultCameraId = zoomDefaultCameraId,
@@ -8374,7 +8363,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         if (mapped == null) {
             android.util.Log.w(
                 "FUJI_PRO_AF",
-                "Unsupported AF mode=$safeMode cameraId=${cameraInfo2?.cameraId} available=${availableAfModes?.contentToString()}"
+                "Unsupported AF mode=$safeMode cameraId=${camera?.let { CameraKit.cameraIdOf(it) } ?: "unknown"} available=${availableAfModes?.contentToString()}"
             )
             localizedToast(
                 context,
@@ -8701,7 +8690,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             android.util.Log.i(
                                                 "FUJI_AF_TRACE",
                                                 "REGIONS maxRegionsAF=$maxAfRegions maxRegionsAE=$maxAeRegions " +
-                                                    "cameraId=${camera2Info?.cameraId} " +
+                                                    "cameraId=${CameraKit.cameraIdOf(active) ?: "unknown"} " +
                                                     "sensorOrientation=${camera2Info?.getCameraCharacteristic(CameraCharacteristics.SENSOR_ORIENTATION)} " +
                                                     "lensFacing=${camera2Info?.getCameraCharacteristic(CameraCharacteristics.LENS_FACING)} " +
                                                     "display=${tapPoint.x},${tapPoint.y} " +
@@ -12827,7 +12816,7 @@ private fun applyCameraAfLock(camera: Camera, locked: Boolean): Boolean {
 }
 
 private fun applyCameraAwbLock(camera: Camera, locked: Boolean): Boolean {
-    val cameraId = runCatching { Camera2CameraInfo.from(camera.cameraInfo).cameraId }
+    val cameraId = runCatching { CameraKit.cameraIdOf(camera) }
         .getOrNull() ?: "unknown"
     val available = runCatching {
         Camera2CameraInfo.from(camera.cameraInfo)
@@ -12866,7 +12855,7 @@ private suspend fun applyCamera2OptionsAndAwait(
 }
 
 private suspend fun applyCameraAeLockAndAwait(camera: Camera, locked: Boolean): Boolean {
-    val cameraId = runCatching { Camera2CameraInfo.from(camera.cameraInfo).cameraId }
+    val cameraId = runCatching { CameraKit.cameraIdOf(camera) }
         .getOrNull() ?: "unknown"
     val available = runCatching {
         Camera2CameraInfo.from(camera.cameraInfo)
@@ -12904,7 +12893,7 @@ private suspend fun applyManualExposureAndAwait(
 }
 
 private fun applyCameraAeLock(camera: Camera, locked: Boolean): Boolean {
-    val cameraId = runCatching { Camera2CameraInfo.from(camera.cameraInfo).cameraId }
+    val cameraId = runCatching { CameraKit.cameraIdOf(camera) }
         .getOrNull() ?: "unknown"
     val available = runCatching {
         Camera2CameraInfo.from(camera.cameraInfo)
@@ -13022,7 +13011,7 @@ private fun applyAutoFocus(camera: Camera) {
  */
 private fun triggerCamera2AfOnce(camera: Camera): Boolean = runCatching {
     val cameraId = runCatching {
-        Camera2CameraInfo.from(camera.cameraInfo).cameraId
+        CameraKit.cameraIdOf(camera)
     }.getOrDefault("unknown")
     val control = Camera2CameraControl.from(camera.cameraControl)
     val start = CaptureRequestOptions.Builder()

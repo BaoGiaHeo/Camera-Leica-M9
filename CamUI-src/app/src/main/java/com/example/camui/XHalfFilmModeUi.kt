@@ -78,6 +78,7 @@ internal fun XHalfFilmModeUi(
     focusFraction: Float,
     maximumFocusDiopters: Float,
     watermarkEnabled: Boolean,
+    captureFlashVisible: Boolean,
     onWatermarkToggle: () -> Unit,
     onToggleFocusMode: () -> Unit,
     onSelectDistance: (Float) -> Unit,
@@ -234,6 +235,15 @@ internal fun XHalfFilmModeUi(
             letterSpacing = 0.7.sp,
             modifier = Modifier.offset(18.dp, 424.dp)
         )
+
+        androidx.compose.animation.AnimatedVisibility(
+            visible = captureFlashVisible,
+            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(25)),
+            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(145)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.30f)))
+        }
     }
 }
 

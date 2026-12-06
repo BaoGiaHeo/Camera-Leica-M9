@@ -24,10 +24,13 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,8 +70,6 @@ internal fun XHalfModeUi(
     statsLines: List<String>,
     activeFilter: String,
     filterItems: List<Pair<String, String>>,
-    novaSelected: Boolean,
-    onNovaClick: () -> Unit,
     onFlash: () -> Unit,
     onTimer: () -> Unit,
     onGallery: () -> Unit,
@@ -80,6 +81,7 @@ internal fun XHalfModeUi(
 ) {
     val context = LocalContext.current
     val font = remember(context) { FontFamily(Typeface.create("sans-serif", Typeface.NORMAL)) }
+    var filterListExpanded by remember { mutableStateOf(true) }
 
     BoxWithConstraints(modifier.fillMaxSize()) {
         val baseDensity = androidx.compose.ui.platform.LocalDensity.current
@@ -192,11 +194,21 @@ internal fun XHalfModeUi(
                     XHalfActionChip("FLASH", Modifier.weight(1f), onFlash)
                     XHalfActionChip("TIMER", Modifier.weight(1f), onTimer)
                 }
-                XHalfActionChip(
-                    if (novaSelected) "NOVA 1 · 60MP ACTIVE" else "LUNA NOVA 1 · 60MP",
-                    Modifier.fillMaxWidth(),
-                    onNovaClick
-                )
+                Box(
+                    Modifier.fillMaxWidth().height(38.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF222A27))
+                        .border(1.dp, Color(0xFF596660), RoundedCornerShape(8.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        "1× FIXED  ·  FUJIFILM FILM LOOKS ONLY",
+                        color = Color(0xFFD8E0DA),
+                        fontSize = 8.sp,
+                        fontWeight = FontWeight.Black,
+                        letterSpacing = 0.55.sp
+                    )
+                }
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
                         .clip(RoundedCornerShape(12.dp))
@@ -205,7 +217,27 @@ internal fun XHalfModeUi(
                         .padding(10.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text("FILM SIMULATION", color = Color(0xFFCBD4CE), fontSize = 9.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(5.dp))
+                            .clickable { filterListExpanded = !filterListExpanded }
+                            .padding(vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "FILM SIMULATION",
+                            color = Color(0xFFCBD4CE),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 1.sp,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Text(
+                            if (filterListExpanded) "−" else "+",
+                            color = Color(0xFFE8E7DA),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Black
+                        )
+                    }
                     Text(
                         if (activeFilter == "None") "ORIGINAL" else cameraLookDisplayName(context, activeFilter).uppercase(),
                         color = Color(0xFFE8E7DA),
@@ -214,11 +246,19 @@ internal fun XHalfModeUi(
                         maxLines = 2
                     )
                     Spacer(Modifier.height(2.dp))
-                    LazyFilterChoices(
-                        items = filterItems,
-                        activeFilter = activeFilter,
-                        onSelect = onFilterSelect
-                    )
+                    AnimatedVisibility(
+                        visible = filterListExpanded,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        enter = fadeIn(tween(180)),
+                        exit = fadeOut(tween(140))
+                    ) {
+                        LazyFilterChoices(
+                            items = filterItems,
+                            activeFilter = activeFilter,
+                            onSelect = onFilterSelect,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     XHalfActionChip("ALBUM", Modifier.weight(1f), onGallery)
@@ -288,11 +328,14 @@ private fun XHalfActionChip(label: String, modifier: Modifier = Modifier, onClic
 private fun LazyFilterChoices(
     items: List<Pair<String, String>>,
     activeFilter: String,
-    onSelect: (String) -> Unit
+    onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val safe = items.take(10)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        safe.forEach { (id, name) ->
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        items.forEach { (id, name) ->
             val active = id == activeFilter
             Box(
                 Modifier.fillMaxWidth().height(28.dp)

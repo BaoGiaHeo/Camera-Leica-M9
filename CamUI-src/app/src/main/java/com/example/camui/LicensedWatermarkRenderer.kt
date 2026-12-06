@@ -265,11 +265,11 @@ internal data class LicensedWatermarkRenderResult(
     val plan: LicensedWatermarkRenderPlan
 )
 
-/** Keep template chrome sized for the 4:3/3:4 Fujifilm canvas, while preserving the source-photo node. */
+/** Keep third-party watermark chrome compact on the 4:3/3:4 canvas; source-photo pixels are never scaled. */
 internal fun licensedWatermarkRenderScale(shortSidePx: Int, userSizeScale: Float): Float {
     val normalized = (shortSidePx.coerceAtLeast(1) / 400f).coerceAtLeast(0.75f)
     val selected = userSizeScale.takeIf { it.isFinite() }?.coerceIn(0.9f, 1.1f) ?: 1f
-    return normalized * 0.80f * selected
+    return normalized * 0.68f * selected
 }
 
 internal fun isFujifilmWatermarkGroup(group: String): Boolean =

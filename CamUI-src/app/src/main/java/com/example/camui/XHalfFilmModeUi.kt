@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -83,7 +84,7 @@ internal fun XHalfFilmModeUi(
         }
     }
     val timeText = remember(clockNow) { SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(clockNow)) }
-    val dateText = remember(clockNow) { SimpleDateFormat("dd' MM yyyy", Locale.US).format(Date(clockNow)) }
+    val dateText = remember(clockNow) { SimpleDateFormat("dd'MM yyyy", Locale.US).format(Date(clockNow)) }
     val stopFractions = remember(maximumFocusDiopters) {
         XHalfModePolicy.FILM_FOCUS_METERS.map {
             XHalfModePolicy.focusFractionForDistance(it, maximumFocusDiopters)
@@ -153,6 +154,7 @@ internal fun XHalfFilmModeUi(
             )
             XHalfAfMfSwitch(
                 manual = manualFocusMode,
+                enabled = maximumFocusDiopters > 0f,
                 onToggle = onToggleFocusMode,
                 modifier = Modifier.fillMaxWidth().height(45.dp)
             )
@@ -340,6 +342,7 @@ private fun LcdBatteryBars(percent: Int) {
 @Composable
 private fun XHalfAfMfSwitch(
     manual: Boolean,
+    enabled: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -356,7 +359,7 @@ private fun XHalfAfMfSwitch(
             Modifier.weight(1f).height(30.dp).clip(CircleShape)
                 .background(Color(0xFF0B0E0D))
                 .border(1.dp, Color(0xFF59625F), CircleShape)
-                .clickable(onClick = onToggle),
+                .clickable(enabled = enabled, onClick = onToggle),
             contentAlignment = if (manual) Alignment.CenterEnd else Alignment.CenterStart
         ) {
             Box(
@@ -412,21 +415,25 @@ private fun XHalfFilmFocusTrack(
     ) {
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
-                .pointerInput(stopFractions) {
-                    detectTapGestures { point ->
-                        val raw = (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onValueChange(snapToFilmStop(raw, stopFractions))
-                        onFinished()
+                .pointerInput(stopFractions, manual) {
+                    if (manual) {
+                        detectTapGestures { point ->
+                            val raw = (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            onValueChange(snapToFilmStop(raw, stopFractions))
+                            onFinished()
+                        }
                     }
                 }
-                .pointerInput(stopFractions) {
-                    detectDragGestures(
-                        onDragEnd = onFinished,
-                        onDragCancel = onFinished
-                    ) { change, _ ->
-                        val raw = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onValueChange(snapToFilmStop(raw, stopFractions))
-                        change.consume()
+                .pointerInput(stopFractions, manual) {
+                    if (manual) {
+                        detectDragGestures(
+                            onDragEnd = onFinished,
+                            onDragCancel = onFinished
+                        ) { change, _ ->
+                            val raw = (change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            onValueChange(snapToFilmStop(raw, stopFractions))
+                            change.consume()
+                        }
                     }
                 }
         ) {

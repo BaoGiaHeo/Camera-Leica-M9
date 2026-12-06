@@ -1164,6 +1164,9 @@ fun CameraScreen(
     val xHalfModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_HALF ||
         xHalfFilmModeEnabled
     val xPro3ModeEnabled = selectedCameraInterface == CameraInterfaceMode.X_PRO_3
+    val xHalfPhysicalLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
+    val cameraViewportOrientationKey = if (xHalfModeEnabled) targetRotation else initialDeviceRotation
+    val manualSensorAdjustmentsAllowed = XHalfModePolicy.allowsManualExposureControls(xHalfFilmModeEnabled)
     var showInterfaceMenu by remember { mutableStateOf(false) }
     var interfaceTransitionMessage by remember { mutableStateOf("") }
     var interfaceTransitionTextVisible by remember { mutableStateOf(false) }
@@ -2780,7 +2783,7 @@ fun CameraScreen(
         nativeImageProcessingEnabled, livePhotoEnabled, lunaNovaMode, rawCaptureMode,
         uhdCaptureEnabled, fhdCaptureEnabled, uhdPlusCaptureEnabled, hdrEnabled, nightShotMode,
         starTrailExposureSeconds, mode, burstMode, hdrBracketMode, focusBracketMode,
-        zoomPreferredCameraId, deepCameraRebindToken, xHalfModeEnabled
+        zoomPreferredCameraId, deepCameraRebindToken, xHalfModeEnabled, cameraViewportOrientationKey
     ) {
         if (!hasCam) return@LaunchedEffect
         // A configuration change can arrive while CameraX has an outstanding still request
@@ -3058,7 +3061,9 @@ fun CameraScreen(
             // Freeze the ViewPort's sensor-space crop at bind time. Later orientation changes
             // rotate existing use cases via setTargetRotation() while preserving the same sensor FOV.
             val selectedHeightOverWidth = if (xHalfModeEnabled) {
-                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+                XHalfModePolicy.outputHeightOverWidth(
+                    DeviceRotationPolicy.isLandscapeCaptureRotation(rotation)
+                )
             } else aspectRatioForOrientation(ratioIdx, isLandscape)
             val ratio = Rational(
                 1000,
@@ -3252,7 +3257,8 @@ fun CameraScreen(
                         CaptureRequest.SHADING_MODE_FAST
                     else -> null
                 }
-                val previewBuilder = Preview.Builder().setTargetRotation(initialDeviceRotation)
+                val graphTargetRotation = if (xHalfModeEnabled) rotation else initialDeviceRotation
+                val previewBuilder = Preview.Builder().setTargetRotation(graphTargetRotation)
                 val advertisedPreviewFpsRanges = activeFacingId?.let { id ->
                     runCatching {
                         cameraManager.getCameraCharacteristics(id)
@@ -3894,11 +3900,11 @@ fun CameraScreen(
                             )
                         )
                         .build()
-                    VideoCapture.withOutput(recorder).also { it.targetRotation = initialDeviceRotation }
+                    VideoCapture.withOutput(recorder).also { it.targetRotation = graphTargetRotation }
                 } else null
 
                 val analysis = ImageAnalysis.Builder()
-                    .setTargetRotation(initialDeviceRotation)
+                    .setTargetRotation(graphTargetRotation)
                     .setResolutionSelector(
                         ResolutionSelector.Builder()
                             .setResolutionStrategy(
@@ -4397,9 +4403,29 @@ fun CameraScreen(
                 val supportsManualSensor = capabilities?.contains(
                     CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR
                 ) == true
-                // Preserve user-selected WB and focus intent across logical-camera rebinds.
-                if (manualColorTempEnabled) applyManualWhiteBalance(bound, manualColorTemp)
-                else applyAutoWhiteBalance(bound)
+                // Film profile uses AE/AWB auto without overwriting X Half's persisted
+                // manual values. Returning to X Half restores the previous sensor profile.
+                if (xHalfFilmModeEnabled) {
+                    runCatching {
+                        applyCameraExposureState(
+                            bound, false, false, manualIso, manualShutterNs, manualIso, manualShutterNs
+                        )
+                    }.onFailure {
+                        android.util.Log.w("FUJI_XHALF_FILM", "Could not restore automatic exposure", it)
+                    }
+                    runCatching { applyAutoWhiteBalance(bound) }
+                } else {
+                    runCatching {
+                        applyCameraExposureState(
+                            bound, manualIsoEnabled, manualShutterEnabled,
+                            manualIso, manualShutterNs, manualIso, manualShutterNs
+                        )
+                    }.onFailure {
+                        android.util.Log.w("FUJI_EXPOSURE", "Could not restore sensor exposure", it)
+                    }
+                    if (manualColorTempEnabled) applyManualWhiteBalance(bound, manualColorTemp)
+                    else applyAutoWhiteBalance(bound)
+                }
                 val focusModes = runCatching {
                     Camera2CameraInfo.from(bound.cameraInfo)
                         .getCameraCharacteristic(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES)
@@ -4691,20 +4717,22 @@ fun CameraScreen(
             runCatching { activeCamera?.cameraControl?.enableTorch(false) }
         }
     }
-    LaunchedEffect(targetRotation, imageCapture, previewUseCase, analysisUseCase, videoCaptureUseCase) {
-        // Still-photo output follows the physical grip. Live Preview/Analysis/Video stay
-        // aligned to the Activity's fixed landscape display orientation.
+    LaunchedEffect(targetRotation, imageCapture, previewUseCase, analysisUseCase, videoCaptureUseCase, xHalfModeEnabled) {
+        // Standard UI keeps its fixed landscape preview. X Half uses physical grip rotation
+        // for Preview/Analysis too, keeping the live film frame and saved frame in agreement.
+        val livePreviewRotation = if (xHalfModeEnabled) targetRotation else initialDeviceRotation
         imageCapture?.targetRotation = targetRotation
-        previewUseCase?.targetRotation = initialDeviceRotation
-        analysisUseCase?.targetRotation = initialDeviceRotation
-        videoCaptureUseCase?.targetRotation = initialDeviceRotation
-        // CameraX updates still-photo rotation metadata without rotating the viewfinder.
-        boundCameraRotation = targetRotation
-        boundCameraLandscape = targetRotation == Surface.ROTATION_90 || targetRotation == Surface.ROTATION_270
-        CrashContextDiagnostics.recordUiEvent(
-            "CAMERAX_TARGET_ROTATION rotation=$targetRotation landscape=$boundCameraLandscape bindGeneration=$cameraBindGeneration"
-        )
-        android.util.Log.i("FUJI_ORIENTATION", "CAMERAX_TARGET_ROTATION rotation=$targetRotation bindGeneration=$cameraBindGeneration")
+        previewUseCase?.targetRotation = livePreviewRotation
+        analysisUseCase?.targetRotation = livePreviewRotation
+        videoCaptureUseCase?.targetRotation = livePreviewRotation
+        // X Half's graph effect rebuilds ViewPort geometry on targetRotation. Only mark its
+        // new geometry ready after bindToLifecycle completes.
+        if (!xHalfModeEnabled) {
+            boundCameraRotation = targetRotation
+            boundCameraLandscape = DeviceRotationPolicy.isLandscapeCaptureRotation(targetRotation)
+        }
+        CrashContextDiagnostics.recordUiEvent("CAMERAX_TARGET_ROTATION xHalf=$xHalfModeEnabled")
+        android.util.Log.i("FUJI_ORIENTATION", "CAMERAX_TARGET_ROTATION rotation=$targetRotation xHalf=$xHalfModeEnabled bindGeneration=$cameraBindGeneration")
     }
 
     // Restore the latest app-owned photo after relaunch, then refresh its thumbnail.
@@ -5588,8 +5616,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             ).show()
             return
         }
-        if (!captureSetupReady || camera == null || imageCapture == null ||
-            captureSubmissionInFlight || capturePipelineInFlight || isProcessing ||
+        if (!captureSetupReady || camera == null || imageCapture == null) {
+            CrashContextDiagnostics.recordUiEvent("SHUTTER_BLOCKED cameraReady=$captureSetupReady interface=$selectedCameraInterface")
+            localizedToast(context, "Camera đang đồng bộ, hãy chụp lại khi preview ổn định.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (captureSubmissionInFlight || capturePipelineInFlight || isProcessing ||
             livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress
         ) return
         if (mode == "Pro" && nightShotMode == "star_trails") {
@@ -5773,7 +5805,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             // One height/width ratio source is shared by the Preview frame and saved-photo crop.
             // Landscape uses the reciprocal height/width ratio; the selected crop still applies.
             val selectedFrameHeightOverWidth = if (xHalfModeEnabled) {
-                XHalfModePolicy.OUTPUT_HEIGHT_OVER_WIDTH
+                XHalfModePolicy.outputHeightOverWidth(captureIsLandscape)
             } else {
                 aspectRatioForOrientation(ratioIdx, captureIsLandscape)
             }
@@ -8110,6 +8142,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     fun queueManualIsoFraction(fraction: Float) {
+        if (!manualSensorAdjustmentsAllowed) return
         val range = isoRange ?: return
         val low = range.lower.coerceAtLeast(1)
         val high = range.upper.coerceAtMost(2400).coerceAtLeast(low)
@@ -8126,6 +8159,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     fun queueManualShutterFraction(fraction: Float) {
+        if (!manualSensorAdjustmentsAllowed) return
         val range = shutterRange ?: return
         pendingManualShutterValue[0] = shutterFromFraction(
             fraction.coerceIn(0f, 1f), range.lower, range.upper
@@ -9903,7 +9937,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         "SS",
                         shutterText,
                         shutterFraction,
-                        enabled = shutterRange != null,
+                        enabled = manualSensorAdjustmentsAllowed && shutterRange != null,
                         lightMode = lightUi,
                         onValueChange = { queueManualShutterFraction(it) },
                         onValueChangeFinished = { commitManualSensorCommand() }
@@ -9912,7 +9946,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         "ISO",
                         isoText,
                         isoFraction,
-                        enabled = isoRange != null,
+                        enabled = manualSensorAdjustmentsAllowed && isoRange != null,
                         lightMode = lightUi,
                         onValueChange = { queueManualIsoFraction(it) },
                         onValueChangeFinished = { commitManualSensorCommand() }
@@ -9921,16 +9955,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         "K",
                         if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
                         kelvinFraction,
-                        enabled = true,
+                        enabled = manualSensorAdjustmentsAllowed,
                         lightMode = lightUi,
                         onValueChange = {
-                            manualColorTempEnabled = true
+                            if (manualSensorAdjustmentsAllowed) {
+                                manualColorTempEnabled = true
                             manualColorTemp = (2000 + (it * 8000f).roundToInt()).coerceIn(2000, 10000)
-                            camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
+                                camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
+                            }
                         },
                         onValueChangeFinished = {
-                            appPrefs.edit().putBoolean("pro_manual_wb_enabled", true)
-                                .putInt("pro_manual_wb_kelvin", manualColorTemp).apply()
+                            if (manualSensorAdjustmentsAllowed) {
+                                appPrefs.edit().putBoolean("pro_manual_wb_enabled", true)
+                                    .putInt("pro_manual_wb_kelvin", manualColorTemp).apply()
+                            }
                         }
                     )
                     Row(
@@ -10609,8 +10647,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     filterDialogVisible = false
                     CrashContextDiagnostics.recordUiEvent("PREVIEW_FILTER_REQUESTED id=$nextFilter")
                 },
-                onShutterFraction = { fraction -> queueManualShutterFraction(fraction) },
-                onIsoFraction = { fraction -> queueManualIsoFraction(fraction) },
+                onShutterFraction = { fraction -> if (manualSensorAdjustmentsAllowed) queueManualShutterFraction(fraction) },
+                onIsoFraction = { fraction -> if (manualSensorAdjustmentsAllowed) queueManualIsoFraction(fraction) },
                 onShutterAuto = {
                     pendingManualIsoValue[0] = manualIso
                     pendingManualIsoEnabled[0] = manualIsoEnabled
@@ -10682,9 +10720,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     timerMenuVisible = false
                 },
                 onKelvinFraction = { fraction ->
-                    manualColorTemp = (2000 + (fraction.coerceIn(0f, 1f) * 8000f).roundToInt()).coerceIn(2000, 10000)
-                    manualColorTempEnabled = true
-                    camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
+                    if (manualSensorAdjustmentsAllowed) {
+                        manualColorTemp = (2000 + (fraction.coerceIn(0f, 1f) * 8000f).roundToInt()).coerceIn(2000, 10000)
+                        manualColorTempEnabled = true
+                        camera?.let { active -> runCatching { applyManualWhiteBalance(active, manualColorTemp) } }
+                    }
                 },
                 onSensorFinished = { commitManualSensorCommand() },
                 onZoomFinished = {
@@ -10856,6 +10896,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             val bgLeatherPainter = rememberFujiLeatherPainter()
             LaunchedEffect(interfaceTransitionTarget) {
                 val target = interfaceTransitionTarget ?: return@LaunchedEffect
+                val previousInterface = selectedCameraInterface
                 interfaceTransitionMessage = when (target) {
                     CameraInterfaceMode.X_PRO_3 -> "FUJIFILM X-PRO 3"
                     CameraInterfaceMode.X_HALF -> "FUJIFILM X HALF"
@@ -10894,9 +10935,33 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 CameraLutPreviewEffect.updateRecipe(
                     context, previewView, "None", digitalZoomPreviewEffect.currentRenderEffect()
                 )
-                cameraUiActions.onShutterAuto()
-                cameraUiActions.onIsoAuto()
-                cameraUiActions.onKelvinAuto()
+                if (target == CameraInterfaceMode.X_HALF_FILM) {
+                    // Film mode is auto-only; don't erase X Half's saved manual exposure/WB.
+                    camera?.let { active ->
+                        runCatching {
+                            applyCameraExposureState(active, false, false, manualIso, manualShutterNs, manualIso, manualShutterNs)
+                        }.onFailure {
+                            android.util.Log.w("FUJI_XHALF_FILM", "Could not set AE auto", it)
+                        }
+                        runCatching { applyAutoWhiteBalance(active) }
+                    }
+                } else if (previousInterface == CameraInterfaceMode.X_HALF_FILM) {
+                    // Restore the independent X Half manual profile when leaving Film mode.
+                    camera?.let { active ->
+                        runCatching {
+                            applyCameraExposureState(
+                                active, manualIsoEnabled, manualShutterEnabled,
+                                manualIso, manualShutterNs, manualIso, manualShutterNs
+                            )
+                        }.onFailure {
+                            android.util.Log.w("FUJI_XHALF_FILM", "Could not restore manual exposure", it)
+                        }
+                        runCatching {
+                            if (manualColorTempEnabled) applyManualWhiteBalance(active, manualColorTemp)
+                            else applyAutoWhiteBalance(active)
+                        }
+                    }
+                }
 
                 delay(125L)
                 interfaceTransitionTextVisible = false
@@ -11025,6 +11090,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 XHalfModeUi(
                     modifier = Modifier.fillMaxSize(),
                     filmMode = xHalfFilmModeEnabled,
+                    previewLandscape = xHalfPhysicalLandscape,
                     selectedInterface = selectedCameraInterface,
                     interfaceMenuExpanded = showInterfaceMenu,
                     onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },

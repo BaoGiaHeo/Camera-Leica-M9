@@ -10993,17 +10993,39 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             } else if (xHalfModeEnabled) {
                 XHalfModeUi(
                     modifier = Modifier.fillMaxSize(),
+                    leather = bgLeatherPainter,
                     albumThumbnail = latestAlbumThumbnail,
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
                     isoText = cameraUiIsoText.value,
+                    kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
+                    shutterFraction = cameraUiShutterFraction.floatValue,
+                    isoFraction = cameraUiIsoFraction.floatValue,
+                    kelvinFraction = ((manualColorTemp - 2000) / 8000f).coerceIn(0f, 1f),
+                    shutterAuto = !manualShutterEnabled,
+                    isoAuto = !manualIsoEnabled,
+                    kelvinAuto = !manualColorTempEnabled,
                     evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
+                    evMinimum = uiEvMin,
+                    evMaximum = uiEvMax,
+                    focusFraction = manualFocusDrawPositionState.floatValue,
+                    focusAuto = proAfMode != "MF",
                     batteryPercent = batteryPercent,
-                    statsLines = cameraUiState.cameraSummary,
+                    remainingShots = remainingShotsEstimate,
+                    capturedFrameUri = lastUri?.toString(),
+                    fNumber = cameraUiState.fNumber,
+                    actualIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get(),
+                    maximumFocusDiopters = maxFocus,
+                    manualFocusMode = proAfMode == "MF",
+                    focusStatus = centerAfStatus,
+                    timerSeconds = timerSec,
                     activeFilter = activeFilter,
                     filterItems = xHalfFilterPresets,
-                    onFlash = { cameraUiActions.onFlash() },
-                    onTimer = { cameraUiActions.onTimerMenu() },
+                    onTimer = {
+                        timerSec = XHalfModePolicy.nextFilmTimerSeconds(timerSec)
+                        appPrefs.edit().putInt("camera_timer_seconds", timerSec).apply()
+                        timerMenuVisible = false
+                    },
                     onGallery = { cameraUiActions.onAlbum() },
                     onSettings = { cameraUiActions.onSetting() },
                     onReturnToStandard = {
@@ -11011,7 +11033,20 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     },
                     onShutter = { cameraUiActions.onShutter() },
                     onFilterSelect = { cameraUiActions.onFilterSelect(it) },
-                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) }
+                    onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
+                    onShutterFraction = { cameraUiActions.onShutterFraction(it) },
+                    onIsoFraction = { cameraUiActions.onIsoFraction(it) },
+                    onKelvinFraction = { cameraUiActions.onKelvinFraction(it) },
+                    onShutterAuto = { cameraUiActions.onShutterAuto() },
+                    onIsoAuto = { cameraUiActions.onIsoAuto() },
+                    onKelvinAuto = { cameraUiActions.onKelvinAuto() },
+                    onSensorFinished = { commitManualSensorCommand() },
+                    onEvChange = { cameraUiActions.onEvChange(it) },
+                    onEvFinished = { commitEvCommand() },
+                    onFocusChange = { cameraUiActions.onFocusChange(it) },
+                    onFocusFinished = { commitManualFocusCommand() },
+                    onFocusAuto = { cameraUiActions.onFocusAuto() },
+                    onFocusModeToggle = { selectProAfMode(if (proAfMode == "MF") "AF-S" else "MF") }
                 )
             } else {
                 CameraUi(
@@ -11028,37 +11063,39 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 xPro3ModeEnabled -> CameraInterfaceMode.X_PRO_3
                 else -> CameraInterfaceMode.STANDARD
             }
-            CameraInterfaceSwitcher(
-                selected = selectedCameraInterface,
-                expanded = showInterfaceMenu,
-                onToggle = { showInterfaceMenu = !showInterfaceMenu },
-                onSelect = { target ->
-                    when {
-                        isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress ->
-                            localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
-                        target == selectedCameraInterface -> showInterfaceMenu = false
-                        else -> {
-                            showInterfaceMenu = false
-                            showQuick = false
-                            filterDialogVisible = false
-                            nightShotTonePadVisible = false
-                            interfaceTransitionTarget = target
+            if (!xHalfModeEnabled) {
+                CameraInterfaceSwitcher(
+                    selected = selectedCameraInterface,
+                    expanded = showInterfaceMenu,
+                    onToggle = { showInterfaceMenu = !showInterfaceMenu },
+                    onSelect = { target ->
+                        when {
+                            isProcessing || livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress ->
+                                localizedToast(context, "Không thể đổi giao diện khi camera đang chụp hoặc xử lý ảnh.", Toast.LENGTH_SHORT).show()
+                            target == selectedCameraInterface -> showInterfaceMenu = false
+                            else -> {
+                                showInterfaceMenu = false
+                                showQuick = false
+                                filterDialogVisible = false
+                                nightShotTonePadVisible = false
+                                interfaceTransitionTarget = target
+                            }
                         }
-                    }
-                },
-                modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp)
-            )
-            BoxWithConstraints(Modifier.fillMaxSize()) {
-                val edgeInset = minOf(maxWidth, maxHeight) * 0.010f
-                val edgeRadius = edgeInset * 2.0f
-                Box(
-                    Modifier.fillMaxSize().padding(edgeInset)
-                        .border(
-                            width = 1.15.dp,
-                            color = Color(0xB59AA2A5),
-                            shape = RoundedCornerShape(edgeRadius)
-                        )
+                    },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 14.dp, end = 18.dp)
                 )
+                BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val edgeInset = minOf(maxWidth, maxHeight) * 0.010f
+                    val edgeRadius = edgeInset * 2.0f
+                    Box(
+                        Modifier.fillMaxSize().padding(edgeInset)
+                            .border(
+                                width = 1.15.dp,
+                                color = Color(0xB59AA2A5),
+                                shape = RoundedCornerShape(edgeRadius)
+                            )
+                    )
+                }
             }
             AnimatedVisibility(
                 visible = interfaceTransitionMessage.isNotBlank(),
@@ -11106,7 +11143,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 modifier = Modifier.fillMaxSize().padding(start = 56.dp)
             )
                 AnimatedVisibility(
-            visible = showQuick,
+            visible = showQuick && !xHalfModeEnabled,
             enter = AnimaT.enter(
                 performanceMode = performanceMode,
                 reducedMotion = dispReducedMotion

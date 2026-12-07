@@ -355,6 +355,12 @@ internal object WatermarkRenderer {
     private fun specs(metadata: WatermarkPhotoMetadata, settings: WatermarkLayoutSettings): String =
         WatermarkGeometry.buildSpecs(metadata, settings)
 
+    /** Remove a maker prefix from the stamped model label; the Fuji mark itself is icon-only. */
+    private fun cameraModelLabel(metadata: WatermarkPhotoMetadata): String =
+        metadata.cameraName.trim()
+            .replace(Regex("(?i)^FUJIFILM\\s+"), "")
+            .ifBlank { "CAMERA" }
+
     private fun drawBar(
         context: Context, canvas: Canvas, geometry: WatermarkLayoutGeometry,
         settings: WatermarkLayoutSettings, metadata: WatermarkPhotoMetadata,
@@ -372,7 +378,7 @@ internal object WatermarkRenderer {
         val s = geometry.shortSide
         val lines = listOf(
             specs(metadata, settings),
-            metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty(),
+            cameraModelLabel(metadata).takeIf { settings.fields.cameraName }.orEmpty(),
             metadata.visibleLocation(settings)
         ).filter { it.isNotBlank() }
         if (lines.isEmpty()) return
@@ -425,7 +431,7 @@ internal object WatermarkRenderer {
             textAlign = Paint.Align.LEFT
         }
         val label = "Shot on "
-        val model = metadata.cameraName.trim().ifBlank { "CAMERA" }
+        val model = cameraModelLabel(metadata)
         val baseLogoHeight = textSize * 1.12f
         val baseLogoWidth = baseLogoHeight * 6.2f
         val availableWidth = geometry.canvasWidth * 0.92f
@@ -761,7 +767,7 @@ internal object WatermarkRenderer {
             canvas,
             listOf(
                 Fragment("Shot on ", fonts.regular, secondary, fonts.regularCapRatio),
-                Fragment(metadata.cameraName, fonts.semibold, primary, fonts.semiboldCapRatio),
+                Fragment(cameraModelLabel(metadata), fonts.semibold, primary, fonts.semiboldCapRatio),
                 Fragment(" | ", fonts.regular, secondary, fonts.regularCapRatio),
                 Fragment(if (settings.fields.date) metadata.date else "", fonts.regular, secondary, fonts.regularCapRatio)
             ),

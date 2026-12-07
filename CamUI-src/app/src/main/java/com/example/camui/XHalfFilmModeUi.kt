@@ -591,11 +591,7 @@ private fun XHalfFilmFocusTrack(
             .padding(horizontal = 9.dp, vertical = 6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        val animatedFraction by animateFloatAsState(
-            targetValue = fraction.coerceIn(0f, 1f),
-            animationSpec = androidx.compose.animation.core.tween(170),
-            label = "xhalf-film-focus-stop"
-        )
+        val displayedFraction = fraction.coerceIn(0f, 1f)
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
                 .pointerInput(manual) {
@@ -643,7 +639,7 @@ private fun XHalfFilmFocusTrack(
                     drawLine(XHalfPalette.fujiGold, Offset(x, cy - 16.dp.toPx()), Offset(x, cy + 16.dp.toPx()), 1.dp.toPx())
                 }
             }
-            val x = (maxWidth - 56.dp).coerceAtLeast(0.dp) * animatedFraction
+            val x = (maxWidth - 56.dp).coerceAtLeast(0.dp) * displayedFraction
             Box(
                 Modifier.align(Alignment.CenterStart).offset(x = x).size(width = 56.dp, height = 48.dp)
                     .shadow(7.dp, RoundedCornerShape(12.dp))

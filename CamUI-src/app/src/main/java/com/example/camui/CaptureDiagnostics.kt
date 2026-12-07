@@ -257,11 +257,9 @@ internal object CaptureDiagnostics {
             warnings.forEach { appendLine("! $it") }
             appendLine()
             appendLine(CrashContextDiagnostics.snapshot())
-            if (BuildConfig.DEVELOPER_LOG_ENABLED) {
-                appendLine()
-                appendLine("Luna Nova 1 Working log:")
-                appendLine(LunaNovaDiagnostics.read(context))
-            }
+            appendLine()
+            appendLine("Luna Nova Working LOG (private app log; failures are retained in normal builds):")
+            appendLine(LunaNovaDiagnostics.read(context))
             appendLine()
             entries.forEachIndexed { index, entry ->
                 appendLine("#${index + 1} ${dateFormat.format(Date(entry.timestamp))}")

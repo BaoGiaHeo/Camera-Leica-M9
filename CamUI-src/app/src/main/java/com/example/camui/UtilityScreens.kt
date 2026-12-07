@@ -1222,7 +1222,44 @@ private fun WatermarkBrandMark(
     fallbackColor: Color = Color.Unspecified
 ) {
     val logoResource = cameraWatermarkBrandLogoResource(brand, frameStyle == "Black")
-    if (logoResource != null) {
+    if (brand.equals("fujifilm", ignoreCase = true)) {
+        // Fujifilm's dedicated signature is an aperture symbol, never a
+        // FUJIFILM wordmark. Keep the glyph proportional in both 4:3/3:4 previews.
+        ComposeCanvas(modifier) {
+            val tint = if (frameStyle == "Black") Color.White else Color(0xFF202124)
+            val markHeight = size.height.coerceAtLeast(1f)
+            val centerX = markHeight * 0.48f
+            val centerY = size.height * 0.5f
+            val radius = markHeight * 0.38f
+            drawCircle(tint, radius, Offset(centerX, centerY), style = Stroke(markHeight * 0.055f))
+            for (index in 0 until 6) {
+                val angle = Math.toRadians(index * 60.0)
+                val inner = radius * 0.10f
+                val outer = radius * 0.78f
+                drawLine(
+                    tint,
+                    Offset(
+                        centerX + kotlin.math.cos(angle).toFloat() * inner,
+                        centerY + kotlin.math.sin(angle).toFloat() * inner
+                    ),
+                    Offset(
+                        centerX + kotlin.math.cos(angle).toFloat() * outer,
+                        centerY + kotlin.math.sin(angle).toFloat() * outer
+                    ),
+                    strokeWidth = markHeight * 0.045f
+                )
+            }
+            drawCircle(tint, markHeight * 0.07f, Offset(centerX, centerY))
+            val lineStart = markHeight * 1.10f
+            val lineEnd = size.width - markHeight * 0.10f
+            val gap = markHeight * 0.22f
+            if (lineEnd > lineStart) {
+                drawLine(tint, Offset(lineStart, centerY - gap), Offset(lineEnd, centerY - gap), markHeight * 0.05f)
+                drawLine(tint, Offset(lineStart, centerY), Offset(lineEnd - markHeight * 0.18f, centerY), markHeight * 0.05f)
+                drawLine(tint, Offset(lineStart, centerY + gap), Offset(lineEnd - markHeight * 0.36f, centerY + gap), markHeight * 0.05f)
+            }
+        }
+    } else if (logoResource != null) {
         Image(
             painter = painterResource(id = logoResource),
             contentDescription = "${cameraWatermarkBrandTitle(brand)} watermark wordmark",

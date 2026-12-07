@@ -647,6 +647,7 @@ private fun XHalfFilmRollPanel(
             color = Color(0xFFF1F3EF),
             fontSize = 13.sp,
             fontWeight = FontWeight.Black,
+            fontFamily = FujiHtmlTypography.osd,
             maxLines = 1,
             softWrap = false,
             overflow = TextOverflow.Ellipsis
@@ -693,6 +694,7 @@ private fun XHalfFilmRollPanel(
                     color = Color(0xFFF0F2EE),
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Black,
+                    fontFamily = FujiHtmlTypography.filter,
                     letterSpacing = 1.sp,
                     maxLines = 1,
                     softWrap = false,
@@ -708,6 +710,7 @@ private fun XHalfFilmRollPanel(
             color = XHalfPalette.fujiGold,
             fontSize = 8.sp,
             fontWeight = FontWeight.Black,
+            fontFamily = FujiHtmlTypography.filter,
             letterSpacing = 0.8.sp
         )
     }

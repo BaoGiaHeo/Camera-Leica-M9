@@ -547,35 +547,66 @@ private fun XHalfTopBar(
     onPlay: () -> Unit,
     onSettings: () -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().height(54.dp)
-            .shadow(5.dp, RoundedCornerShape(11.dp), clip = false)
-            .clip(RoundedCornerShape(11.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFFE1E4DF), Color(0xFF9AA19C))))
-            .border(1.dp, Color(0xFFF5F6F2), RoundedCornerShape(11.dp))
-            .padding(horizontal = 13.dp).padding(top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp)
+    Box(
+        Modifier.fillMaxWidth().height(55.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFFFFFFFF),
+                        Color(0xFFE6E9EC),
+                        Color(0xFFBCC1C8),
+                        Color(0xFFD2D6DB),
+                        Color(0xFFF1F3F5),
+                        Color(0xFFA7ACB3)
+                    )
+                )
+            )
+            .drawWithContent {
+                drawContent()
+                val spacing = 3.dp.toPx()
+                var x = 2.dp.toPx()
+                while (x < size.width) {
+                    drawLine(
+                        Color.Black.copy(alpha = 0.035f),
+                        Offset(x, 0f),
+                        Offset(x, size.height),
+                        0.65.dp.toPx()
+                    )
+                    x += spacing
+                }
+                drawLine(
+                    Color(0xFF5D6168),
+                    Offset(0f, size.height - 0.7.dp.toPx()),
+                    Offset(size.width, size.height - 0.7.dp.toPx()),
+                    0.7.dp.toPx()
+                )
+            }
     ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-            Text(
-                "FUJIFILM",
-                color = Color(0xFF222725),
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Black,
-                letterSpacing = 1.8.sp
-            )
-            Text(
-                "X HALF CAMERA",
-                color = Color(0xFF4B5550),
-                fontSize = 8.5.sp,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.4.sp
-            )
+        Text(
+            "FUJIFILM",
+            color = Color(0xFF1A1B1D),
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Medium,
+            letterSpacing = 1.84.sp,
+            modifier = Modifier.offset(25.dp, 7.dp)
+        )
+        Text(
+            "X HALF CAMERA",
+            color = Color(0xFF4A4D53),
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Normal,
+            letterSpacing = 1.47.sp,
+            modifier = Modifier.offset(25.dp, 34.dp)
+        )
+        Row(
+            Modifier.align(Alignment.TopEnd).padding(end = 42.dp).offset(y = 17.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            XHalfTopBarButton("FILM MODE", selected = filmMode, onClick = onFilmMode, albumThumbnail = albumThumbnail)
+            XHalfTopBarButton("PLAY", selected = false, onClick = onPlay, albumThumbnail = albumThumbnail)
+            XHalfTopBarButton("SETTING", selected = false, onClick = onSettings, albumThumbnail = albumThumbnail)
         }
-        XHalfTopBarButton("FILM MODE", selected = filmMode, onClick = onFilmMode)
-        XHalfTopBarButton("PLAY", selected = false, onClick = onPlay)
-        XHalfTopBarButton("SETTING", selected = false, onClick = onSettings)
     }
 }
 
@@ -584,28 +615,32 @@ private fun XHalfTopBarButton(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
-    thumbnail: ImageBitmap? = null
+    albumThumbnail: ImageBitmap? = null
 ) {
     val haptic = LocalHapticFeedback.current
     var pressed by remember { mutableStateOf(false) }
+    val width = when (label) {
+        "FILM MODE" -> 120.dp
+        "PLAY" -> 68.dp
+        else -> 94.dp
+    }
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = tween(90),
+        targetValue = if (pressed) 0.98f else 1f,
+        animationSpec = tween(85),
         label = "xhalf-top-button-scale"
     )
-    val shape = RoundedCornerShape(10.dp)
-    Row(
-        Modifier.width(112.dp).height(29.dp)
+    val shape = RoundedCornerShape(8.dp)
+    Box(
+        Modifier.width(width).height(29.dp)
             .graphicsLayer { scaleX = scale; scaleY = scale }
-            .shadow(if (pressed) 1.dp else 4.dp, shape, clip = false)
+            .shadow(if (pressed) 1.dp else 2.dp, shape, clip = false)
             .clip(shape)
             .background(
                 Brush.verticalGradient(
-                    if (selected) listOf(Color(0xFF525D57), Color(0xFF242B28))
-                    else listOf(Color(0xFF404846), Color(0xFF202624))
+                    listOf(Color(0xFF55575C), Color(0xFF26272A), Color(0xFF121314))
                 )
             )
-            .border(1.dp, Color(0xFF8A9590), shape)
+            .border(0.7.dp, Color.White.copy(alpha = 0.24f), shape)
             .pointerInput(onClick) {
                 detectTapGestures(onPress = {
                     pressed = true
@@ -616,34 +651,23 @@ private fun XHalfTopBarButton(
                     }
                     pressed = false
                 })
-            }
-            .padding(horizontal = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+            },
+        contentAlignment = Alignment.CenterStart
     ) {
-        if (label == "PLAY" && thumbnail != null) {
-            Image(
-                bitmap = thumbnail,
-                contentDescription = "Latest photo",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(25.dp).clip(RoundedCornerShape(4.dp))
-            )
-        }
         Text(
             label,
             color = Color.White,
-            fontSize = 12.5.sp,
-            fontWeight = if (selected) FontWeight.Black else FontWeight.Bold,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
+            modifier = Modifier.padding(start = 12.dp, end = 28.dp)
         )
         Box(
-            Modifier.size(7.dp)
+            Modifier.align(Alignment.CenterEnd).padding(end = 11.dp).size(7.dp)
                 .clip(CircleShape)
-                .background(if (selected) XHalfPalette.fujiGold else Color(0xFF101513))
-                .border(1.dp, Color.White.copy(alpha = 0.35f), CircleShape)
+                .background(if (selected) XHalfPalette.fujiGold else Color(0xFF090909))
+                .border(0.5.dp, Color(0xFF555555), CircleShape)
         )
     }
 }

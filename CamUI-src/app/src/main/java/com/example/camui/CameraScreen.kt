@@ -6263,6 +6263,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                             // JPEG/file callback work and avoids an idle gap between requests.
                                             // The device's actual sensor/ISP throughput remains authoritative.
                                             var consecutiveCaptureFailures = 0
+                                            var closedGraphFailureReason: String? = null
                                             var stoppedForStorage = false
                                             var stoppedForBattery = false
                                             var stoppedForDuration = false
@@ -6508,23 +6509,10 @@ withContext(Dispatchers.Main) {
                                                         )
                                                     }
                                                     if (frameCameraGraphClosed && (captureUseLunaNova || captureUseNightShot)) {
+                                                        // Defer graph recovery until every already-submitted frame has
+                                                        // been drained and the final valid-frame count is known.
                                                         stopSubmitting = true
-                                                        withContext(Dispatchers.Main.immediate) {
-                                                            if (!cameraGraphRecoveryRetryUsed && cameraScreenVisible) {
-                                                                cameraGraphRecoveryRetryUsed = true
-                                                                cameraGraphRecoveryRetryPending = true
-                                                                cameraGraphRecoveryRetrySignature =
-                                                                    "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
-                                                                cameraGraphRecoveryStartGeneration = captureBindGeneration
-                                                                captureSetupReady = false
-                                                                previewLiveFrameValidated = false
-                                                                deepCameraRebindToken++
-                                                                CrashContextDiagnostics.recordUiEvent(
-                                                                    "BURST_CLOSED_GRAPH_REBIND_REQUESTED " +
-                                                                        "generation=$captureBindGeneration frame=$frameNumber"
-                                                                )
-                                                            }
-                                                        }
+                                                        closedGraphFailureReason = frameFailureReason
                                                     }
                                                     consecutiveCaptureFailures++
                                                     android.util.Log.w(
@@ -6736,6 +6724,28 @@ withContext(Dispatchers.Main.immediate) {
                                                 deepBurstCapturedFrames
                                             } else {
                                                 stackedFrames.size
+                                            }
+                                            if (closedGraphFailureReason != null &&
+                                                stackedFrames.size < minimumFramesRequired &&
+                                                (captureUseLunaNova || captureUseNightShot)
+                                            ) {
+                                                withContext(Dispatchers.Main.immediate) {
+                                                    if (!cameraGraphRecoveryRetryUsed && cameraScreenVisible) {
+                                                        cameraGraphRecoveryRetryUsed = true
+                                                        cameraGraphRecoveryRetryPending = true
+                                                        cameraGraphRecoveryRetrySignature =
+                                                            "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
+                                                        cameraGraphRecoveryStartGeneration = captureBindGeneration
+                                                        captureSetupReady = false
+                                                        previewLiveFrameValidated = false
+                                                        deepCameraRebindToken++
+                                                        CrashContextDiagnostics.recordUiEvent(
+                                                            "BURST_CLOSED_GRAPH_REBIND_REQUESTED generation=$captureBindGeneration " +
+                                                                "validFrames=${stackedFrames.size} minimum=$minimumFramesRequired " +
+                                                                "reason=$closedGraphFailureReason"
+                                                        )
+                                                    }
+                                                }
                                             }
                                             if (captureUseLunaNova) {
                                                 val captureStageSummary =

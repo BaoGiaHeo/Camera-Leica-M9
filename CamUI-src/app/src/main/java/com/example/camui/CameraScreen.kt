@@ -8058,25 +8058,40 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         zoomAnimationJob = scope.launch {
             try {
                 var lastZoomCameraCommandNs = 0L
+                var lastRouteSyncNs = 0L
+                var cachedZoomRoute: ZoomCameraLensRoute? = null
+                var cachedZoomRouteReady = true
                 val animatedZoom = Animatable(start)
                 animatedZoom.animateTo(
                     targetValue = safeTarget,
-                    animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+                    animationSpec = spring(dampingRatio = 0.90f, stiffness = 360f)
                 ) {
-                        val plan = resolveZoomExecutionPlan(
-                    requestedZoomRatio = value,
-                    minimumCameraRatio = state.minZoomRatio,
-                    cameraReportedMaximum = cameraReportedMaximum,
-                    assessment = zoomAssessment
-                )
-                val (independentRoute, routeReady) =
-                    syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, activeCamera)
-                val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
-                    ?: plan.cameraControlZoomRatio
-                val requestedCropRatio = independentRoute?.digitalCropRatio
-                    ?: plan.digitalCropRatio
-                val currentCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: state.zoomRatio
-                val nowNs = SystemClock.elapsedRealtimeNanos()
+                    val plan = resolveZoomExecutionPlan(
+                        requestedZoomRatio = value,
+                        minimumCameraRatio = state.minZoomRatio,
+                        cameraReportedMaximum = cameraReportedMaximum,
+                        assessment = zoomAssessment
+                    )
+                    val nowNs = SystemClock.elapsedRealtimeNanos()
+                    // Lens routing is a discrete operation. Resolve it at most every 120ms,
+                    // not on every animation frame; repeated route checks during a physical
+                    // lens transition previously created visible zoom pauses on some devices.
+                    if (lastRouteSyncNs == 0L ||
+                        nowNs - lastRouteSyncNs >= 120_000_000L ||
+                        value >= safeTarget - 0.0001f
+                    ) {
+                        val resolvedRoute = syncIndependentZoomCameraRoute(plan.effectiveZoomRatio, activeCamera)
+                        cachedZoomRoute = resolvedRoute.first
+                        cachedZoomRouteReady = resolvedRoute.second
+                        lastRouteSyncNs = nowNs
+                    }
+                    val independentRoute = cachedZoomRoute
+                    val routeReady = cachedZoomRouteReady
+                    val requestedCameraRatio = independentRoute?.cameraControlZoomRatio
+                        ?: plan.cameraControlZoomRatio
+                    val requestedCropRatio = independentRoute?.digitalCropRatio
+                        ?: plan.digitalCropRatio
+                    val currentCameraRatio = activeCamera.cameraInfo.zoomState.value?.zoomRatio ?: state.zoomRatio
                 if (routeReady && abs(currentCameraRatio - requestedCameraRatio) > 0.002f &&
                     (lastZoomCameraCommandNs == 0L || nowNs - lastZoomCameraCommandNs >= 33_333_333L ||
                         value >= safeTarget - 0.0001f)

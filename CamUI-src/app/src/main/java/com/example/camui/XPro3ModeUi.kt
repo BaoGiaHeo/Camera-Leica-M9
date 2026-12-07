@@ -311,38 +311,22 @@ internal fun XPro3ModeUi(
                 enter = fadeIn(tween(180)),
                 exit = fadeOut(tween(180))
             ) {
-                Box(Modifier.fillMaxSize()) {
-                    val hudTextStyle = TextStyle(shadow = Shadow(
-                    color = Color.Black.copy(alpha = 0.96f), offset = Offset(0f, 1.6f), blurRadius = 3.5f
-                ))
-                Text(
-                    "CHẾ ĐỘ FUJIFILM X-Pro 3",
-                    color = Color.White,
-                    fontSize = spx(15f),
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.45.sp,
-                    style = hudTextStyle,
-                    modifier = Modifier.align(Alignment.TopStart).padding(start = px(36f), top = py(5f))
+                FujiViewfinderHud(
+                    modeLabel = "FUJIFILM X-PRO 3",
+                    shutterText = shutterText,
+                    apertureText = "--",
+                    evText = String.format(Locale.US, "%+.1f", evValue),
+                    isoText = isoText.removePrefix("ISO "),
+                    kelvinText = "--",
+                    focusText = focusText,
+                    filterText = activeFilter,
+                    batteryPercent = batteryPercent,
+                    remainingText = statsLines.getOrNull(2) ?: "—",
+                    flashText = if (nightShotActive) "☾ NIGHT SHOT" else "⚡︎ READY",
+                    evFraction = ((evValue - evMinimum) / (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f),
+                    showFocusSquare = false,
+                    modifier = Modifier.fillMaxSize()
                 )
-                XProBatteryGlyph(
-                    batteryPercent,
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(end = px(100f), top = py(31f))
-                        .size(px(50f), py(25f))
-                )
-                Row(
-                    Modifier.align(Alignment.BottomCenter).padding(start = px(28f), end = px(28f), bottom = py(53f)),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(px(10f))
-                ) {
-                    Text(shutterText, color = Color.White, fontSize = spx(22f),
-                        fontWeight = FontWeight.Bold, style = hudTextStyle)
-                    Text("EV: ${String.format(Locale.US, "%.1f", evValue)}", color = Color.White,
-                        fontSize = spx(22f), fontWeight = FontWeight.Bold, style = hudTextStyle)
-                    Text(isoText.removePrefix("ISO ").let { "ISO $it" }, color = Color.White,
-                        fontSize = spx(22f), fontWeight = FontWeight.Bold, style = hudTextStyle)
-                }
-            }
             }
             AnimatedVisibility(
                 visible = focusReticleVisible,

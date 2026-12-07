@@ -72,4 +72,34 @@ class WatermarkGeometryPolicyTest {
         assertTrue(layout.modelRight < layout.logoLeft)
     }
 
+    @Test
+    fun fujiWatermarkUsesOrientationAwareMarkAndMetadataForFourThreeAndThreeFour() {
+        val metadata = WatermarkPhotoMetadata(
+            cameraName = "X-T5",
+            focal35mm = "23mm",
+            aperture = "f/2.8",
+            shutter = "1/125s",
+            iso = "ISO 200"
+        )
+        val settings = WatermarkLayoutSettings(layout = WatermarkLayoutType.BAR)
+
+        val landscape = WatermarkGeometry.build(4000, 3000, settings, metadata)
+        val landscapeLogo = requireNotNull(landscape.logoRect)
+        val landscapeText = requireNotNull(landscape.metadataRect)
+        assertEquals(0.030f, landscapeLogo.height / 3000f, 0.0001f)
+        assertEquals(0.42f, landscapeText.left / 4000f, 0.0001f)
+        assertTrue(landscapeText.width > 2000f)
+        assertTrue(landscapeLogo.right < landscapeText.left)
+
+        val portrait = WatermarkGeometry.build(3000, 4000, settings, metadata)
+        val portraitLogo = requireNotNull(portrait.logoRect)
+        val portraitText = requireNotNull(portrait.metadataRect)
+        assertEquals(0.024f, portraitLogo.height / 3000f, 0.0001f)
+        assertEquals(0.30f, portraitText.left / 3000f, 0.0001f)
+        assertTrue(portraitText.width > 1800f)
+        assertTrue(portraitLogo.right < portraitText.left)
+        assertEquals(4f / 3f, landscape.photoRect.width / landscape.photoRect.height, 0.0001f)
+        assertEquals(3f / 4f, portrait.photoRect.width / portrait.photoRect.height, 0.0001f)
+    }
+
 }

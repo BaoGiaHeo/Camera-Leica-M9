@@ -8665,7 +8665,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         ?.toFloatOrNull()
         ?.takeIf { it.isFinite() && it > 0f }
     val recommendedStarShutterSeconds = skyEquivalentFocal?.let { equivalent ->
-        minOf(500f / equivalent, 15f, sensorExposureMaximumSeconds ?: 15f).coerceAtLeast(0.5f)
+        minOf(
+            500f / equivalent,
+            15f,
+            sensorExposureMaximumSeconds ?: 15f,
+            CAMERA_SHUTTER_MAX_EXPOSURE_NS / 1_000_000_000f
+        ).coerceAtLeast(1f / 16_000f)
     }
     val advertisedIsoBounds = activeCameraDetails?.isoRange?.split("..")
     val advertisedIsoMinimum = advertisedIsoBounds?.getOrNull(0)?.toIntOrNull() ?: 50
@@ -13032,6 +13037,18 @@ private val cameraLookGroups = builtInCameraLookGroupDefinitions.map { group ->
     CameraLookGroup(group.id, labelResource, group.presets)
 }
 
+private fun cameraAeRangeCompatibleWithOneThirtiethExposure(camera: Camera): Range<Int>? {
+    val advertised = runCatching {
+        Camera2CameraInfo.from(camera.cameraInfo)
+            .getCameraCharacteristic(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+    }.getOrNull().orEmpty()
+    // Only use FPS ranges actually advertised by this camera. A minimum of 30 FPS
+    // constrains frame periods to 1/30 s or shorter while preserving AE/automatic ISO.
+    return advertised
+        .filter { it.lower >= 30 }
+        .minWithOrNull(compareBy<Range<Int>>({ it.lower }, { it.upper - it.lower }, { it.upper }))
+}
+
 private fun applyCameraExposureState(
     camera: Camera,
     manualIsoEnabled: Boolean,
@@ -13051,6 +13068,11 @@ private fun applyCameraExposureState(
             if (state.automatic) CaptureRequest.CONTROL_AE_MODE_ON
             else CaptureRequest.CONTROL_AE_MODE_OFF
         )
+    if (state.automatic) {
+        cameraAeRangeCompatibleWithOneThirtiethExposure(camera)?.let { range ->
+            options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
+        }
+    }
     state.sensorSensitivityIso?.let {
         options.setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, it)
     }
@@ -13274,8 +13296,11 @@ private fun applyAutoExposure(camera: Camera) {
     val options = CaptureRequestOptions.Builder()
         .setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
         .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-        .build()
-    Camera2CameraControl.from(camera.cameraControl).addCaptureRequestOptions(options)
+    cameraAeRangeCompatibleWithOneThirtiethExposure(camera)?.let { range ->
+        options.setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
+    }
+    val builtOptions = options.build()
+    Camera2CameraControl.from(camera.cameraControl).addCaptureRequestOptions(builtOptions)
 }
 
 private fun applyManualExposure(camera: Camera, iso: Int, exposureNs: Long) {

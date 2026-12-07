@@ -11459,6 +11459,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onFocusChange = { cameraUiActions.onFocusChange(it) },
                     onFocusFinished = { commitManualFocusCommand() },
                     onTapFocus = { x, y -> cameraUiActions.onTapFocus(x, y) },
+                    onPinch = { scaleDelta ->
+                        val current = zoomBarDrawRatio.floatValue
+                        if (scaleDelta.isFinite() && scaleDelta > 0f) {
+                            queueUiZoomTarget(current * scaleDelta)
+                        }
+                    },
                     onNovaModeSelect = { selected ->
                         when (selected) {
                             "off" -> {

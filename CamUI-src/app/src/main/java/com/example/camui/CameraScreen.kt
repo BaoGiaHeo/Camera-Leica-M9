@@ -1601,7 +1601,14 @@ fun CameraScreen(
     var activePhysicalCameraId by remember { mutableStateOf<String?>(null) }
     var manualExposure by remember { mutableStateOf(appPrefs.getBoolean("pro_manual_exposure_enabled", false)) }
     var manualIso by remember { mutableIntStateOf(appPrefs.getInt("pro_manual_iso", 400).coerceAtLeast(50)) }
-    var manualShutterNs by remember { mutableLongStateOf(appPrefs.getLong("pro_manual_shutter_ns", 10_000_000L).coerceAtLeast(1_000_000L)) }
+    var manualShutterNs by remember {
+        mutableLongStateOf(
+            clampCameraShutterExposureNs(
+                appPrefs.getLong("pro_manual_shutter_ns", 10_000_000L)
+                    .coerceAtLeast(1_000_000L)
+            )
+        )
+    }
     var manualFocus by remember { mutableFloatStateOf(appPrefs.getFloat("pro_manual_focus", 0f).coerceAtLeast(0f)) }
     val manualFocusDrawPositionState = remember { mutableFloatStateOf(0f) }
     val pendingManualFocusValue = remember { floatArrayOf(manualFocus) }
@@ -3363,7 +3370,7 @@ fun CameraScreen(
                                 latestCamera2Iso.set(it)
                             }
                             live.shutterNs?.let {
-                                deepBurstExposureNs.set(it)
+                                deepBurstExposureNs.set(clampCameraShutterExposureNs(it))
                                 latestCamera2ShutterNs.set(it)
                             }
                             val liveUiNowMs = SystemClock.elapsedRealtime()
@@ -8337,9 +8344,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     val isoRange = if (manualSensorSupported) cameraInfo2?.getCameraCharacteristic(
         CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE
     ) else null
-    val shutterRange = if (manualSensorSupported) cameraInfo2?.getCameraCharacteristic(
+    val advertisedShutterRange = if (manualSensorSupported) cameraInfo2?.getCameraCharacteristic(
         CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE
     ) else null
+    val shutterRange = advertisedShutterRange?.let { advertised ->
+        effectiveCameraShutterRange(advertised.lower, advertised.upper)?.let { bounds ->
+            Range(bounds.first, bounds.second)
+        }
+    }
 
     // These ranges are static per active camera. CaptureResult callbacks read them from
     // atomic holders so the callback never observes Compose state on a camera thread.
@@ -8410,8 +8422,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         val shutterBounds = shutterRange
         val safeIso = isoBounds?.let { pendingManualIsoValue[0].coerceIn(it.lower, it.upper) }
             ?: pendingManualIsoValue[0].coerceAtLeast(1)
-        val safeShutter = shutterBounds?.let { pendingManualShutterValue[0].coerceIn(it.lower, it.upper) }
-            ?: pendingManualShutterValue[0].coerceAtLeast(1L)
+        val safeShutter = shutterBounds?.let {
+            clampCameraShutterExposureNs(pendingManualShutterValue[0].coerceIn(it.lower, it.upper))
+        } ?: clampCameraShutterExposureNs(pendingManualShutterValue[0])
         val useManualIso = pendingManualIsoEnabled[0]
         val useManualShutter = pendingManualShutterEnabled[0]
         camera?.let { active ->
@@ -8476,9 +8489,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     fun queueManualShutterFraction(fraction: Float) {
         if (!manualSensorAdjustmentsAllowed) return
         val range = shutterRange ?: return
-        pendingManualShutterValue[0] = shutterFromFraction(
-            fraction.coerceIn(0f, 1f), range.lower, range.upper
-        ).coerceIn(range.lower, range.upper)
+        pendingManualShutterValue[0] = clampCameraShutterExposureNs(
+            shutterFromFraction(fraction.coerceIn(0f, 1f), range.lower, range.upper)
+                .coerceIn(range.lower, range.upper)
+        )
         pendingManualIsoValue[0] = manualIso
         pendingManualIsoEnabled[0] = manualIsoEnabled
         pendingManualShutterEnabled[0] = true
@@ -9466,8 +9480,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     val isoValue = if (isoBounds != null) {
                                                         recommendedStarIso.coerceIn(isoBounds.lower, isoBounds.upper)
                                                     } else recommendedStarIso
-                                                    val exposureNs = (recommendedStarShutterSeconds * 1_000_000_000f)
-                                                        .toLong().coerceIn(shutterRange.lower, shutterRange.upper)
+                                                    val exposureNs = clampCameraShutterExposureNs(
+                                                        (recommendedStarShutterSeconds * 1_000_000_000f)
+                                                            .toLong().coerceIn(shutterRange.lower, shutterRange.upper)
+                                                    )
                                                     val applied = runCatching {
                                                         applyManualExposure(active, isoValue, exposureNs)
                                                         applyManualWhiteBalance(active, 3800)
@@ -9484,7 +9500,7 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
 
                                                         localizedToast(
                                                             context,
-                                                            "Đã áp dụng ISO $isoValue · ${(exposureNs / 1_000_000_000.0).let { String.format(Locale.US, "%.1fs", it) }} · WB 3800K. Chụp 8 ảnh để căn chỉnh và giảm nhiễu.",
+                                                            "Đã áp dụng ISO $isoValue · ${shutterTimeLabel(exposureNs)}s · WB 3800K. Chụp 8 ảnh để căn chỉnh và giảm nhiễu.",
                                                             Toast.LENGTH_LONG
                                                         ).show()
                                                     } else {
@@ -10219,7 +10235,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
             (ln(displayedIso.coerceIn(safeIsoLow, safeIsoHigh).toDouble() / safeIsoLow) /
                 ln(safeIsoHigh.toDouble() / safeIsoLow)).toFloat().coerceIn(0f, 1f)
         } else 0.5f
-        val currentShutterNs = if (manualShutterEnabled) manualShutterNs else latestCamera2ShutterNs.get()
+        val currentShutterNs = if (manualShutterEnabled) {
+            clampCameraShutterExposureNs(manualShutterNs)
+        } else latestCamera2ShutterNs.get()
         val shutterFraction = shutterRange?.let { range ->
             if (range.upper > range.lower && range.lower > 0L) {
                 (ln(currentShutterNs.coerceIn(range.lower, range.upper).toDouble() / range.lower) /
@@ -13165,8 +13183,8 @@ private suspend fun applyManualExposureAndAwait(
         .setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
         .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
         .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
-        .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs)
-        .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(exposureNs, 10_000_000L))
+        .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, clampCameraShutterExposureNs(exposureNs))
+        .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(clampCameraShutterExposureNs(exposureNs), 10_000_000L))
         .build()
     return applyCamera2OptionsAndAwait(
         camera,
@@ -13265,8 +13283,8 @@ private fun applyManualExposure(camera: Camera, iso: Int, exposureNs: Long) {
         .setCaptureRequestOption(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
         .setCaptureRequestOption(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
         .setCaptureRequestOption(CaptureRequest.SENSOR_SENSITIVITY, iso)
-        .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, exposureNs)
-        .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(exposureNs, 10_000_000L))
+        .setCaptureRequestOption(CaptureRequest.SENSOR_EXPOSURE_TIME, clampCameraShutterExposureNs(exposureNs))
+        .setCaptureRequestOption(CaptureRequest.SENSOR_FRAME_DURATION, maxOf(clampCameraShutterExposureNs(exposureNs), 10_000_000L))
         .build()
     Camera2CameraControl.from(camera.cameraControl).addCaptureRequestOptions(options)
 }

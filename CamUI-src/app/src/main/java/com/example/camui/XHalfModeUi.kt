@@ -412,6 +412,17 @@ internal fun XHalfModeUi(
                                 )
                                 .border(1.dp, Color(0xFF555A60), RoundedCornerShape(26.dp))
                         )
+                        // Recessed inner slider panel from the HTML #sv block.
+                        Box(
+                            Modifier.offset(747.dp, 76.dp).size(149.dp, 472.dp)
+                                .clip(RoundedCornerShape(26.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(Color(0xFF050506), Color(0xFF0F1011))
+                                    )
+                                )
+                                .border(0.7.dp, Color.White.copy(alpha = 0.06f), RoundedCornerShape(26.dp))
+                        )
                         Row(
                             Modifier.offset(740.dp, 76.dp).size(157.dp, 335.dp),
                             horizontalArrangement = Arrangement.spacedBy(3.5.dp)

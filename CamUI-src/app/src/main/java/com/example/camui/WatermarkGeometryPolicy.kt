@@ -77,10 +77,10 @@ internal fun fujiWatermarkMarkHeightFraction(sourceWidth: Int, sourceHeight: Int
 
 internal fun fujiWatermarkMetadataLeftFraction(sourceWidth: Int, sourceHeight: Int): Float {
     require(sourceWidth > 0 && sourceHeight > 0)
-    return if (sourceWidth < sourceHeight) 0.30f else 0.56f
+    return if (sourceWidth < sourceHeight) 0.30f else 0.42f
 }
 
 internal fun fujiWatermarkMetadataWidthFraction(sourceWidth: Int, sourceHeight: Int): Float {
     require(sourceWidth > 0 && sourceHeight > 0)
-    return if (sourceWidth < sourceHeight) 0.64f else 0.54f
+    return if (sourceWidth < sourceHeight) 0.64f else 0.52f
 }

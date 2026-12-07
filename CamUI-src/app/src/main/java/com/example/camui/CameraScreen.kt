@@ -6233,10 +6233,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                         else ->
                                                             "Thông số phơi sáng khung đầu tiên nằm ngoài dải manual sensor của camera."
                                                     }
-                                                    LunaNovaDiagnostics.record(
+                                                    LunaNovaDiagnostics.recordFailure(
                                                         context,
                                                         "EXPOSURE_STABILIZATION_UNAVAILABLE",
-                                                        reason
+                                                        "stage=exposure_lock_preflight; reason=$reason; firstFrameExifAvailable=${firstExposure != null}",
+                                                        IllegalStateException(reason)
                                                     )
                                                     android.util.Log.e("FUJI_LUNANOVA", "Cannot stabilize same-exposure stack: $reason")
                                                     lunaNovaFailureReason = reason
@@ -6802,11 +6803,12 @@ withContext(Dispatchers.Main.immediate) {
                                                 lunaNovaFailureReason =
                                                     "Chỉ thu được ${stackedFrames.size}/$minimumFramesRequired khung hình hợp lệ"
                                                 android.util.Log.e("FUJI_LUNANOVA", lunaNovaFailureReason!!)
-                                                LunaNovaDiagnostics.record(
+                                                LunaNovaDiagnostics.recordFailure(
                                                     context,
                                                     "FRAME_COUNT_INSUFFICIENT",
-                                                    "mode=" + captureLunaNovaModeLabel +
-                                                        "; validFrames=${stackedFrames.size}; required=$minimumFramesRequired; reason=${lunaNovaFailureReason}"
+                                                    "stage=burst_frame_collection; mode=" + captureLunaNovaModeLabel +
+                                                        "; validFrames=${stackedFrames.size}; required=$minimumFramesRequired; reason=${lunaNovaFailureReason}",
+                                                    IllegalStateException(lunaNovaFailureReason ?: "Insufficient valid frames")
                                                 )
                                             }
                                             if (stackedFrames.size >= minimumFramesRequired) {
@@ -6883,10 +6885,10 @@ withContext(Dispatchers.Main.immediate) {
                                                     } catch (failure: Throwable) {
                                                         mergeFailureReason = failure.message ?: failure.javaClass.simpleName
                                                         lunaNovaFailureReason = mergeFailureReason
-                                                        LunaNovaDiagnostics.record(
+                                                        LunaNovaDiagnostics.recordFailure(
                                                             context,
                                                             "NATIVE_MERGE_FAILED",
-                                                            "mode=$captureLunaNovaModeLabel; frames=${stackedFrames.size}; reason=$mergeFailureReason",
+                                                            "stage=native_fusion; mode=$captureLunaNovaModeLabel; frames=${stackedFrames.size}; reason=$mergeFailureReason",
                                                             failure
                                                         )
                                                         android.util.Log.e(
@@ -6934,10 +6936,11 @@ withContext(Dispatchers.Main.immediate) {
                                                     val failure = lunaNovaFailureReason
                                                         ?: "Selected LunaNova model returned no successful output"
                                                     lunaNovaFailureReason = failure
-                                                    LunaNovaDiagnostics.record(
+                                                    LunaNovaDiagnostics.recordFailure(
                                                         context,
                                                         "MODEL_FAILED_NO_DOWNGRADE",
-                                                        "selectedMode=$lunaNovaMode; validFrames=${stackedFrames.size}; reason=$failure"
+                                                        "stage=model_selection_and_merge_validation; selectedMode=$lunaNovaMode; validFrames=${stackedFrames.size}; reason=$failure",
+                                                        IllegalStateException(failure)
                                                     )
                                                     android.util.Log.e(
                                                         "FUJI_LUNANOVA",
@@ -7029,11 +7032,12 @@ withContext(Dispatchers.Main.immediate) {
                                     }
                                     lunaNovaFailureReason =
                                         "Luna Nova 1 không hoàn tất; không có fallback sang bộ xử lý khác."
-                                    LunaNovaDiagnostics.record(
+                                    LunaNovaDiagnostics.recordFailure(
                                         context,
                                         "SELECTED_MODEL_REJECTED",
-                                        "mode=$captureLunaNovaModeLabel; merged=$nightShotMerged; " +
-                                            "reason=$lunaNovaFailureReason"
+                                        "stage=merged_output_validation; mode=$captureLunaNovaModeLabel; merged=$nightShotMerged; " +
+                                            "reason=$lunaNovaFailureReason; rejection=$captureRejectionReason",
+                                        IllegalStateException(lunaNovaFailureReason ?: "Selected model output was rejected")
                                     )
                                     error("LUNANOVA_SELECTED_MODEL_REJECTED: $lunaNovaFailureReason")
                                 }
@@ -7358,11 +7362,13 @@ withContext(Dispatchers.Main.immediate) {
                                     } else {
                                         "Không hoàn tất bước nâng/xuất JPEG của $captureLunaNovaModeLabel; ảnh nguồn chưa đạt điều kiện đầu ra nên không được lưu."
                                     }
-                                    LunaNovaDiagnostics.record(
+                                    LunaNovaDiagnostics.recordFailure(
                                         context,
                                         if (preflightRejected) "OUTPUT_PREFLIGHT_REJECTED" else "OUTPUT_PROCESSING_FAILED",
-                                        "mode=$captureLunaNovaModeLabel; preflightVerified=$novaTilePreflightReady; " +
-                                            "dimensions=${rejectedOutputDimensions.first}x${rejectedOutputDimensions.second}; reason=$lunaNovaFailureReason"
+                                        "stage=high_resolution_output_preflight_or_processing; mode=$captureLunaNovaModeLabel; " +
+                                            "preflightVerified=$novaTilePreflightReady; dimensions=${rejectedOutputDimensions.first}x${rejectedOutputDimensions.second}; " +
+                                            "reason=$lunaNovaFailureReason",
+                                        IllegalStateException(lunaNovaFailureReason ?: "Output preflight or processing failed")
                                     )
                                     error(
                                         (if (preflightRejected) "LUNANOVA_PREFLIGHT_REJECTED: "
@@ -7703,6 +7709,19 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                     .onFailure { android.util.Log.w("FUJI_LUNANOVA", "Could not snapshot failed-stage dimensions", it) }
                                 val reason = failure.message?.takeIf { it.isNotBlank() }
                                     ?: failure.javaClass.simpleName
+                                if (captureUseLunaNova) {
+                                    LunaNovaDiagnostics.recordFailure(
+                                        context,
+                                        "LUNA_NOVA_CAPTURE_TRANSACTION_FAILED",
+                                        "stage=camera_capture_transaction_catch; mode=$captureLunaNovaModeLabel; " +
+                                            "capturedFrames=$lunaNovaCapturedFrameCount; minimumFrames=$minimumFramesRequired; " +
+                                            "captureElapsedMs=$captureStageDurationMs; mergeElapsedMs=$mergeDurationMs; " +
+                                            "rejection=$captureRejectionReason; failureReason=${lunaNovaFailureReason ?: "none"}; " +
+                                            "outputPreflightVerified=$novaTilePreflightReady; stageDimensions=${stageDimensions.entries.joinToString { "${it.key}=${it.value.first}x${it.value.second}" }}; " +
+                                            "runtimeLastError=${LunaNovaAiRuntime.lastError() ?: "none"}",
+                                        failure
+                                    )
+                                }
                                 android.util.Log.e(
                                     "FUJI_LUNANOVA",
                                     if (captureUseLunaNova) {

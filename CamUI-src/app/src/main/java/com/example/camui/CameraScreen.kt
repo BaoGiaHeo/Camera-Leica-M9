@@ -4948,11 +4948,39 @@ fun CameraScreen(
                         context.cacheDir,
                         "fuji-star-" + sessionId + "-" + frames.size + ".jpg"
                     )
-                    val captured = withContext(Dispatchers.IO) {
-                        NightShotProcessor.captureFrameToFile(activeCapture, frameFile, mainExecutor)
+                    val captureResult = withContext(Dispatchers.IO) {
+                        NightShotProcessor.captureFrameToFileAndPersist(
+                            activeCapture,
+                            frameFile,
+                            rotationOverrideDegrees = captureRotation
+                        )
                     }
-                    if (!captured) {
+                    if (!captureResult.success) {
                         runCatching { frameFile.delete() }
+                        val reason = captureResult.failureReason ?: "Unknown CameraX frame capture failure"
+                        val graphClosed = reason.contains("closed", ignoreCase = true) &&
+                            (reason.contains("graph", ignoreCase = true) ||
+                                reason.contains("session", ignoreCase = true))
+                        android.util.Log.e(
+                            "FUJI_STAR_TRAILS",
+                            "FRAME_CAPTURE_FAILED retainedFrames=${frames.size} graphClosed=$graphClosed reason=$reason"
+                        )
+                        CrashContextDiagnostics.recordUiEvent(
+                            "STAR_TRAILS_FRAME_FAILED retained=${frames.size} graphClosed=$graphClosed reason=$reason"
+                        )
+                        if (graphClosed && frames.size < 2 && !cameraGraphRecoveryRetryUsed && cameraScreenVisible) {
+                            cameraGraphRecoveryRetryUsed = true
+                            cameraGraphRecoveryRetryPending = true
+                            cameraGraphRecoveryRetrySignature =
+                                "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
+                            cameraGraphRecoveryStartGeneration = cameraBindGeneration
+                            captureSetupReady = false
+                            previewLiveFrameValidated = false
+                            deepCameraRebindToken++
+                            CrashContextDiagnostics.recordUiEvent(
+                                "STAR_TRAILS_CLOSED_GRAPH_REBIND_REQUESTED generation=$cameraBindGeneration"
+                            )
+                        }
                         break
                     }
                     frames.add(frameFile)
@@ -11180,6 +11208,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 captureSubmissionInFlight,
                 capturePipelineInFlight,
                 isProcessing,
+                nightShotCaptureInProgress,
+                starTrailCaptureInProgress,
+                multiFrameHoldActive,
+                bracketCaptureActive,
                 cameraBindGeneration,
                 cameraScreenVisible,
                 camera,
@@ -11200,6 +11232,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     captureSubmissionInFlight ||
                     capturePipelineInFlight ||
                     isProcessing ||
+                    nightShotCaptureInProgress ||
+                    starTrailCaptureInProgress ||
+                    multiFrameHoldActive ||
+                    bracketCaptureActive ||
                     camera == null ||
                     imageCapture == null
                 ) return@LaunchedEffect
@@ -11215,6 +11251,10 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     captureSubmissionInFlight ||
                     capturePipelineInFlight ||
                     isProcessing ||
+                    nightShotCaptureInProgress ||
+                    starTrailCaptureInProgress ||
+                    multiFrameHoldActive ||
+                    bracketCaptureActive ||
                     camera == null ||
                     imageCapture == null
                 ) return@LaunchedEffect

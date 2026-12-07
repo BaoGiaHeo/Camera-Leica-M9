@@ -413,8 +413,8 @@ internal fun XHalfModeUi(
                                 .border(1.dp, Color(0xFF555A60), RoundedCornerShape(26.dp))
                         )
                         Row(
-                            Modifier.offset(747.dp, 82.dp).size(152.dp, 335.dp),
-                            horizontalArrangement = Arrangement.spacedBy(1.dp)
+                            Modifier.offset(740.dp, 76.dp).size(157.dp, 335.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.5.dp)
                         ) {
                             XHalfVerticalControl(
                                 title = "SHUTTER",
@@ -1092,41 +1092,16 @@ private fun XHalfVerticalControl(
     val haptic = LocalHapticFeedback.current
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnFinished by rememberUpdatedState(onFinished)
-    val shape = RoundedCornerShape(12.dp)
-    Column(
-        modifier.clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF242B28), Color(0xFF0C110F))))
-            .border(1.dp, Color(0xFF59645D), shape)
-            .padding(horizontal = 7.dp, vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
-    ) {
-        Text(
-            title,
-            color = Color(0xFFB9C4BD),
-            fontSize = 9.sp,
-            fontWeight = FontWeight.Black,
-            letterSpacing = 0.6.sp,
-            maxLines = 1
-        )
-        Text(
-            valueText,
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Black,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
+    Box(modifier.width(50.dp).height(335.dp)) {
         BoxWithConstraints(
-            Modifier.fillMaxWidth().weight(1f)
+            Modifier.offset(y = 12.dp).width(50.dp).height(312.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
-                        val radius = 20.dp.toPx()
-                        val travel = (size.height - radius * 2f).coerceAtLeast(1f)
+                        val thumbRadius = 10.dp.toPx()
+                        val travel = (size.height - thumbRadius * 2f).coerceAtLeast(1f)
                         fun update(y: Float) {
-                            currentOnValueChange((1f - (y - radius) / travel).coerceIn(0f, 1f))
+                            currentOnValueChange((1f - (y - thumbRadius) / travel).coerceIn(0f, 1f))
                         }
                         update(down.position.y)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -1150,53 +1125,65 @@ private fun XHalfVerticalControl(
         ) {
             Canvas(Modifier.fillMaxSize()) {
                 val x = size.width / 2f
-                val top = 12.dp.toPx()
-                val bottom = size.height - 12.dp.toPx()
-                drawLine(Color(0xFF050706), Offset(x, top), Offset(x, bottom), 9.dp.toPx(), StrokeCap.Round)
-                drawLine(Color(0xFF555F58), Offset(x, top), Offset(x, bottom), 5.5.dp.toPx(), StrokeCap.Round)
-                repeat(17) { tick ->
-                    val y = top + (bottom - top) * tick / 16f
-                    val major = tick % 4 == 0
-                    val len = if (major) 12.dp.toPx() else 6.dp.toPx()
+                drawLine(
+                    Brush.verticalGradient(listOf(Color.White, Color(0xFF9AA0A6))),
+                    Offset(x, 0f),
+                    Offset(x, size.height),
+                    2.dp.toPx(),
+                    StrokeCap.Round
+                )
+                var y = 0f
+                val tickSpacing = 26.dp.toPx()
+                while (y <= size.height) {
                     drawLine(
-                        Color.White.copy(alpha = if (major) 0.75f else 0.30f),
-                        Offset(x - len, y),
-                        Offset(x + len, y),
-                        if (major) 1.2.dp.toPx() else 0.8.dp.toPx()
+                        Color.White.copy(alpha = 0.40f),
+                        Offset(x - 13.dp.toPx(), y),
+                        Offset(x + 13.dp.toPx(), y),
+                        1.dp.toPx()
                     )
+                    y += tickSpacing
                 }
             }
-            val thumbY = (maxHeight - 40.dp).coerceAtLeast(0.dp) * (1f - fraction.coerceIn(0f, 1f))
+            val thumbY = (maxHeight - 20.dp).coerceAtLeast(0.dp) * (1f - fraction.coerceIn(0f, 1f))
             Box(
-                Modifier.align(Alignment.TopCenter).offset(y = thumbY).size(40.dp)
-                    .shadow(7.dp, CircleShape, clip = false)
+                Modifier.align(Alignment.TopCenter).offset(y = thumbY).size(20.dp)
+                    .shadow(4.dp, CircleShape)
                     .clip(CircleShape)
-                    .background(Brush.verticalGradient(listOf(Color(0xFFE6EBE5), Color(0xFF89958C), Color(0xFF303A33))))
-                    .border(1.dp, Color(0xFFF5F7F3), CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color.White, Color(0xFFD4D8DD), Color(0xFF7E848C))
+                        )
+                    )
+                    .border(0.6.dp, Color(0xFF33383D), CircleShape)
             )
         }
-        Box(
-            Modifier.fillMaxWidth().height(44.dp)
-                .animaTClickable {
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    onAuto()
-                    onFinished()
-                },
-            contentAlignment = Alignment.Center
+        Column(
+            Modifier.offset(y = 330.dp).fillMaxWidth().height(30.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
-            Box(
-                Modifier.fillMaxWidth().height(28.dp).clip(RoundedCornerShape(7.dp))
-                    .background(if (auto) Color(0xFF657168) else Color(0xFF151B18))
-                    .border(1.dp, if (auto) Color(0xFFD1DAD1) else Color(0xFF4F5A53), RoundedCornerShape(7.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "AUTO",
-                    color = if (auto) Color.White else Color(0xFFAAB4AD),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black
-                )
-            }
+            Text(
+                valueText,
+                color = Color(0xFFF0F2F3),
+                fontSize = 10.5.sp,
+                lineHeight = 12.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Clip
+            )
+            Text(
+                "AUTO",
+                color = if (auto) Color(0xFFB57A00) else Color(0xFF888888),
+                fontSize = 9.5.sp,
+                lineHeight = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.animaTClickable {
+                    onAuto()
+                    currentOnFinished()
+                }
+            )
         }
     }
 }

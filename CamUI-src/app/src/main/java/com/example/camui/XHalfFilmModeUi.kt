@@ -166,16 +166,30 @@ internal fun XHalfFilmModeUi(
                 .animaTClickable(onClick = onWatermarkToggle),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.size(20.dp).clip(CircleShape)
-                    .background(if (watermarkEnabled) Color(0xFFF5B81C) else Color(0xFF6D6510))
-                    .then(
-                        if (watermarkEnabled) Modifier.border(
-                            1.dp, Color(0xFFFFE4A1), CircleShape
-                        ) else Modifier
-                    )
-                    .shadow(if (watermarkEnabled) 8.dp else 0.dp, CircleShape)
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Box(
+                    Modifier.size(18.dp).clip(CircleShape)
+                        .background(if (watermarkEnabled) Color(0xFFF5B81C) else Color(0xFF6D6510))
+                        .then(
+                            if (watermarkEnabled) Modifier.border(
+                                1.dp, Color(0xFFFFE4A1), CircleShape
+                            ) else Modifier
+                        )
+                        .shadow(if (watermarkEnabled) 8.dp else 0.dp, CircleShape)
+                )
+                Text(
+                    "DATE",
+                    color = if (watermarkEnabled) Color(0xFFFFD66D) else Color(0xFF929A96),
+                    fontSize = 8.sp,
+                    fontFamily = FujiHtmlTypography.filter,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 0.6.sp,
+                    maxLines = 1
+                )
+            }
         }
 
         Row(

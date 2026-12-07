@@ -137,7 +137,8 @@ internal class DigitalZoomPreviewEffect {
         if (kotlin.math.abs(view.scaleX - safeRatio) <= 0.0005f &&
             kotlin.math.abs(view.scaleY - safeRatio) <= 0.0005f
         ) return
-        view.animate().cancel()
+        // Retarget the running property animator instead of cancelling it on every
+        // camera zoom callback. Repeated cancel/restart was producing visible micro-stutter.
         view.animate()
             .scaleX(safeRatio)
             .scaleY(safeRatio)

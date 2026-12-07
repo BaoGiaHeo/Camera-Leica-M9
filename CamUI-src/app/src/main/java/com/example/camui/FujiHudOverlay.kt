@@ -326,10 +326,10 @@ internal fun FujiStandardHud(
         ?: state.activeFilterId
     FujiViewfinderHud(
         modeLabel = "STANDARD",
-        shutterText = state.ss,
+        shutterText = state.ss.value,
         apertureText = state.fNumber,
         evText = if (state.ev == 0f) "±0.0" else String.format(Locale.US, "%+.1f", state.ev),
-        isoText = state.iso.removePrefix("ISO").trim(),
+        isoText = state.iso.value.removePrefix("ISO").trim(),
         kelvinText = state.kelvin.removeSuffix("K"),
         focusText = state.focusText,
         filterText = filterName,

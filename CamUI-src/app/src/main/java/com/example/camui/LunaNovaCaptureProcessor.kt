@@ -33,13 +33,6 @@ internal object LunaNovaCaptureProcessor {
         thermalStatus: Int = 0,
         onProgress: (Int) -> Unit = {}
     ): Boolean = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        require(frames.size in MINIMUM_FRAMES..REQUIRED_FRAMES) {
-            "Luna Nova 1 cần $MINIMUM_FRAMES–$REQUIRED_FRAMES khung hợp lệ; hiện có ${frames.size}."
-        }
-        require(frames.all { it.isFile && it.length() > 0L }) {
-            "Luna Nova nhận được tệp JPEG nguồn rỗng hoặc không tồn tại."
-        }
-
         val stamp = sequence.incrementAndGet()
         val staged = File(context.cacheDir, "luna-nova-1-$stamp.jpg")
         val backup = File(context.cacheDir, "luna-nova-1-$stamp.original.jpg")
@@ -59,6 +52,12 @@ internal object LunaNovaCaptureProcessor {
 
         try {
             currentStage = "preflight"
+            require(frames.size in MINIMUM_FRAMES..REQUIRED_FRAMES) {
+                "Luna Nova 1 cần $MINIMUM_FRAMES–$REQUIRED_FRAMES khung hợp lệ; hiện có ${frames.size}."
+            }
+            require(frames.all { it.isFile && it.length() > 0L }) {
+                "Luna Nova nhận được tệp JPEG nguồn rỗng hoặc không tồn tại."
+            }
             val bounds = readBounds(frames.first())
             val width = bounds.first and -2
             val height = bounds.second and -2
@@ -336,9 +335,25 @@ internal object LunaNovaCaptureProcessor {
                         backup.inputStream().use { input -> input.copyTo(output) }
                         output.flush()
                     } ?: error("Không khôi phục được ảnh gốc MediaStore.")
-                }.onFailure { rollback -> Log.e(TAG, "ROLLBACK_FAILED uri=$target", rollback) }
+                }.onFailure { rollback ->
+                    Log.e(TAG, "ROLLBACK_FAILED uri=$target", rollback)
+                    LunaNovaDiagnostics.recordFailure(
+                        context,
+                        "NOVA_ROLLBACK_FAILED",
+                        "stage=$currentStage; frames=${frames.size}; originalTargetRestoreFailed=true",
+                        rollback
+                    )
+                }
             }
-            Log.e(TAG, "NOVA_CAPTURE_FAILED frames=${frames.size}", failure)
+            LunaNovaDiagnostics.recordFailure(
+                context = context,
+                event = "NOVA_CAPTURE_FAILED",
+                details = "mode=LUNA_NOVA_1; stage=$currentStage; acceptedFrames=${frames.size}; " +
+                    "requiredFrames=$MINIMUM_FRAMES..$REQUIRED_FRAMES; elapsedMs=${android.os.SystemClock.elapsedRealtime() - pipelineStartedAtMs}; " +
+                    "onnxStatus=${LunaNovaAiRuntime.status()}; stagedBytes=${staged.length()}; rollbackAvailable=${backup.isFile && backup.length() > 0L}",
+                failure = failure
+            )
+            Log.e(TAG, "NOVA_CAPTURE_FAILED frames=${frames.size} stage=$currentStage", failure)
             throw failure
         } finally {
             if (session != 0L) runCatching { LunaNova.nativeDestroy(session) }

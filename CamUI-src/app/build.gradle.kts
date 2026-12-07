@@ -2256,6 +2256,9 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             
             Hud(state)
         }"""
+        val standardHudReplacement = """        if (!state.hideOsd) {
+            FujiStandardHud(state, actions.onFlash)
+        }"""
         val animatedFocusOverlay = """        var lastAfPoint by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
         LaunchedEffect(state.afX, state.afY) {
             if (state.afX.isFinite() && state.afY.isFinite() &&
@@ -2307,7 +2310,14 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             Hud(state)
         }"""
         check(source.contains(standardHudAnchor)) { "6.6.6 standard HUD/focus overlay insertion anchor missing." }
-        source = source.replace(standardHudAnchor, animatedFocusOverlay)
+        val animatedFocusOverlayWithNewHud = animatedFocusOverlay.replace(
+            "Hud(state)",
+            "FujiStandardHud(state, actions.onFlash)"
+        )
+        check(animatedFocusOverlayWithNewHud.contains("FujiStandardHud(state, actions.onFlash)")) {
+            "New Fuji Standard HUD/OSD adapter was not injected."
+        }
+        source = source.replace(standardHudAnchor, animatedFocusOverlayWithNewHud)
 
         // Close the inner BoxWithConstraints, density provider, centered canvas and outer root.
         val standardRootEndOld = """

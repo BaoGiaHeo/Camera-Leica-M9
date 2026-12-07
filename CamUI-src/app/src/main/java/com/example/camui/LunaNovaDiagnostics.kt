@@ -100,22 +100,18 @@ internal object LunaNovaDiagnostics {
     }
 
     fun read(context: Context): String {
-        if (!BuildConfig.DEVELOPER_LOG_ENABLED) {
-            return "Luna Nova Working LOG is available in Developer logging builds only."
-        }
         return runCatching {
             val directory = File(context.applicationContext.filesDir, DIRECTORY)
             listOf(File(directory, BACKUP_FILE), File(directory, CURRENT_FILE))
                 .filter { it.isFile && it.length() > 0L }
                 .joinToString("\n") { it.readText(Charsets.UTF_8) }
-                .ifBlank { "No Luna Nova events have been recorded." }
+                .ifBlank { "No Luna Nova failures or Developer logging events have been recorded." }
         }.getOrElse {
             "Could not read Luna Nova LOG: ${it.javaClass.simpleName}: ${it.message}"
         }
     }
 
     fun clear(context: Context): Boolean {
-        if (!BuildConfig.DEVELOPER_LOG_ENABLED) return false
         return runCatching {
             val directory = File(context.applicationContext.filesDir, DIRECTORY)
             val current = File(directory, CURRENT_FILE)

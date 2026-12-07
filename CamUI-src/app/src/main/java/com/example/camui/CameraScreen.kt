@@ -5392,12 +5392,6 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     fun takePhoto() {
-        if (!cameraGraphRecoveryRetryDispatching) {
-            cameraGraphRecoveryRetryPending = false
-            cameraGraphRecoveryRetryUsed = false
-            cameraGraphRecoveryRetrySignature = ""
-            cameraGraphRecoveryStartGeneration = -1
-        }
         if (burstMode) return
         val captureTimestampMillis = System.currentTimeMillis()
         val captureFilterPreset = activeFilter.trim().ifBlank { "None" }
@@ -5682,6 +5676,14 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
         if (captureSubmissionInFlight || capturePipelineInFlight || isProcessing ||
             livePhotoCaptureInProgress || nightShotCaptureInProgress || starTrailCaptureInProgress
         ) return
+        if (!cameraGraphRecoveryRetryDispatching) {
+            // A fresh user shutter starts a new retry budget. Auto-retry dispatch
+            // keeps the existing budget so one request can never recurse indefinitely.
+            cameraGraphRecoveryRetryPending = false
+            cameraGraphRecoveryRetryUsed = false
+            cameraGraphRecoveryRetrySignature = ""
+            cameraGraphRecoveryStartGeneration = -1
+        }
         if (mode == "Pro" && nightShotMode == "star_trails") {
             val activeCapture = imageCapture ?: return
             val activeCamera = camera ?: return
@@ -6021,11 +6023,8 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             capturePipelineInFlight = false
                             return
                         }
-                        // A confirmed JPEG callback proves the new graph completed a capture.
-                        cameraGraphRecoveryRetryPending = false
-                        cameraGraphRecoveryRetryUsed = false
-                        cameraGraphRecoveryRetrySignature = ""
-                        cameraGraphRecoveryStartGeneration = -1
+                        // Keep the one-retry budget until the complete multi-frame pipeline
+                        // finishes; a JPEG source callback alone does not mean Nova/Night Shot succeeded.
                         // The callback counter above releases the graph only after every
                         // expected RAW/JPEG output callback has completed, in either callback order.
                         if (captureNightShotExtension) {

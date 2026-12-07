@@ -7,14 +7,12 @@ import android.util.Log
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.font.FontWeight
 import androidx.core.content.res.ResourcesCompat
 
 /**
- * Cached font adapter for Compose and the native OSD renderer.
- * Arial assets are used when present; Android sans-serif is the safe fallback.
+ * Central font adapter: XHF4 for the application interface, XHOSD for HUD/OSD,
+ * and the existing glyph fallback for characters the bundled faces do not contain.
  */
 object FujiTypography {
     const val FONT_ASSET_PATH = "res/font/fuji_xhosd.ttf"
@@ -221,8 +219,8 @@ object FujiTypography {
                 TAG,
                 "OSD typeface=${primary.toString()}; source=$FONT_RESOURCE_PATH; " +
                     "bundledKK7=$bundledFontLoaded; glyphs=${report.testedGlyphs}; " +
-                    "KK7Missing=${report.missingFromKk7.joinToString("")}; " +
-                    "ShareTechMissing=${report.missingAfterFallback.joinToString("")}; " +
+                    "XHOSDMissing=${report.missingFromKk7.joinToString("")}; " +
+                    "FallbackMissing=${report.missingAfterFallback.joinToString("")}; " +
                     "systemMonoUnresolved=${report.missingAfterSystemFallback.joinToString("")}"
             )
             startupReportLogged = true

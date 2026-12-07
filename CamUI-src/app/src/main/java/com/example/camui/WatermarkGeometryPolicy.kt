@@ -64,3 +64,23 @@ internal fun watermarkCaptionBrandLayout(
         groupWidth = groupWidth
     )
 }
+
+/**
+ * Fujifilm's dedicated watermark uses the short side as its scale reference.
+ * Portrait 3:4 outputs need a slightly smaller mark and a wider text column;
+ * landscape 4:3 outputs keep the wider, low-profile signature.
+ */
+internal fun fujiWatermarkMarkHeightFraction(sourceWidth: Int, sourceHeight: Int): Float {
+    require(sourceWidth > 0 && sourceHeight > 0)
+    return if (sourceWidth < sourceHeight) 0.024f else 0.030f
+}
+
+internal fun fujiWatermarkMetadataLeftFraction(sourceWidth: Int, sourceHeight: Int): Float {
+    require(sourceWidth > 0 && sourceHeight > 0)
+    return if (sourceWidth < sourceHeight) 0.30f else 0.56f
+}
+
+internal fun fujiWatermarkMetadataWidthFraction(sourceWidth: Int, sourceHeight: Int): Float {
+    require(sourceWidth > 0 && sourceHeight > 0)
+    return if (sourceWidth < sourceHeight) 0.64f else 0.54f
+}

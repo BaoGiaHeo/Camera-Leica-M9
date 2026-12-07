@@ -1,0 +1,175 @@
+name: Validate Fujifilm Mode 7.0.5 — native, ONNX and classic benchmarks
+
+on:
+  push:
+    branches:
+      - fuji-7.0.5
+    paths:
+      - 'CamUI-src/**'
+      - '.github/workflows/validate-fuji-7.0.5.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fuji-7.0.5-validation
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Compile, test, benchmark and package 7.0.5
+    runs-on: ubuntu-22.04
+    timeout-minutes: 150
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout fuji-7.0.5
+        uses: actions/checkout@v4
+        with:
+          ref: fuji-7.0.5
+
+      - name: Download and verify complete licensed camera resources
+        shell: bash
+        run: |
+          set -euo pipefail
+          PACK="CamUI-src/app/src/main/assets/licensed_camera_asset_pack.zip"
+          mkdir -p "$(dirname "$PACK")" output
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/BaoGiaHeo/Camera-Leica-M9/releases/download/fuji-6.6.9-full-assets/loc_lut_watermark.zip" \
+            --output "$PACK"
+          test "$(stat -c %s "$PACK")" = "327959186"
+          echo "Licensed camera archive:"
+          sha256sum "$PACK"
+          test "$(sha256sum "$PACK" | cut -d ' ' -f1)" = \
+            "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android 37, build tools, NDK and CMake
+        shell: bash
+        run: |
+          set -euo pipefail
+          set +o pipefail
+          yes | sdkmanager --licenses --channel=3 >/dev/null
+          set -o pipefail
+          sdkmanager --install \
+            "platforms;android-37.0" \
+            "build-tools;37.0.0" \
+            "ndk;27.2.12479018" \
+            "cmake;3.22.1" \
+            --channel=3
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.3.1'
+
+      - name: Build native libraries, run JVM tests and assemble APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle -p CamUI-src \
+            :app:externalNativeBuildDebug \
+            :app:testDebugUnitTest \
+            :app:compileDebugAndroidTestKotlin \
+            :app:assembleDebug \
+            -PrequireCompleteLicensedPack=true \
+            --no-daemon --stacktrace
+
+      - name: Verify 7.0.5 APK, ONNX model and complete resource archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee output/apk-badging.txt
+          grep -F "package: name='com.fujiflim.mode' versionCode='75' versionName='7.0.5'" output/apk-badging.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_STORED
+          import hashlib
+
+          apk = Path("CamUI-src/app/build/outputs/apk/debug/app-debug.apk")
+          expected_pack_size = 327_959_186
+          expected_pack_sha = "808e3ae3a173f954d1604ee21b3c4c3508d76d088c20a8be03da0c98518c92a0"
+          expected_model_size = 445_475
+
+          with ZipFile(apk) as package:
+              names = set(package.namelist())
+              assert "assets/licensed_camera_asset_pack.zip" in names, "Licensed resource archive missing from APK"
+              assert "assets/lunanova.onnx" in names, "lunanova.onnx missing from APK"
+
+              pack_info = package.getinfo("assets/licensed_camera_asset_pack.zip")
+              assert pack_info.file_size == expected_pack_size, pack_info.file_size
+              assert pack_info.compress_type == ZIP_STORED, "Licensed asset archive must be stored unchanged"
+              pack_hash = hashlib.sha256()
+              with package.open("assets/licensed_camera_asset_pack.zip") as source:
+                  while chunk := source.read(1024 * 1024):
+                      pack_hash.update(chunk)
+              assert pack_hash.hexdigest() == expected_pack_sha, pack_hash.hexdigest()
+
+              model_info = package.getinfo("assets/lunanova.onnx")
+              assert model_info.file_size == expected_model_size, model_info.file_size
+              assert model_info.compress_type == ZIP_STORED, "ONNX model must be stored uncompressed"
+              model_hash = hashlib.sha256()
+              with package.open("assets/lunanova.onnx") as source:
+                  while chunk := source.read(1024 * 1024):
+                      model_hash.update(chunk)
+
+          apk_hash = hashlib.sha256(apk.read_bytes()).hexdigest()
+          apk_size = apk.stat().st_size
+          print(f"LICENSED_ASSET_ARCHIVE_PASS bytes={expected_pack_size} sha256={expected_pack_sha}")
+          print(f"LUNANOVA_ONNX_ASSET_PASS bytes={expected_model_size} sha256={model_hash.hexdigest()}")
+          print(f"APK_PASS versionName=7.0.5 versionCode=75 bytes={apk_size} sha256={apk_hash}")
+          Path("output/Fujifilm-Mode-7.0.5.apk").write_bytes(apk.read_bytes())
+          Path("output/SHA256SUMS.txt").write_text(
+              f"{apk_hash}  Fujifilm-Mode-7.0.5.apk\\n", encoding="ascii"
+          )
+          Path("output/apk-verification.txt").write_text(
+              f"versionName=7.0.5\\nversionCode=75\\napkBytes={apk_size}\\napkSha256={apk_hash}\\n"
+              f"assetArchiveBytes={expected_pack_size}\\nassetArchiveSha256={expected_pack_sha}\\n"
+              f"onnxBytes={expected_model_size}\\nonnxSha256={model_hash.hexdigest()}\\n",
+              encoding="utf-8"
+          )
+          PY
+
+      - name: Run Android instrumentation tests and collect pipeline benchmarks
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048
+          script: |
+            mkdir -p output
+            adb logcat -c
+            gradle -p CamUI-src :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            test_status=$?
+            adb logcat -d -s FUJI_PIPELINE_BENCHMARK:I FUJI_LUNANOVA:I FUJI_LUNANOVA_ONNX:I > output/pipeline-benchmark.log || true
+            exit "$test_status"
+
+      - name: Upload 7.0.5 APK, checksums and benchmark/test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Fujifilm-Mode-7.0.5-validation
+          path: |
+            output/**
+            CamUI-src/app/build/outputs/androidTest-results/**
+            CamUI-src/app/build/reports/androidTests/**
+            CamUI-src/app/build/reports/tests/**
+          if-no-files-found: warn
+          retention-days: 14

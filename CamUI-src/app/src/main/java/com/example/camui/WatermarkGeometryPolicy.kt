@@ -86,5 +86,5 @@ internal fun fujiWatermarkMetadataWidthFraction(sourceWidth: Int, sourceHeight: 
 }
 internal fun fujiWatermarkCameraModelLabel(cameraName: String): String =
     cameraName.trim()
-        .replace(Regex("(?i)^FUJIFILM(?:\\\\s+|[-_]+)"), "")
+        .replace(Regex("""(?i)^FUJIFILM(?:\s+|[-_]+)"""), "")
         .ifBlank { "CAMERA" }

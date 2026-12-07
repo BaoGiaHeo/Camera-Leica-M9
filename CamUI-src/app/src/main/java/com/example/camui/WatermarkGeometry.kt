@@ -175,13 +175,15 @@ internal object WatermarkGeometry {
                 val barHeight = (s * (10.35f + (lineCount - 1) * 4.06f) * scale / 100f)
                     .roundToInt().coerceAtLeast(1)
                 val footer = WatermarkRect(0f, sourceHeight.toFloat(), sourceWidth.toFloat(), (sourceHeight + barHeight).toFloat())
-                val logoHeight = s * 0.03f * scale
+                val logoHeight = s * fujiWatermarkMarkHeightFraction(sourceWidth, sourceHeight) * scale
                 val logoWidth = logoHeight * 6.2f
                 val logoLeft = s * 0.068f
+                val metadataLeft = sourceWidth * fujiWatermarkMetadataLeftFraction(sourceWidth, sourceHeight)
+                val metadataRight = sourceWidth - s * 0.063f
                 WatermarkLayoutGeometry(
                     WatermarkLayoutType.BAR, sourceWidth, sourceHeight, s, sourceWidth, sourceHeight + barHeight,
                     source, footer, null,
-                    WatermarkRect(sourceWidth * 0.56f, footer.top, sourceWidth - s * 0.063f, footer.bottom),
+                    WatermarkRect(metadataLeft, footer.top, metadataRight, footer.bottom),
                     WatermarkRect(logoLeft, footer.centerY - logoHeight / 2f, logoLeft + logoWidth, footer.centerY + logoHeight / 2f),
                     null, lineCount
                 )

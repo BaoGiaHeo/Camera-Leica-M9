@@ -279,6 +279,15 @@ val generateFuji320ReferenceUi = tasks.register("generateFuji320ReferenceUi") {
         GZIPInputStream(ByteArrayInputStream(packed)).use { it.copyTo(output) }
         var source = output.toString(Charsets.UTF_8.name())
 
+        // The generated Standard interface uses the same XHF4 family as X-Half.
+        // Dedicated LCD, filter and OSD readouts are supplied by FujiHtmlTypography
+        // in the shared new HUD rather than the old system/SansSerif fallback.
+        source = source.replace(
+            "MaterialTheme.typography.bodyMedium.fontFamily ?: FontFamily.SansSerif",
+            "FujiHtmlTypography.condensed"
+        )
+        source = source.replace("FontFamily.SansSerif", "FujiHtmlTypography.condensed")
+
         if (!source.contains("import androidx.compose.ui.graphics.graphicsLayer")) {
             source = source.replace(
                 "package com.example.camui",

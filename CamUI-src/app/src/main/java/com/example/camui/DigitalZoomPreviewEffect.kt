@@ -5,6 +5,7 @@ import android.graphics.RuntimeShader
 import android.os.Build
 import android.util.Log
 import android.view.View
+import android.view.animation.LinearInterpolator
 
 /**
  * Applies the same Lanczos-3 reconstruction idea to the live viewfinder on Android 13+.
@@ -59,10 +60,7 @@ internal class DigitalZoomPreviewEffect {
             }
         }
         if (renderEffectApplied) removeRenderEffect(view)
-        if (view.scaleX != ratio || view.scaleY != ratio) {
-            view.scaleX = ratio
-            view.scaleY = ratio
-        }
+        animateFallbackScale(view, ratio)
         lastCropScale = ratio
         return MODE_FALLBACK
     }
@@ -82,6 +80,13 @@ internal class DigitalZoomPreviewEffect {
             updateShaderUniforms(view, ratio)
             view.invalidate()
             lastCropScale = ratio
+            return
+        }
+        if (ratio <= 1f && !renderEffectApplied) {
+            animateFallbackScale(view, 1f)
+            lastCropScale = 1f
+            lastWidth = view.width
+            lastHeight = view.height
             return
         }
         apply(view, ratio)
@@ -122,7 +127,27 @@ internal class DigitalZoomPreviewEffect {
         Log.i(TAG, "ZOOM_EFFECT_RELEASE")
     }
 
+    /**
+     * ViewPropertyAnimator delegates the final transform to Android's render thread.
+     * This is the API 37+ safe path: changing TextureView scale directly at every
+     * input callback caused visible stepping when CameraX delivered zoom state at 30Hz.
+     */
+    private fun animateFallbackScale(view: View, ratio: Float) {
+        val safeRatio = ratio.coerceIn(1f, 12f)
+        if (kotlin.math.abs(view.scaleX - safeRatio) <= 0.0005f &&
+            kotlin.math.abs(view.scaleY - safeRatio) <= 0.0005f
+        ) return
+        view.animate().cancel()
+        view.animate()
+            .scaleX(safeRatio)
+            .scaleY(safeRatio)
+            .setDuration(FALLBACK_ANIMATION_MS)
+            .setInterpolator(LinearInterpolator())
+            .start()
+    }
+
     private fun resetViewScale(view: View) {
+        view.animate().cancel()
         if (view.scaleX != 1f) view.scaleX = 1f
         if (view.scaleY != 1f) view.scaleY = 1f
     }
@@ -134,7 +159,7 @@ internal class DigitalZoomPreviewEffect {
 
     private fun releaseWhenIdle(view: View) {
         if (!renderEffectApplied) {
-            resetViewScale(view)
+            animateFallbackScale(view, 1f)
             lastCropScale = 1f
             lastWidth = view.width
             lastHeight = view.height
@@ -184,6 +209,7 @@ internal class DigitalZoomPreviewEffect {
         const val MODE_FALLBACK = "VIEW_SCALE_FALLBACK"
         const val MIN_ACTIVE_CROP = 1.001f
         const val RELEASE_DELAY_MS = 400L
+        const val FALLBACK_ANIMATION_MS = 58L
 
         const val FRAGMENT_SHADER = """
             uniform shader inputShader;

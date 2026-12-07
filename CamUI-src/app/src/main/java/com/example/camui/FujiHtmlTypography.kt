@@ -5,16 +5,18 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 
 /**
- * Typeface set shipped inside the camera app for the HTML reference design.
- * Saira SemiCondensed is used as the local Barlow Condensed-style UI face;
- * Share Tech Mono is used for technical readouts and LCD-style numerals.
+ * Exact font payloads extracted from the Fujifilm X Half Camera (4) reference.
+ * Keep the four roles separate: interface/ISO, LCD readouts, filter wheel and OSD.
  */
 internal object FujiHtmlTypography {
     val condensed = FontFamily(
-        Font(R.font.saira_semicondensed_regular, FontWeight.Normal),
-        Font(R.font.saira_semicondensed_medium, FontWeight.Medium),
-        Font(R.font.saira_semicondensed_semibold, FontWeight.SemiBold),
-        Font(R.font.saira_semicondensed_bold, FontWeight.Bold)
+        Font(R.font.fuji_xhf4, FontWeight.Normal),
+        Font(R.font.fuji_xhf4, FontWeight.Medium),
+        Font(R.font.fuji_xhf4, FontWeight.SemiBold),
+        Font(R.font.fuji_xhf4, FontWeight.Bold)
     )
+    val lcd = FontFamily(Font(R.font.fuji_xhlcd, FontWeight.Normal))
+    val filter = FontFamily(Font(R.font.fuji_xhflt, FontWeight.Normal))
+    val osd = FontFamily(Font(R.font.fuji_xhosd, FontWeight.Normal))
     val mono = FontFamily(Font(R.font.share_tech_mono, FontWeight.Normal))
 }

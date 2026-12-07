@@ -343,6 +343,8 @@ internal fun XHalfModeUi(
                                     maximumFocusDiopters = maximumFocusDiopters,
                                     watermarkEnabled = watermarkEnabled,
                                     captureFlashVisible = captureFlashVisible,
+                                    flashText = flashText,
+                                    onFlash = onFlash,
                                     onWatermarkToggle = {
                                         val next = !watermarkEnabled
                                         if (WatermarkPreferences.setEnabled(watermarkPrefs, next)) {

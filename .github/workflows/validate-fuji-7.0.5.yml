@@ -154,6 +154,7 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048
           script: |
+            set +e
             mkdir -p output
             adb logcat -c
             gradle -p CamUI-src :app:connectedDebugAndroidTest --no-daemon --stacktrace

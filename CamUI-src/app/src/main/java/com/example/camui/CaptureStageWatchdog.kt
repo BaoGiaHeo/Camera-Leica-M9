@@ -85,10 +85,11 @@ internal class CaptureStageWatchdog(
         CrashContextDiagnostics.recordUiEvent(
             "CAPTURE_WATCHDOG_TIMEOUT mode=$mode stage=$stageName stageMs=$stageElapsed totalMs=$totalElapsed"
         )
-        LunaNovaDiagnostics.record(
+        LunaNovaDiagnostics.recordFailure(
             context,
             "WATCHDOG_TIMEOUT",
-            "mode=$mode; stage=$stageName; stageMs=$stageElapsed; totalMs=$totalElapsed; reason=$reason"
+            "mode=$mode; stage=$stageName; stageMs=$stageElapsed; totalMs=$totalElapsed; reason=$reason",
+            IllegalStateException(reason)
         )
         CaptureDiagnostics.recordWarning(context, reason)
     }

@@ -715,7 +715,7 @@ private fun XHalfFilmRollPanel(
                 modifier = Modifier.offset(12.dp, 9.dp)
             )
             Box(
-                Modifier.fillMaxWidth().offset(y = 34.dp).padding(bottom = 26.dp).fillMaxHeight(),
+                Modifier.offset(y = 34.dp).fillMaxWidth().height(238.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

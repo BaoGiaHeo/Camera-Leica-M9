@@ -368,6 +368,7 @@ internal object WatermarkRenderer {
             }
         )
         drawLogo(context, canvas, geometry.logoRect ?: return, settings.invert)
+        val metadataArea = geometry.metadataRect ?: return
         val s = geometry.shortSide
         val lines = listOf(
             specs(metadata, settings),
@@ -379,11 +380,12 @@ internal object WatermarkRenderer {
         val step = s * 0.0406f * settings.sizeScale
         val blockHeight = cap + (lines.size - 1) * step
         val top = footer.centerY - blockHeight * 0.5f
-        val right = footer.right - s * 0.063f
+        val right = metadataArea.right
+        val textWidth = metadataArea.width.coerceAtLeast(s * 0.20f)
         lines.forEachIndexed { index, line ->
             drawMeasuredText(
                 canvas, line, right, top + cap * 0.5f + index * step,
-                s * 0.54f, cap, fonts.medium,
+                textWidth, cap, fonts.medium,
                 if (index == 0) primary else secondary,
                 fonts.mediumCapRatio, Paint.Align.RIGHT
             )

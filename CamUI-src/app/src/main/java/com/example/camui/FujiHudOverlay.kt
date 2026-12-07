@@ -2,6 +2,7 @@ package com.example.camui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,8 +42,11 @@ internal fun FujiViewfinderHud(
     focusText: String,
     filterText: String,
     batteryPercent: Int,
+    temperatureText: String,
+    timeText: String,
     remainingText: String,
     flashText: String,
+    onFlash: () -> Unit,
     evFraction: Float,
     showFocusSquare: Boolean = true,
     modifier: Modifier = Modifier
@@ -136,7 +140,7 @@ internal fun FujiViewfinderHud(
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Box(
                     Modifier.size(30.dp, 13.dp)
                         .clip(RoundedCornerShape(3.dp))
@@ -157,7 +161,7 @@ internal fun FujiViewfinderHud(
                     }
                 }
                 Text(
-                    " " + batteryPercent.coerceIn(0, 100) + "%",
+                    batteryPercent.coerceIn(0, 100).toString() + "%",
                     color = Color.White,
                     fontFamily = FujiHtmlTypography.osd,
                     fontSize = 13.sp,
@@ -165,14 +169,37 @@ internal fun FujiViewfinderHud(
                 )
             }
             Text(
-                flashText,
-                color = Color(0xFFFFC77A),
-                fontFamily = FujiHtmlTypography.filter,
-                fontSize = 10.sp,
+                temperatureText,
+                color = Color.White,
+                fontFamily = FujiHtmlTypography.osd,
+                fontSize = 11.sp,
                 style = hudShadow,
                 maxLines = 1
             )
+            Box(
+                Modifier.clip(RoundedCornerShape(5.dp))
+                    .background(Color.Black.copy(alpha = 0.56f))
+                    .clickable(onClick = onFlash)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    flashText,
+                    color = Color(0xFFFFC77A),
+                    fontFamily = FujiHtmlTypography.filter,
+                    fontSize = 11.sp,
+                    style = hudShadow,
+                    maxLines = 1
+                )
+            }
         }
+        Text(
+            timeText,
+            color = Color.White.copy(alpha = 0.92f),
+            fontFamily = FujiHtmlTypography.osd,
+            fontSize = 11.sp,
+            style = hudShadow,
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 34.dp)
+        )
         Column(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                 .background(

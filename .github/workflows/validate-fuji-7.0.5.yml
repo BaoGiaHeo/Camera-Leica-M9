@@ -153,9 +153,6 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048
-        env:
-          ANDROID_I_WANT_MY_TCG: yes
-        with:
           script: |
             set +e
             mkdir -p output
@@ -164,6 +161,8 @@ jobs:
             test_status=$?
             adb logcat -d -s FUJI_PIPELINE_BENCHMARK:I FUJI_LUNANOVA:I FUJI_LUNANOVA_ONNX:I > output/pipeline-benchmark.log || true
             exit "$test_status"
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
 
       - name: Upload 7.0.5 APK, checksums and benchmark/test reports
         if: always()

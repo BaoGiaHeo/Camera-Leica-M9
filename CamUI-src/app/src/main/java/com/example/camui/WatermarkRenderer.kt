@@ -357,9 +357,7 @@ internal object WatermarkRenderer {
 
     /** Remove a maker prefix from the stamped model label; the Fuji mark itself is icon-only. */
     private fun cameraModelLabel(metadata: WatermarkPhotoMetadata): String =
-        metadata.cameraName.trim()
-            .replace(Regex("(?i)^FUJIFILM\\s+"), "")
-            .ifBlank { "CAMERA" }
+        fujiWatermarkCameraModelLabel(metadata.cameraName)
 
     private fun drawBar(
         context: Context, canvas: Canvas, geometry: WatermarkLayoutGeometry,

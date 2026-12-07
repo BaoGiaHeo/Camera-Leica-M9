@@ -11370,7 +11370,9 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     albumThumbnail = latestAlbumThumbnail,
                     preview = { lcdPreviewLayer(Modifier.fillMaxSize()) },
                     shutterText = cameraUiShutterText.value,
+                    apertureText = cameraUiState.fNumber,
                     isoText = cameraUiIsoText.value,
+                    kelvinText = if (manualColorTempEnabled) "${manualColorTemp}K" else "AUTO",
                     evValue = evDragPositionState.floatValue * (evStep.takeIf { it > 0f } ?: (1f / 3f)),
                     evMinimum = uiEvMin,
                     evMaximum = uiEvMax,
@@ -11396,6 +11398,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     onInterfaceToggle = { cameraUiActions.onInterfaceToggle() },
                     onInterfaceSelect = { cameraUiActions.onInterfaceSelect(it) },
                     onFlash = { cameraUiActions.onFlash() },
+                    flashText = when (illuminationMode) {
+                        "off" -> "FLASH OFF"
+                        "pulse" -> "FLASH AUTO"
+                        else -> "LED ON"
+                    },
                     onTimer = { cameraUiActions.onTimerMenu() },
                     nightShotActive = nightShotMode != "off",
                     onNightShot = { cameraUiActions.onCycleNightShot() },
@@ -11512,6 +11519,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                     focusAuto = proAfMode != "MF",
                     batteryPercent = batteryPercent,
                     remainingShots = remainingShotsEstimate,
+                    statsLines = cameraUiState.cameraSummary,
+                    flashText = when (illuminationMode) {
+                        "off" -> "FLASH OFF"
+                        "pulse" -> "FLASH AUTO"
+                        else -> "LED ON"
+                    },
+                    onFlash = { cameraUiActions.onFlash() },
                     capturedFrameUri = lastUri?.toString(),
                     fNumber = cameraUiState.fNumber,
                     actualIso = if (manualIsoEnabled) manualIso else latestCamera2Iso.get(),

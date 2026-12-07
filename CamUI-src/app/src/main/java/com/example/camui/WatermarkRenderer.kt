@@ -547,7 +547,7 @@ internal object WatermarkRenderer {
             canvas.drawText(spec, right, baseline, specPaint)
         }
         val secondaryLine = listOf(
-            metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty(),
+            cameraModelLabel(metadata).takeIf { settings.fields.cameraName }.orEmpty(),
             metadata.date.takeIf { settings.fields.date }.orEmpty()
         ).filter { it.isNotBlank() }.joinToString("  ·  ")
         if (secondaryLine.isNotBlank()) {
@@ -577,7 +577,7 @@ internal object WatermarkRenderer {
             Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (dark) 0xFF0F0F12.toInt() else Color.WHITE }
         )
         val left = geometry.photoRect.left + s * 0.044f
-        val name = metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty()
+        val name = cameraModelLabel(metadata).takeIf { settings.fields.cameraName }.orEmpty()
         val dateTime = listOf(
             metadata.date.takeIf { settings.fields.date }.orEmpty(),
             metadata.time.takeIf { settings.fields.time }.orEmpty()
@@ -659,7 +659,7 @@ internal object WatermarkRenderer {
         val left = dividerX + s * 0.028f
         val right = footer.right - s * 0.045f
         val identityLine = listOf(
-            metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty(),
+            cameraModelLabel(metadata).takeIf { settings.fields.cameraName }.orEmpty(),
             metadata.date.takeIf { settings.fields.date }.orEmpty(),
             metadata.visibleLocation(settings)
         ).filter { it.isNotBlank() }.joinToString("  ·  ")
@@ -698,7 +698,7 @@ internal object WatermarkRenderer {
         val secondary = if (dark) 0xFFB6B6BC.toInt() else 0xFF65656B.toInt()
         val logo = geometry.logoRect
         if (logo != null) drawLogo(context, canvas, logo, dark)
-        val name = metadata.cameraName.takeIf { settings.fields.cameraName }.orEmpty()
+        val name = cameraModelLabel(metadata).takeIf { settings.fields.cameraName }.orEmpty()
         drawMeasuredText(
             canvas, name, geometry.canvasWidth * 0.5f,
             geometry.photoRect.top - s * 0.075f,

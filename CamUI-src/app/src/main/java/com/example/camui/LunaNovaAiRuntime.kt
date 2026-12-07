@@ -73,8 +73,10 @@ internal object LunaNovaAiRuntime {
     }
 
     suspend fun warmUp(context: Context): String = inferenceLock.withLock {
-        val engine = getProcessor(context)
+        var stage = "processor_create"
         try {
+            val engine = getProcessor(context)
+            stage = "model_warmup"
             engine.warmUp()
             val selectedBackend = engine.activeBackend?.name ?: "UNKNOWN"
             backendName = selectedBackend
@@ -83,9 +85,15 @@ internal object LunaNovaAiRuntime {
             selectedBackend
         } catch (failure: Throwable) {
             val reason = failure.message ?: failure.javaClass.simpleName
-            lastFailure = reason
+            lastFailure = "${failure.javaClass.simpleName}: $reason"
             backendName = "ERROR"
-            Log.e(TAG, "MODEL_WARMUP_FAILED asset=$MODEL_ASSET reason=$reason", failure)
+            LunaNovaDiagnostics.recordFailure(
+                context,
+                "ONNX_MODEL_WARMUP_FAILED",
+                "stage=$stage; model=$MODEL_ASSET; backend=$backendName; reason=$reason",
+                failure
+            )
+            Log.e(TAG, "MODEL_WARMUP_FAILED stage=$stage asset=$MODEL_ASSET reason=$reason", failure)
             throw failure
         }
     }
@@ -101,20 +109,25 @@ internal object LunaNovaAiRuntime {
         recycleInput: Boolean = true,
         onProgress: ((done: Int, total: Int) -> Unit)? = null
     ): Bitmap = inferenceLock.withLock {
-        check(!input.isRecycled) { "ONNX input bitmap is already recycled." }
-        val expectedWidth = input.width
-        val expectedHeight = input.height
-        val engine = getProcessor(context)
-
+        var stage = "input_validation"
         try {
+            check(!input.isRecycled) { "ONNX input bitmap is already recycled." }
+            val expectedWidth = input.width
+            val expectedHeight = input.height
+            stage = "processor_create"
+            val engine = getProcessor(context)
+
             if (engine.activeBackend == null) {
+                stage = "model_warmup"
                 engine.warmUp()
             }
+            stage = "onnx_tile_inference"
             val result = engine.process(
                 input = input,
                 recycleInput = recycleInput,
                 onProgress = onProgress
             )
+            stage = "output_validation"
             check(result.width == expectedWidth && result.height == expectedHeight) {
                 "ONNX output dimensions changed: ${result.width}x${result.height}; expected ${expectedWidth}x${expectedHeight}."
             }
@@ -127,8 +140,16 @@ internal object LunaNovaAiRuntime {
             result
         } catch (failure: Throwable) {
             val reason = failure.message ?: failure.javaClass.simpleName
-            lastFailure = reason
-            Log.e(TAG, "AI_DETAIL_RESTORATION_FAILED model=$MODEL_ASSET reason=$reason", failure)
+            lastFailure = "${failure.javaClass.simpleName}: $reason"
+            backendName = "ERROR"
+            LunaNovaDiagnostics.recordFailure(
+                context,
+                "ONNX_DETAIL_RESTORATION_FAILED",
+                "stage=$stage; model=$MODEL_ASSET; backend=$backendName; inputRecycled=${input.isRecycled}; " +
+                    "inputSize=${runCatching { "${input.width}x${input.height}" }.getOrDefault("unavailable")}; reason=$reason",
+                failure
+            )
+            Log.e(TAG, "AI_DETAIL_RESTORATION_FAILED stage=$stage model=$MODEL_ASSET reason=$reason", failure)
             throw failure
         }
     }

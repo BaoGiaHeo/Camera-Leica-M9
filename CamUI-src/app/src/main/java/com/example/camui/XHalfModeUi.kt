@@ -50,6 +50,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -244,13 +245,16 @@ internal fun XHalfModeUi(
                         )
                     )
                     Box(
-                        Modifier.fillMaxSize().background(
-                            Brush.radialGradient(
-                                colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
-                                center = Offset(canvasWidth.value * 0.25f, 0f),
-                                radius = canvasWidth.value * 0.92f
+                        Modifier.fillMaxSize().drawWithContent {
+                            drawContent()
+                            drawRect(
+                                Brush.radialGradient(
+                                    colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
+                                    center = Offset(size.width * 0.25f, 0f),
+                                    radius = size.width * 0.92f
+                                )
                             )
-                        )
+                        }
                     )
                     val bodyShape = RoundedCornerShape(14.dp)
                     Box(

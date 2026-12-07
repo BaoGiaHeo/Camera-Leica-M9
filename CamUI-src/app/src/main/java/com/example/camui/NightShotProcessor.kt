@@ -43,7 +43,8 @@ internal data class NightShotFrameCaptureResult(
     val success: Boolean,
     val sensorTimestampNanos: Long?,
     val jpegBytes: ByteArray? = null,
-    val rotationDegrees: Int = 0
+    val rotationDegrees: Int = 0,
+    val failureReason: String? = null
 )
 
 object NightShotProcessor {
@@ -163,7 +164,13 @@ object NightShotProcessor {
                                 }
                                 val success = destination.exists() && destination.length() > 0L
                                 runCatching { rawCompanion.delete() }
-                                continuation.resume(NightShotFrameCaptureResult(success, null))
+                                continuation.resume(
+                                    NightShotFrameCaptureResult(
+                                        success = success,
+                                        sensorTimestampNanos = null,
+                                        failureReason = if (success) null else "RAW+JPEG callback completed but the JPEG companion is missing or empty"
+                                    )
+                                )
                             }
                         }
                         capture.takePicture(
@@ -184,7 +191,14 @@ object NightShotProcessor {
                                     Log.e(TAG, "RAW+JPEG burst frame capture failed", exception)
                                     clearTemporaryFiles()
                                     if (continuation.isActive) {
-                                        continuation.resume(NightShotFrameCaptureResult(false, null))
+                                        continuation.resume(
+                                            NightShotFrameCaptureResult(
+                                                success = false,
+                                                sensorTimestampNanos = null,
+                                                failureReason = "RAW+JPEG ImageCaptureException: " +
+                                                    (exception.message ?: exception.javaClass.simpleName)
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -221,7 +235,8 @@ object NightShotProcessor {
                                                 success = validJpeg != null,
                                                 sensorTimestampNanos = if (validJpeg != null) timestampNanos else null,
                                                 jpegBytes = validJpeg,
-                                                rotationDegrees = rotationDegrees
+                                                rotationDegrees = rotationDegrees,
+                                                failureReason = if (validJpeg == null) "ImageProxy returned no usable JPEG bytes or frame metadata" else null
                                             )
                                         )
                                     } else {
@@ -237,7 +252,14 @@ object NightShotProcessor {
                                     Log.e(TAG, "ImageProxy frame capture failed", exception)
                                     clearTemporaryFiles()
                                     if (continuation.isActive) {
-                                        continuation.resume(NightShotFrameCaptureResult(false, null))
+                                        continuation.resume(
+                                            NightShotFrameCaptureResult(
+                                                success = false,
+                                                sensorTimestampNanos = null,
+                                                failureReason = "ImageCaptureException: " +
+                                                    (exception.message ?: exception.javaClass.simpleName)
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -247,7 +269,14 @@ object NightShotProcessor {
                     Log.e(TAG, "Could not start frame capture", it)
                     clearTemporaryFiles()
                     if (continuation.isActive) {
-                        continuation.resume(NightShotFrameCaptureResult(false, null))
+                        continuation.resume(
+                            NightShotFrameCaptureResult(
+                                success = false,
+                                sensorTimestampNanos = null,
+                                failureReason = it.message?.takeIf(String::isNotBlank)
+                                    ?: it.javaClass.simpleName
+                            )
+                        )
                     }
                 }
                 continuation.invokeOnCancellation { clearTemporaryFiles() }
@@ -256,7 +285,11 @@ object NightShotProcessor {
         if (result == null) {
             clearTemporaryFiles()
             Log.w(TAG, "Frame capture timed out after ${FRAME_CAPTURE_TIMEOUT_MS}ms")
-            return NightShotFrameCaptureResult(false, null)
+            return NightShotFrameCaptureResult(
+                success = false,
+                sensorTimestampNanos = null,
+                failureReason = "Capture timed out after ${FRAME_CAPTURE_TIMEOUT_MS}ms"
+            )
         }
         if (!result.success) clearTemporaryFiles()
         return result

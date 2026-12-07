@@ -2256,9 +2256,6 @@ private fun Shutter(modifier: Modifier, busy: Boolean, actions: CameraUiActions)
             
             Hud(state)
         }"""
-        val standardHudReplacement = """        if (!state.hideOsd) {
-            FujiStandardHud(state, actions.onFlash)
-        }"""
         val animatedFocusOverlay = """        var lastAfPoint by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
         LaunchedEffect(state.afX, state.afY) {
             if (state.afX.isFinite() && state.afY.isFinite() &&

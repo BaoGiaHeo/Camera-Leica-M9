@@ -4,7 +4,7 @@ package com.example.camui
  * Execution limits for the bundled Luna Nova 1 native pool.
  *
  * The supplied LunaNova project defines up to 8 worker threads and normally
- * allows at most 6 jobs to execute at once. Thermal throttling changes only
+ * allows up to 8 jobs to execute at once. Thermal throttling changes only
  * scheduling concurrency; it never changes frame count or image algorithms.
  */
 internal object LunaNovaExecutionPolicy {
@@ -14,7 +14,7 @@ internal object LunaNovaExecutionPolicy {
     )
 
     const val MAX_WORKERS = 8
-    const val NORMAL_MAX_IN_FLIGHT = 6
+    const val NORMAL_MAX_IN_FLIGHT = 8
 
     // Android PowerManager thermal status values (API 29+):
     // MODERATE=2, SEVERE=3, CRITICAL/EMERGENCY/SHUTDOWN >= 4.

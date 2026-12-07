@@ -17,8 +17,8 @@ import androidx.core.content.res.ResourcesCompat
  * Arial assets are used when present; Android sans-serif is the safe fallback.
  */
 object FujiTypography {
-    const val FONT_ASSET_PATH = "fonts/vcr_osd_mono_kk7.ttf.gz"
-    const val FONT_RESOURCE_PATH = "res/font/vcr_osd_mono_kk7.ttf"
+    const val FONT_ASSET_PATH = "res/font/fuji_xhosd.ttf"
+    const val FONT_RESOURCE_PATH = "res/font/fuji_xhosd.ttf"
 
     const val GLYPH_TEST_CHARACTERS =
         "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789" +
@@ -43,33 +43,17 @@ object FujiTypography {
      * Application UI and OSD use Arial assets when present, otherwise sans-serif.
      * Watermark typography remains independent in WatermarkRenderer.
      */
-    val uiFont: FontFamily = FontFamily.SansSerif
+    val uiFont: FontFamily = FujiHtmlTypography.interfaceIso
 
     @Volatile private var cachedUiTypeface: Typeface? = null
     @Volatile private var cachedUiFontFamily: FontFamily? = null
 
+    @Suppress("UNUSED_PARAMETER")
     fun uiFontFamily(context: Context): FontFamily {
         cachedUiFontFamily?.let { return it }
         return synchronized(lock) {
-            cachedUiFontFamily ?: run {
-                val hasRegularArial = runCatching {
-                    context.assets.open("fonts/arial.ttf").use { }
-                    true
-                }.getOrDefault(false)
-                val hasBoldArial = runCatching {
-                    context.assets.open("fonts/arial_bold.ttf").use { }
-                    true
-                }.getOrDefault(false)
-                when {
-                    hasRegularArial && hasBoldArial -> FontFamily(
-                        Font("fonts/arial.ttf", context.assets, FontWeight.Normal),
-                        Font("fonts/arial_bold.ttf", context.assets, FontWeight.Bold)
-                    )
-                    hasRegularArial -> FontFamily(
-                        Font("fonts/arial.ttf", context.assets, FontWeight.Normal)
-                    )
-                    else -> FontFamily.SansSerif
-                }.also { cachedUiFontFamily = it }
+            cachedUiFontFamily ?: FujiHtmlTypography.interfaceIso.also {
+                cachedUiFontFamily = it
             }
         }
     }
@@ -77,7 +61,10 @@ object FujiTypography {
     fun uiTypeface(context: Context): Typeface {
         cachedUiTypeface?.let { return it }
         return synchronized(lock) {
-            cachedUiTypeface ?: AppFonts.regular(context).also { cachedUiTypeface = it }
+            cachedUiTypeface ?: (
+                runCatching { ResourcesCompat.getFont(context, R.font.fuji_xhf4) }.getOrNull()
+                    ?: AppFonts.regular(context)
+                ).also { cachedUiTypeface = it }
         }
     }
 
@@ -118,12 +105,15 @@ object FujiTypography {
 
     fun androidTypeface(context: Context): Typeface {
         cachedTypeface?.let { return it }
+        val resourceTypeface = runCatching {
+            ResourcesCompat.getFont(context, R.font.fuji_xhosd)
+        }.getOrNull()
         val loaded = synchronized(lock) {
-            cachedTypeface ?: AppFonts.regular(context).also {
-                bundledFontLoaded = false
+            cachedTypeface ?: (resourceTypeface ?: AppFonts.regular(context)).also {
+                bundledFontLoaded = resourceTypeface != null
                 cachedTypeface = it
-                if (!fallbackWarningLogged) {
-                    Log.i(TAG, "Arial asset not found in source; OSD uses system sans-serif fallback.")
+                if (resourceTypeface == null && !fallbackWarningLogged) {
+                    Log.w(TAG, "XHOSD resource unavailable; using the existing fallback.")
                     fallbackWarningLogged = true
                 }
             }
@@ -188,9 +178,9 @@ object FujiTypography {
 
     fun composeFamily(context: Context): FontFamily {
         cachedFontFamily?.let { return it }
-        val typeface = androidTypeface(context)
+        androidTypeface(context) // eagerly validate the bundled OSD face and fallback coverage
         return synchronized(lock) {
-            cachedFontFamily ?: FontFamily(typeface).also { cachedFontFamily = it }
+            cachedFontFamily ?: FujiHtmlTypography.osd.also { cachedFontFamily = it }
         }
     }
 

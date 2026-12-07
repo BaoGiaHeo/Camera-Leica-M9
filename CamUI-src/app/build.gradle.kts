@@ -31,8 +31,8 @@ android {
         // Keep targetSdk unchanged to avoid changing runtime permission behavior.
         targetSdk = 37
         // 6.6.9 HOTFIX: native Half Mode and exactly-once CameraX capture leases.
-        versionCode = 74
-        versionName = "7.0.4"
+        versionCode = 75
+        versionName = "7.0.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         externalNativeBuild {
             cmake {

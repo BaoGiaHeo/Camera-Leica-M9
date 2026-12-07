@@ -49,6 +49,7 @@ internal object LunaNovaAiRuntime {
     private fun getProcessor(context: Context): LunaNovaProcessor {
         processor?.let { return it }
         return synchronized(creationLock) {
+            val cpuThreads = Runtime.getRuntime().availableProcessors().coerceIn(1, 8)
             processor ?: LunaNovaProcessor(
                 context.applicationContext,
                 LunaNovaProcessor.Config(
@@ -57,11 +58,16 @@ internal object LunaNovaAiRuntime {
                     scale = 1,
                     fp32Model = MODEL_ASSET,
                     int8Model = null,
+                    cpuThreads = cpuThreads,
                     thermalThrottle = true
                 )
             ).also { created ->
                 processor = created
-                Log.i(TAG, "PROCESSOR_CREATED model=$MODEL_ASSET tile=256 overlap=32 scale=1")
+                Log.i(
+                    TAG,
+                    "PROCESSOR_CREATED model=$MODEL_ASSET tile=256 overlap=32 scale=1 " +
+                        "cpuThreads=$cpuThreads thermalThrottle=true"
+                )
             }
         }
     }

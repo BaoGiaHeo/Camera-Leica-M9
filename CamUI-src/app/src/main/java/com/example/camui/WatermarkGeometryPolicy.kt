@@ -84,3 +84,7 @@ internal fun fujiWatermarkMetadataWidthFraction(sourceWidth: Int, sourceHeight: 
     require(sourceWidth > 0 && sourceHeight > 0)
     return if (sourceWidth < sourceHeight) 0.64f else 0.52f
 }
+internal fun fujiWatermarkCameraModelLabel(cameraName: String): String =
+    cameraName.trim()
+        .replace(Regex("(?i)^FUJIFILM(?:\\\\s+|[-_]+)"), "")
+        .ifBlank { "CAMERA" }

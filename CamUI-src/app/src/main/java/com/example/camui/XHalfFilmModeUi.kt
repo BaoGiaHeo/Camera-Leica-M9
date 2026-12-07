@@ -80,6 +80,8 @@ internal fun XHalfFilmModeUi(
     maximumFocusDiopters: Float,
     watermarkEnabled: Boolean,
     captureFlashVisible: Boolean,
+    flashText: String,
+    onFlash: () -> Unit,
     onWatermarkToggle: () -> Unit,
     onToggleFocusMode: () -> Unit,
     onSelectDistance: (Float) -> Unit,
@@ -134,6 +136,8 @@ internal fun XHalfFilmModeUi(
             fNumber = fNumber,
             timeText = timeText,
             dateText = dateText,
+            flashText = flashText,
+            onFlash = onFlash,
             modifier = Modifier.offset(18.dp, 20.dp).size(292.dp, 114.dp)
         )
 
@@ -261,6 +265,8 @@ private fun XHalfFilmLcdPanel(
     fNumber: String,
     timeText: String,
     dateText: String,
+    flashText: String,
+    onFlash: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val remainingText = XHalfModePolicy.formatRemainingFrames(remainingShots)
@@ -291,6 +297,23 @@ private fun XHalfFilmLcdPanel(
                             Text("ISO ${isoValue.takeIf { it > 0 } ?: 100}", color = XHalfPalette.lcdInk, fontSize = 12.sp, fontWeight = FontWeight.Black, fontFamily = FujiHtmlTypography.lcd)
                         }
                         Text("BATTERY", color = XHalfPalette.lcdInk.copy(alpha = 0.66f), fontSize = 7.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                        Row(
+                            Modifier.clip(RoundedCornerShape(4.dp))
+                                .animaTClickable(onClick = onFlash)
+                                .padding(horizontal = 3.dp, vertical = 1.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Text("⚡︎", color = XHalfPalette.lcdInk, fontSize = 11.sp, fontWeight = FontWeight.Black)
+                            Text(
+                                flashText.removePrefix("FLASH ").uppercase(Locale.US),
+                                color = XHalfPalette.lcdInk,
+                                fontSize = 8.sp,
+                                fontWeight = FontWeight.Black,
+                                fontFamily = FujiHtmlTypography.lcd,
+                                maxLines = 1
+                            )
+                        }
                     }
                     Spacer(Modifier.weight(1f))
                     Column(

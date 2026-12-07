@@ -153,6 +153,9 @@ jobs:
           profile: pixel_2
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -memory 2048
+        env:
+          ANDROID_I_WANT_MY_TCG: yes
+        with:
           script: |
             set +e
             mkdir -p output

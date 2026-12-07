@@ -3,17 +3,17 @@ name: Validate Fujifilm Mode 7.0.6 — native, ONNX and classic benchmarks
 on:
   push:
     branches:
-      - fuji-7.0.6
+      - fuji-7.0.6-html-parity
     paths:
       - 'CamUI-src/**'
-      - '.github/workflows/validate-fuji-7.0.6.yml'
+      - '.github/workflows/validate-fuji-7.0.6-html-parity.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: fuji-7.0.6-validation
+  group: fuji-7.0.6-html-parity-validation
   cancel-in-progress: true
 
 jobs:
@@ -25,10 +25,10 @@ jobs:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - name: Checkout fuji-7.0.6
+      - name: Checkout fuji-7.0.6-html-parity
         uses: actions/checkout@v4
         with:
-          ref: fuji-7.0.6
+          ref: fuji-7.0.6-html-parity
 
       - name: Download and verify complete licensed camera resources
         shell: bash
@@ -94,7 +94,7 @@ jobs:
           APK="CamUI-src/app/build/outputs/apk/debug/app-debug.apk"
           test -s "$APK"
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | tee output/apk-badging.txt
-          grep -F "package: name='com.fujiflim.mode' versionCode='75' versionName='7.0.6'" output/apk-badging.txt
+          grep -F "package: name='com.fujiflim.mode' versionCode='76' versionName='7.0.6'" output/apk-badging.txt
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_STORED
@@ -131,13 +131,13 @@ jobs:
           apk_size = apk.stat().st_size
           print(f"LICENSED_ASSET_ARCHIVE_PASS bytes={expected_pack_size} sha256={expected_pack_sha}")
           print(f"LUNANOVA_ONNX_ASSET_PASS bytes={expected_model_size} sha256={model_hash.hexdigest()}")
-          print(f"APK_PASS versionName=7.0.6 versionCode=75 bytes={apk_size} sha256={apk_hash}")
+          print(f"APK_PASS versionName=7.0.6 versionCode=76 bytes={apk_size} sha256={apk_hash}")
           Path("output/Fujifilm-Mode-7.0.6.apk").write_bytes(apk.read_bytes())
           Path("output/SHA256SUMS.txt").write_text(
               f"{apk_hash}  Fujifilm-Mode-7.0.6.apk\\n", encoding="ascii"
           )
           Path("output/apk-verification.txt").write_text(
-              f"versionName=7.0.6\\nversionCode=75\\napkBytes={apk_size}\\napkSha256={apk_hash}\\n"
+              f"versionName=7.0.6\\nversionCode=76\\napkBytes={apk_size}\\napkSha256={apk_hash}\\n"
               f"assetArchiveBytes={expected_pack_size}\\nassetArchiveSha256={expected_pack_sha}\\n"
               f"onnxBytes={expected_model_size}\\nonnxSha256={model_hash.hexdigest()}\\n",
               encoding="utf-8"

@@ -13,6 +13,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -579,6 +581,8 @@ private fun XHalfFilmFocusTrack(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
     Column(
         modifier.clip(RoundedCornerShape(10.dp))
             .background(Color(0xFF090C0B))
@@ -593,28 +597,30 @@ private fun XHalfFilmFocusTrack(
         )
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
-                .pointerInput(stopFractions, manual) {
+                .pointerInput(manual) {
                     if (manual) {
-                        detectTapGestures { point ->
-                            val inset = 28.dp.toPx()
-                            val travel = (size.width - inset * 2f).coerceAtLeast(1f)
-                            val fraction = ((point.x - inset) / travel).coerceIn(0f, 1f)
-                            onValueChange(fraction)
-                            onFinished()
-                        }
-                    }
-                }
-                .pointerInput(stopFractions, manual) {
-                    if (manual) {
-                        detectDragGestures(
-                            onDragEnd = onFinished,
-                            onDragCancel = onFinished
-                        ) { change, _ ->
-                            val inset = 28.dp.toPx()
-                            val travel = (size.width - inset * 2f).coerceAtLeast(1f)
-                            val fraction = ((change.position.x - inset) / travel).coerceIn(0f, 1f)
-                            onValueChange(fraction)
-                            change.consume()
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val thumbRadius = 28.dp.toPx()
+                            val travel = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
+                            fun update(x: Float) {
+                                currentOnValueChange(((x - thumbRadius) / travel).coerceIn(0f, 1f))
+                            }
+                            update(down.position.x)
+                            down.consume()
+                            var finished = false
+                            while (!finished) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.pressed) {
+                                    update(change.position.x)
+                                    change.consume()
+                                } else {
+                                    change.consume()
+                                    finished = true
+                                }
+                            }
+                            currentOnFinished()
                         }
                     }
                 }

@@ -528,7 +528,6 @@ internal fun XHalfModeUi(
             }
         }
     }
-    }
 
 @Composable
 private fun XHalfTopBar(

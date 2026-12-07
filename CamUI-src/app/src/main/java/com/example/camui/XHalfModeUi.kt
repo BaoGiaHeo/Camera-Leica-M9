@@ -453,7 +453,7 @@ internal fun XHalfModeUi(
                             fraction = ((evValue - evMinimum) / (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f),
                             onValueChange = { onEvChange(evMinimum + it * (evMaximum - evMinimum)) },
                             onFinished = onEvFinished,
-                            modifier = Modifier.offset(744.dp, 431.dp).size(156.dp, 43.dp)
+                            modifier = Modifier.offset(757.dp, 440.dp).size(127.dp, 31.dp)
                         )
                         XHalfHorizontalControl(
                             title = "FOCUS",
@@ -464,7 +464,7 @@ internal fun XHalfModeUi(
                             onValueChange = onFocusChange,
                             onFinished = onFocusFinished,
                             onAuto = onFocusAuto,
-                            modifier = Modifier.offset(744.dp, 478.dp).size(156.dp, 43.dp)
+                            modifier = Modifier.offset(757.dp, 478.dp).size(127.dp, 31.dp)
                         )
                     }
 
@@ -1213,96 +1213,90 @@ private fun XHalfHorizontalControl(
     showAuto: Boolean = false,
     onAuto: () -> Unit = {}
 ) {
-    val haptic = LocalHapticFeedback.current
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnFinished by rememberUpdatedState(onFinished)
-    Column(
-        modifier.clip(RoundedCornerShape(10.dp))
-            .background(Brush.verticalGradient(listOf(Color(0xFF9DA59F), Color(0xFF5E6962))))
-            .border(1.dp, Color(0xFFD2D8D2), RoundedCornerShape(10.dp))
-            .padding(horizontal = 8.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+    Box(
+        modifier.clip(RoundedCornerShape(7.dp))
+            .background(Brush.verticalGradient(listOf(Color(0xFFF2F3F5), Color(0xFFB9BEC5))))
+            .border(1.dp, Color(0xFF777D84), RoundedCornerShape(7.dp))
+            .shadow(2.dp, RoundedCornerShape(7.dp), clip = false)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, color = Color(0xFF18201B), fontSize = 9.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.weight(1f))
-            Text(valueText, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Black, maxLines = 1)
+        Text(
+            "$title: $valueText",
+            color = Color(0xFF1C1D1F),
+            fontSize = 9.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false,
+            modifier = Modifier.align(Alignment.TopStart).offset(6.dp, 2.dp)
+        )
+        if (showAuto) {
+            Text(
+                "AUTO",
+                color = if (auto) Color(0xFFB57A00) else Color(0xFF777D84),
+                fontSize = 9.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.TopEnd).offset((-6).dp, 2.dp)
+                    .animaTClickable {
+                        onAuto()
+                        currentOnFinished()
+                    }
+            )
         }
-        Row(
-            Modifier.fillMaxWidth().weight(1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            BoxWithConstraints(
-                Modifier.weight(1f).height(30.dp)
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val thumbRadius = 11.dp.toPx()
-                            val travel = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
-                            fun update(x: Float) {
-                                currentOnValueChange(((x - thumbRadius) / travel).coerceIn(0f, 1f))
-                            }
-                            update(down.position.x)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            down.consume()
-                            var finished = false
-                            while (!finished) {
-                                val event = awaitPointerEvent()
-                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                                if (change.pressed) {
-                                    update(change.position.x)
-                                    change.consume()
-                                } else {
-                                    change.consume()
-                                    finished = true
-                                }
-                            }
-                            currentOnFinished()
+        BoxWithConstraints(
+            Modifier.align(Alignment.TopStart).offset(8.dp, 13.dp)
+                .fillMaxWidth().height(16.dp)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        fun update(x: Float) {
+                            currentOnValueChange((x / size.width.coerceAtLeast(1f)).coerceIn(0f, 1f))
                         }
-                    }
-            ) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val y = size.height / 2f
-                    val left = 12.dp.toPx()
-                    val right = size.width - 12.dp.toPx()
-                    drawLine(Color(0xFF202922), Offset(left, y), Offset(right, y), 6.dp.toPx(), StrokeCap.Round)
-                    drawLine(Color(0xFFDAE0DA), Offset(left, y), Offset(right, y), 2.dp.toPx(), StrokeCap.Round)
-                    repeat(13) { tick ->
-                        val x = left + (right - left) * tick / 12f
-                        val major = tick % 3 == 0
-                        val len = if (major) 10.dp.toPx() else 5.dp.toPx()
-                        drawLine(Color(0xFF1A211C), Offset(x, y - len / 2), Offset(x, y + len / 2), 1.dp.toPx())
+                        update(down.position.x)
+                        down.consume()
+                        var finished = false
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.pressed) {
+                                update(change.position.x)
+                                change.consume()
+                            } else {
+                                change.consume()
+                                finished = true
+                            }
+                        }
+                        currentOnFinished()
                     }
                 }
-                val thumbX = (maxWidth - 22.dp).coerceAtLeast(0.dp) * fraction.coerceIn(0f, 1f)
-                Box(
-                    Modifier.align(Alignment.CenterStart).offset(x = thumbX).size(22.dp)
-                        .shadow(4.dp, CircleShape)
-                        .clip(CircleShape)
-                        .background(Brush.verticalGradient(listOf(Color.White, Color(0xFF8B9690))))
-                        .border(1.dp, Color(0xFF48544C), CircleShape)
-                )
-            }
-            if (showAuto) {
-                Box(
-                    Modifier.width(54.dp).height(40.dp)
-                        .animaTClickable {
-                            onAuto()
-                            onFinished()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.fillMaxWidth().height(27.dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (auto) Color(0xFF48594D) else Color(0xFF29312C))
-                            .border(1.dp, Color(0xFFE1E6E0).copy(alpha = 0.4f), RoundedCornerShape(6.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("AUTO", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val spacing = 10.4.dp.toPx()
+                val count = (size.width / spacing).toInt() + 1
+                repeat(count) { index ->
+                    val x = index * spacing
+                    if (x <= size.width) {
+                        drawLine(
+                            Color(0xFF333333),
+                            Offset(x, 3.dp.toPx()),
+                            Offset(x, 13.dp.toPx()),
+                            1.5.dp.toPx()
+                        )
                     }
                 }
             }
+            val thumbX = maxWidth * fraction.coerceIn(0f, 1f) - 3.5.dp
+            Box(
+                Modifier.align(Alignment.CenterStart).offset(x = thumbX)
+                    .size(width = 7.dp, height = 16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF8D939B), Color.White, Color(0xFF8D939B))
+                        )
+                    )
+            )
         }
     }
 }

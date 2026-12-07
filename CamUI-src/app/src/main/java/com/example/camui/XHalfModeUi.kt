@@ -224,25 +224,31 @@ internal fun XHalfModeUi(
                 )
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    // Textured camera body and thin perimeter frame from the supplied HTML reference.
+                    // HTML #st body: graphite base, restrained grain and metallic light sweep.
+                    Box(Modifier.fillMaxSize().background(Color(0xFF1A1B1C)))
                     Image(
                         painter = leather,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.78f }
+                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.16f }
                     )
                     Box(
                         Modifier.fillMaxSize().background(
-                            Brush.verticalGradient(
-                                listOf(Color(0xEA090B0A), Color(0x82121614), Color(0xF0090B0A))
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.10f),
+                                    Color.Transparent
+                                )
                             )
                         )
                     )
                     Box(
                         Modifier.fillMaxSize().background(
                             Brush.radialGradient(
-                                listOf(Color.Transparent, Color(0xB9000000)),
-                                radius = 1_060f
+                                colors = listOf(Color.White.copy(alpha = 0.08f), Color.Transparent),
+                                center = Offset(canvasWidth.value * 0.25f, 0f),
+                                radius = canvasWidth.value * 0.92f
                             )
                         )
                     )

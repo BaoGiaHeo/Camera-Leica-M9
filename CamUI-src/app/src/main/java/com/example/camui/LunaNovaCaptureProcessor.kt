@@ -78,6 +78,9 @@ internal object LunaNovaCaptureProcessor {
                     "isoRange=${exposureMetadata.minOf { it.second }}..${exposureMetadata.maxOf { it.second }}"
             )
 
+            val isoForClassicFinish = exposureMetadata.map { it.second }.average()
+                .toInt().coerceAtLeast(50)
+
             // Keep only reusable row scratch on the managed heap. The old full-frame
             // IntArray + Y/U/V byte arrays duplicated tens of megabytes per capture.
             val row0Pixels = IntArray(width)
@@ -193,6 +196,11 @@ internal object LunaNovaCaptureProcessor {
                 "ONNX_DETAIL_RESTORATION_COMPLETE model=lunanova.onnx backend=${LunaNovaAiRuntime.status()} " +
                     "size=${outputWidth}x${outputHeight}"
             )
+            outputBitmap = applyClassicFinish(
+                input = outputBitmap!!,
+                iso = isoForClassicFinish,
+                workerCount = executionPlan.workerCount
+            )
 
             FileOutputStream(staged).use { stream ->
                 check(outputBitmap!!.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {
@@ -256,6 +264,72 @@ internal object LunaNovaCaptureProcessor {
             outputBitmap?.let { if (!it.isRecycled) it.recycle() }
             runCatching { staged.delete() }
             runCatching { backup.delete() }
+        }
+    }
+
+
+    /**
+     * Luna Nova 1 finishing pass: classic multi-scale denoising/detail recovery after ONNX.
+     * Native fusion and ONNX weights/parameters remain unchanged. Low-ISO images are untouched.
+     */
+    private fun applyClassicFinish(
+        input: Bitmap,
+        iso: Int,
+        workerCount: Int
+    ): Bitmap {
+        if (iso < 400) return input
+
+        val runtime = Runtime.getRuntime()
+        val freeHeap = runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory()
+        val requiredHeap = input.byteCount.toLong() * 3L + 64L * 1024L * 1024L
+        if (freeHeap < requiredHeap) {
+            Log.w(
+                TAG,
+                "CLASSIC_FINISH_SKIPPED reason=heap_budget iso=$iso " +
+                    "freeHeapBytes=$freeHeap requiredBytes=$requiredHeap"
+            )
+            return input
+        }
+
+        LunaNovaClassicMultiFrame.coreCap = workerCount.coerceIn(1, 8)
+        var cleaned: Bitmap? = null
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        try {
+            val cleanedResult = LunaNovaClassicLowLight.clean(
+                src = input,
+                iso = iso,
+                sharp = 0.22f,
+                detail = 0.16f,
+                strength = 1.0f,
+                cstr = 1.0f
+            ) ?: run {
+                Log.w(TAG, "CLASSIC_FINISH_SKIPPED reason=lowlight_clean_unavailable iso=$iso")
+                return input
+            }
+            cleaned = cleanedResult
+
+            val refined = LunaNovaClassicMultiFrame.refine(
+                src = cleanedResult,
+                amount = 0.16f,
+                thr = 14f,
+                kern = LunaNovaClassicMultiFrame.K_FINE
+            )
+            if (refined !== cleanedResult && !cleanedResult.isRecycled) cleanedResult.recycle()
+            if (refined !== input && !input.isRecycled) input.recycle()
+
+            Log.i(
+                TAG,
+                "CLASSIC_FINISH_COMPLETE iso=$iso workers=${LunaNovaClassicMultiFrame.coreCap} " +
+                    "size=${refined.width}x${refined.height} " +
+                    "elapsedMs=${android.os.SystemClock.elapsedRealtime() - startedAt}"
+            )
+            return refined
+        } catch (failure: Throwable) {
+            if (cleaned != null && cleaned !== input && !cleaned.isRecycled) {
+                runCatching { cleaned.recycle() }
+            }
+            Log.w(TAG, "CLASSIC_FINISH_SKIPPED reason=${failure.message ?: failure.javaClass.simpleName}", failure)
+            return input
         }
     }
 

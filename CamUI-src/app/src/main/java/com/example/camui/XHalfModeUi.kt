@@ -657,6 +657,7 @@ private fun XHalfFilmRollPanel(
             color = Color(0xFFBFC8C2),
             fontSize = 7.sp,
             fontWeight = FontWeight.Bold,
+            fontFamily = FujiHtmlTypography.condensed,
             letterSpacing = 0.7.sp,
             maxLines = 1
         )
@@ -705,6 +706,17 @@ private fun XHalfFilmRollPanel(
             XHalfPerforationRail()
         }
         Spacer(Modifier.height(7.dp))
+        // The HTML (4) cartridge adds a live color bar above the blue film edge.
+        Box(
+            Modifier.fillMaxWidth().height(4.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF2FBF3A), Color(0xFF1B5FD9), Color(0xFF0B2A6B))
+                    )
+                )
+        )
+        Spacer(Modifier.height(4.dp))
         Text(
             footerLabel,
             color = XHalfPalette.fujiGold,

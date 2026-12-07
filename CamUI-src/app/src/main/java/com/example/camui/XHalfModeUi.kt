@@ -1246,7 +1246,7 @@ private fun XHalfHorizontalControl(
         }
         BoxWithConstraints(
             Modifier.align(Alignment.TopStart).offset(8.dp, 13.dp)
-                .fillMaxWidth().height(16.dp)
+                .width(111.dp).height(16.dp)
                 .pointerInput(Unit) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)

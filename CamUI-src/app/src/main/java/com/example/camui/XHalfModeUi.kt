@@ -14,6 +14,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -1088,6 +1090,8 @@ private fun XHalfVerticalControl(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
     val shape = RoundedCornerShape(12.dp)
     Column(
         modifier.clip(shape)
@@ -1116,24 +1120,30 @@ private fun XHalfVerticalControl(
         )
         BoxWithConstraints(
             Modifier.fillMaxWidth().weight(1f)
-                .pointerInput(onValueChange) {
-                    fun update(y: Float) {
-                        onValueChange((1f - y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f))
-                    }
-                    detectTapGestures { point ->
-                        update(point.y)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val radius = 20.dp.toPx()
+                        val travel = (size.height - radius * 2f).coerceAtLeast(1f)
+                        fun update(y: Float) {
+                            currentOnValueChange((1f - (y - radius) / travel).coerceIn(0f, 1f))
+                        }
+                        update(down.position.y)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onFinished()
-                    }
-                }
-                .pointerInput(onValueChange) {
-                    detectDragGestures(
-                        onDragEnd = onFinished,
-                        onDragCancel = onFinished
-                    ) { change, _ ->
-                        val next = (1f - change.position.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        onValueChange(next)
-                        change.consume()
+                        down.consume()
+                        var finished = false
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.pressed) {
+                                update(change.position.y)
+                                change.consume()
+                            } else {
+                                change.consume()
+                                finished = true
+                            }
+                        }
+                        currentOnFinished()
                     }
                 },
             contentAlignment = Alignment.TopCenter
@@ -1204,6 +1214,8 @@ private fun XHalfHorizontalControl(
     onAuto: () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val currentOnValueChange by rememberUpdatedState(onValueChange)
+    val currentOnFinished by rememberUpdatedState(onFinished)
     Column(
         modifier.clip(RoundedCornerShape(10.dp))
             .background(Brush.verticalGradient(listOf(Color(0xFF9DA59F), Color(0xFF5E6962))))
@@ -1223,23 +1235,30 @@ private fun XHalfHorizontalControl(
         ) {
             BoxWithConstraints(
                 Modifier.weight(1f).height(30.dp)
-                    .pointerInput(onValueChange) {
-                        fun update(x: Float) {
-                            onValueChange((x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
-                        }
-                        detectTapGestures { point ->
-                            update(point.x)
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val thumbRadius = 11.dp.toPx()
+                            val travel = (size.width - thumbRadius * 2f).coerceAtLeast(1f)
+                            fun update(x: Float) {
+                                currentOnValueChange(((x - thumbRadius) / travel).coerceIn(0f, 1f))
+                            }
+                            update(down.position.x)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onFinished()
-                        }
-                    }
-                    .pointerInput(onValueChange) {
-                        detectDragGestures(
-                            onDragEnd = onFinished,
-                            onDragCancel = onFinished
-                        ) { change, _ ->
-                            onValueChange((change.position.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f))
-                            change.consume()
+                            down.consume()
+                            var finished = false
+                            while (!finished) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                                if (change.pressed) {
+                                    update(change.position.x)
+                                    change.consume()
+                                } else {
+                                    change.consume()
+                                    finished = true
+                                }
+                            }
+                            currentOnFinished()
                         }
                     }
             ) {

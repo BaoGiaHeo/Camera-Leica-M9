@@ -6362,17 +6362,36 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                                                     )
                                                 }
                                             }
-                                            // Keep a two-deep bounded still queue for stacked capture. ImageProxy
-                                            // buffers are copied and closed immediately; limiting queued still requests
-                                            // reduces HAL/ImageReader pressure without changing resolution or JPEG quality.
-                                            // CameraX/HAL still controls actual sensor exposure cadence.
-                                            // Nova uses a single in-flight CameraX still request. On
-                                            // vendor CameraGraphs this avoids queueing a second request
-                                            // against a session that may be closing; Night Shot keeps
-                                            // its bounded two-request queue.
-                                            val maxInFlightCaptures = if (
-                                                captureUseNightShot || captureUseMilkyWayStack
-                                            ) 2 else 1
+                                            // Use a two-deep CameraX request queue for Nova only when the
+                                            // active HAL explicitly advertises burst capture on FULL/LEVEL_3
+                                            // hardware and the device is below MODERATE thermal pressure.
+                                            // We never assume a faster sensor cadence: CameraX/HAL timestamps
+                                            // still determine the real FPS and the one-retry graph recovery remains.
+                                            val stackQueueCameraInfo = runCatching {
+                                                Camera2CameraInfo.from(activeCamera.cameraInfo)
+                                            }.getOrNull()
+                                            val stackHardwareLevel = stackQueueCameraInfo?.let { info ->
+                                                runCatching {
+                                                    info.getCameraCharacteristic(
+                                                        CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL
+                                                    )
+                                                }.getOrNull()
+                                            }
+                                            val stackRequestCapabilities = stackQueueCameraInfo?.let { info ->
+                                                runCatching {
+                                                    info.getCameraCharacteristic(
+                                                        CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES
+                                                    )
+                                                }.getOrNull()
+                                            }
+                                            val maxInFlightCaptures = CameraStackQueuePolicy.maxInFlightCaptures(
+                                                captureUseLunaNova = captureUseLunaNova,
+                                                captureUseNightShot = captureUseNightShot,
+                                                captureUseMilkyWayStack = captureUseMilkyWayStack,
+                                                hardwareLevel = stackHardwareLevel,
+                                                requestCapabilities = stackRequestCapabilities,
+                                                thermalStatus = thermalStatusState.value
+                                            )
                                             android.util.Log.i(
                                                 "FUJI_BURST_PIPELINE",
                                                 "mode=${if (captureUseNightShot) "NightShot" else lunaNovaMode} " +

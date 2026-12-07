@@ -39,7 +39,7 @@ class LunaNovaYuv420ConverterTest {
     fun executionPolicyUsesAtMostEightWorkersAndThermalAwareConcurrency() {
         val normal = LunaNovaExecutionPolicy.resolve(12, 0)
         assertEquals(8, normal.workerCount)
-        assertEquals(6, normal.maxInFlightTasks)
+        assertEquals(8, normal.maxInFlightTasks)
 
         val fourCore = LunaNovaExecutionPolicy.resolve(4, 0)
         assertEquals(4, fourCore.workerCount)

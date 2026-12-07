@@ -201,6 +201,9 @@ internal object LunaNovaCaptureProcessor {
                 iso = isoForClassicFinish,
                 workerCount = executionPlan.workerCount
             )
+            check(outputBitmap!!.width == outputWidth && outputBitmap!!.height == outputHeight) {
+                "Classic Luna Nova finishing changed image dimensions."
+            }
 
             FileOutputStream(staged).use { stream ->
                 check(outputBitmap!!.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, stream)) {

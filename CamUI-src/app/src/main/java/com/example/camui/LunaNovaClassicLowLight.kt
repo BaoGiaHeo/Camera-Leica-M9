@@ -202,8 +202,8 @@ object LunaNovaClassicLowLight {
 
         /** Tính a1, a2 (làm mượt mức 1, 2), e1h, e2h (năng lượng ngang), tmp/hmx (min/max ngang 5 điểm của độ sáng). */
         fun bands(nr: Int) {
-            LunaNovaClassicLowLight.atrousH(ys, tmp, w, nr, 1); LunaNovaClassicLowLight.atrousV(tmp, a1, w, nr, 1)
-            LowLight.atrousH(a1, tmp, w, nr, 2); LowLight.atrousV(tmp, a2, w, nr, 2)
+            LunaNovaClassicLunaNovaClassicLowLight.atrousH(ys, tmp, w, nr, 1); LunaNovaClassicLunaNovaClassicLowLight.atrousV(tmp, a1, w, nr, 1)
+            LunaNovaClassicLowLight.atrousH(a1, tmp, w, nr, 2); LunaNovaClassicLowLight.atrousV(tmp, a2, w, nr, 2)
             sumSq(ys, a1, e1h, nr)
             sumSq(a1, a2, e2h, nr)
             for (r in 0 until nr) {

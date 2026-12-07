@@ -80,6 +80,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 
 /** Independent X-Pro 3 surface. It reuses the active CameraX preview and camera controls. */
@@ -130,11 +131,14 @@ internal fun XPro3ModeUi(
     onFocusChange: (Float) -> Unit,
     onFocusFinished: () -> Unit,
     onTapFocus: (Float, Float) -> Unit,
+    onPinch: (Float) -> Unit,
     onNovaModeSelect: (String) -> Unit,
     onZoomFrame: (Int) -> Unit,
     onZoomFinished: () -> Unit,
     onFilterSelect: (String) -> Unit
 ) {
+    val currentOnTapFocus by rememberUpdatedState(onTapFocus)
+    val currentOnPinch by rememberUpdatedState(onPinch)
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Fit the fixed camera-body design canvas uniformly to the available landscape bounds.
         // Scaling the local density keeps dp geometry and sp typography proportional on each device.
@@ -264,12 +268,52 @@ internal fun XPro3ModeUi(
                 .size(px(748f), py(536f))
                 .clip(RoundedCornerShape(22.dp))
                 .background(Color.Black)
-                .pointerInput(onTapFocus) {
-                    detectTapGestures { point ->
-                        onTapFocus(
-                            (point.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
-                            (point.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                        )
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val primaryId = down.id
+                        var lastPosition = down.position
+                        var moved = false
+                        var pinchDetected = false
+                        var previousPinchDistance = 0f
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            if (pressed.size >= 2) {
+                                val first = pressed[0].position
+                                val second = pressed[1].position
+                                val distance = hypot(first.x - second.x, first.y - second.y)
+                                if (previousPinchDistance > 0f && distance > 0f) {
+                                    val scaleDelta = (distance / previousPinchDistance).coerceIn(0.85f, 1.18f)
+                                    if (kotlin.math.abs(scaleDelta - 1f) > 0.0001f) {
+                                        currentOnPinch(scaleDelta)
+                                    }
+                                }
+                                previousPinchDistance = distance
+                                pinchDetected = true
+                                event.changes.forEach { change ->
+                                    if (change.pressed) change.consume()
+                                }
+                            } else {
+                                val primary = event.changes.firstOrNull { it.id == primaryId } ?: break
+                                if (primary.pressed) {
+                                    lastPosition = primary.position
+                                    val dx = lastPosition.x - down.position.x
+                                    val dy = lastPosition.y - down.position.y
+                                    if (hypot(dx, dy) > viewConfiguration.touchSlop) moved = true
+                                    primary.consume()
+                                } else {
+                                    primary.consume()
+                                    break
+                                }
+                            }
+                        }
+                        if (!pinchDetected && !moved) {
+                            currentOnTapFocus(
+                                (lastPosition.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f),
+                                (lastPosition.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                            )
+                        }
                     }
                 }
         ) {

@@ -1406,6 +1406,13 @@ fun CameraScreen(
     // Keep the CameraGraph bound from request submission through the complete image export.
     var captureSubmissionInFlight by remember { mutableStateOf(false) }
     var capturePipelineInFlight by remember { mutableStateOf(false) }
+    // A closed CameraX graph can cancel every queued burst request before AI/fusion starts.
+    // Recover and retry one complete Nova/Night Shot request only after a new graph is bound.
+    var cameraGraphRecoveryRetryPending by remember { mutableStateOf(false) }
+    var cameraGraphRecoveryRetryUsed by remember { mutableStateOf(false) }
+    var cameraGraphRecoveryRetryDispatching by remember { mutableStateOf(false) }
+    var cameraGraphRecoveryRetrySignature by remember { mutableStateOf("") }
+    var cameraGraphRecoveryStartGeneration by remember { mutableIntStateOf(-1) }
     var livePhotoCaptureInProgress by remember { mutableStateOf(false) }
     var processingProgress by remember { mutableIntStateOf(0) }
     var noiseReductionProgress by remember { mutableIntStateOf(0) }
@@ -5358,6 +5365,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
     }
 
     fun takePhoto() {
+        if (!cameraGraphRecoveryRetryDispatching) {
+            cameraGraphRecoveryRetryPending = false
+            cameraGraphRecoveryRetryUsed = false
+            cameraGraphRecoveryRetrySignature = ""
+            cameraGraphRecoveryStartGeneration = -1
+        }
         if (burstMode) return
         val captureTimestampMillis = System.currentTimeMillis()
         val captureFilterPreset = activeFilter.trim().ifBlank { "None" }
@@ -5981,6 +5994,11 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                             capturePipelineInFlight = false
                             return
                         }
+                        // A confirmed JPEG callback proves the new graph completed a capture.
+                        cameraGraphRecoveryRetryPending = false
+                        cameraGraphRecoveryRetryUsed = false
+                        cameraGraphRecoveryRetrySignature = ""
+                        cameraGraphRecoveryStartGeneration = -1
                         // The callback counter above releases the graph only after every
                         // expected RAW/JPEG output callback has completed, in either callback order.
                         if (captureNightShotExtension) {
@@ -6438,13 +6456,47 @@ withContext(Dispatchers.Main) {
                                                 val (frameNumber, nextFrame, captureResult) = pendingCaptures.removeFirst().await()
                                                 if (!captureResult.success) {
                                                     runCatching { nextFrame.delete() }
+                                                    val frameFailureReason = captureResult.failureReason
+                                                        ?: "CameraX returned an unsuccessful frame without a reason"
+                                                    val frameCameraGraphClosed =
+                                                        frameFailureReason.contains("closed", ignoreCase = true) &&
+                                                            (frameFailureReason.contains("graph", ignoreCase = true) ||
+                                                                frameFailureReason.contains("session", ignoreCase = true))
+                                                    android.util.Log.e(
+                                                        "FUJI_BURST_PIPELINE",
+                                                        "FRAME_CAPTURE_FAILED frame=$frameNumber mode=${if (captureUseLunaNova) captureLunaNovaModeLabel else if (captureUseNightShot) "Night Shot" else "multi-frame"} " +
+                                                            "accepted=$acceptedFrameCount cameraGraphClosed=$frameCameraGraphClosed reason=$frameFailureReason"
+                                                    )
+                                                    CrashContextDiagnostics.recordUiEvent(
+                                                        "BURST_FRAME_CAPTURE_FAILED frame=$frameNumber accepted=$acceptedFrameCount " +
+                                                            "graphClosed=$frameCameraGraphClosed reason=$frameFailureReason"
+                                                    )
                                                     if (captureUseLunaNova) {
                                                         LunaNovaDiagnostics.record(
                                                             context,
                                                             "FRAME_CAPTURE_FAILED",
                                                             "frameAttempt=$frameNumber; validFrames=$acceptedFrameCount; " +
-                                                                "mode=" + captureLunaNovaModeLabel
+                                                                "mode=$captureLunaNovaModeLabel; graphClosed=$frameCameraGraphClosed; reason=$frameFailureReason"
                                                         )
+                                                    }
+                                                    if (frameCameraGraphClosed && (captureUseLunaNova || captureUseNightShot)) {
+                                                        stopSubmitting = true
+                                                        withContext(Dispatchers.Main.immediate) {
+                                                            if (!cameraGraphRecoveryRetryUsed && cameraScreenVisible) {
+                                                                cameraGraphRecoveryRetryUsed = true
+                                                                cameraGraphRecoveryRetryPending = true
+                                                                cameraGraphRecoveryRetrySignature =
+                                                                    "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
+                                                                cameraGraphRecoveryStartGeneration = captureBindGeneration
+                                                                captureSetupReady = false
+                                                                previewLiveFrameValidated = false
+                                                                deepCameraRebindToken++
+                                                                CrashContextDiagnostics.recordUiEvent(
+                                                                    "BURST_CLOSED_GRAPH_REBIND_REQUESTED " +
+                                                                        "generation=$captureBindGeneration frame=$frameNumber"
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                     consecutiveCaptureFailures++
                                                     android.util.Log.w(
@@ -7748,6 +7800,13 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                         if (cameraGraphClosed && cameraScreenVisible) {
                             // CameraX can leave PreviewView bound to a closed graph after this
                             // error. Request one guarded rebind after the capture lease is released.
+                            if ((captureUseLunaNova || captureUseNightShot) && !cameraGraphRecoveryRetryUsed) {
+                                cameraGraphRecoveryRetryUsed = true
+                                cameraGraphRecoveryRetryPending = true
+                                cameraGraphRecoveryRetrySignature =
+                                    "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
+                                cameraGraphRecoveryStartGeneration = captureBindGeneration
+                            }
                             captureSetupReady = false
                             previewLiveFrameValidated = false
                             deepCameraRebindToken++
@@ -11113,6 +11172,66 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onHoldStart = { startContinuousBurst() },
                 onHoldEnd = { stopContinuousBurst() }
             )
+            LaunchedEffect(
+                cameraGraphRecoveryRetryPending,
+                cameraGraphRecoveryRetrySignature,
+                cameraGraphRecoveryStartGeneration,
+                captureSetupReady,
+                captureSubmissionInFlight,
+                capturePipelineInFlight,
+                isProcessing,
+                cameraBindGeneration,
+                cameraScreenVisible,
+                camera,
+                imageCapture,
+                mode,
+                lunaNovaMode,
+                nightShotMode,
+                rawCaptureMode
+            ) {
+                if (!cameraGraphRecoveryRetryPending) return@LaunchedEffect
+                val currentSignature = "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode"
+                if (!cameraScreenVisible || currentSignature != cameraGraphRecoveryRetrySignature) {
+                    cameraGraphRecoveryRetryPending = false
+                    return@LaunchedEffect
+                }
+                if (!captureSetupReady ||
+                    cameraBindGeneration <= cameraGraphRecoveryStartGeneration ||
+                    captureSubmissionInFlight ||
+                    capturePipelineInFlight ||
+                    isProcessing ||
+                    camera == null ||
+                    imageCapture == null
+                ) return@LaunchedEffect
+
+                // Let the replacement CameraGraph produce at least one stable preview frame.
+                val readyGeneration = cameraBindGeneration
+                delay(450L)
+                if (!cameraGraphRecoveryRetryPending ||
+                    !cameraScreenVisible ||
+                    cameraGraphRecoveryRetrySignature != "$mode|$lunaNovaMode|$nightShotMode|$rawCaptureMode" ||
+                    !captureSetupReady ||
+                    cameraBindGeneration != readyGeneration ||
+                    captureSubmissionInFlight ||
+                    capturePipelineInFlight ||
+                    isProcessing ||
+                    camera == null ||
+                    imageCapture == null
+                ) return@LaunchedEffect
+
+                cameraGraphRecoveryRetryPending = false
+                cameraGraphRecoveryRetryDispatching = true
+                localizedToast(
+                    context,
+                    "Camera đã khôi phục. Đang thử lại một lần với cùng chế độ chụp.",
+                    Toast.LENGTH_SHORT
+                ).show()
+                try {
+                    cameraUiActions.onShutter()
+                } finally {
+                    cameraGraphRecoveryRetryDispatching = false
+                }
+            }
             // Load the real bundled leather material. The old lookup searched for
             // "bg_leather", while the drawable in this project is
             // drawable-nodpi/fuji_leather_texture.webp, so it was never selected.

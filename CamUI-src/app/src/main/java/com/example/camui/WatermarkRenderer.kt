@@ -211,13 +211,65 @@ internal object WatermarkRenderer {
         )
     }
 
+    /**
+     * Fujifilm's app-owned watermark mark is deliberately an aperture glyph,
+     * not a wordmark. No "FUJIFILM" lettering is burned into the photograph.
+     */
+    @Suppress("UNUSED_PARAMETER")
     private fun drawLogo(context: Context, canvas: Canvas, rect: WatermarkRect, white: Boolean) {
-        val logo = ContextCompat.getDrawable(
-            context,
-            if (white) R.drawable.fujifilm_logo_white else R.drawable.fujifilm_logo
-        ) ?: return
-        logo.setBounds(rect.left.roundToInt(), rect.top.roundToInt(), rect.right.roundToInt(), rect.bottom.roundToInt())
-        logo.draw(canvas)
+        val height = rect.height.coerceAtLeast(1f)
+        val width = rect.width.coerceAtLeast(height)
+        val ink = if (white) WHITE else 0xFF202124.toInt()
+        val centerX = rect.left + height * 0.48f
+        val centerY = rect.centerY
+        val radius = height * 0.39f
+        val stroke = (height * 0.055f).coerceAtLeast(1f)
+        val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            style = Paint.Style.STROKE
+            strokeWidth = stroke
+        }
+        canvas.drawCircle(centerX, centerY, radius, ring)
+        val bladePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = ink
+            style = Paint.Style.STROKE
+            strokeWidth = stroke * 0.82f
+            strokeCap = Paint.Cap.ROUND
+        }
+        canvas.save()
+        for (index in 0 until 6) {
+            canvas.save()
+            canvas.rotate(index * 60f, centerX, centerY)
+            canvas.drawLine(
+                centerX - radius * 0.12f,
+                centerY - radius * 0.12f,
+                centerX + radius * 0.76f,
+                centerY - radius * 0.76f,
+                bladePaint
+            )
+            canvas.restore()
+        }
+        canvas.restore()
+        canvas.drawCircle(
+            centerX,
+            centerY,
+            height * 0.075f,
+            Paint(Paint.ANTI_ALIAS_FLAG).apply { color = ink }
+        )
+        val lineStart = rect.left + height * 1.10f
+        val lineEnd = rect.right - height * 0.08f
+        if (lineEnd > lineStart) {
+            val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = ink
+                strokeCap = Paint.Cap.ROUND
+                strokeWidth = stroke * 0.88f
+            }
+            val lineGap = height * 0.22f
+            val y = centerY
+            canvas.drawLine(lineStart, y - lineGap, lineEnd, y - lineGap, linePaint)
+            canvas.drawLine(lineStart, y, lineEnd - height * 0.18f, y, linePaint)
+            canvas.drawLine(lineStart, y + lineGap, lineEnd - height * 0.36f, y + lineGap, linePaint)
+        }
     }
 
     private fun fitPaint(
@@ -371,7 +423,7 @@ internal object WatermarkRenderer {
             textAlign = Paint.Align.LEFT
         }
         val label = "Shot on "
-        val model = metadata.cameraName.trim().ifBlank { "FUJIFILM" }
+        val model = metadata.cameraName.trim().ifBlank { "CAMERA" }
         val baseLogoHeight = textSize * 1.12f
         val baseLogoWidth = baseLogoHeight * 6.2f
         val availableWidth = geometry.canvasWidth * 0.92f

@@ -329,6 +329,28 @@ object NightShotProcessor {
         }.getOrDefault(false)
     }
 
+    /**
+     * Star Trails needs the original CameraX failure cause so a closed graph can be
+     * recovered before a new session is started. The JPEG is persisted only when
+     * the capture callback and cache write both succeed.
+     */
+    internal suspend fun captureFrameToFileAndPersist(
+        capture: ImageCapture,
+        destination: File,
+        rotationOverrideDegrees: Int? = null
+    ): NightShotFrameCaptureResult {
+        val result = captureFrameToFile(capture, destination, rotationOverrideDegrees)
+        if (!result.success) return result
+        return if (persistCapturedFrameToCache(destination, result)) {
+            result
+        } else {
+            result.copy(
+                success = false,
+                failureReason = "CameraX frame was captured but could not be persisted to the temporary JPEG cache"
+            )
+        }
+    }
+
     internal suspend fun captureFrameToFile(
         capture: ImageCapture,
         destination: File,

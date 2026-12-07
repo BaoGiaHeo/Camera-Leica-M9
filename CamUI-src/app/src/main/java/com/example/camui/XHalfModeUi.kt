@@ -195,7 +195,7 @@ internal fun XHalfModeUi(
     // The cartridge counter is the filter index in both Half interfaces. Remaining
     // exposures are shown separately in the Film LCD, never in place of filter count.
     val rollCount = "${filterPosition.toString().padStart(2, '0')}/${filterCount.toString().padStart(2, '0')}"
-    val rollFooter = if (isFilmInterface) "FILM ROLL · FILTER" else "FILTER CATALOG"
+    val rollFooter = "$remainingShots FRAMES"
 
     CompositionLocalProvider(
         LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = FujiHtmlTypography.condensed)
@@ -656,99 +656,93 @@ private fun XHalfFilmRollPanel(
     onFilterStep: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val latestFilterStep by rememberUpdatedState(onFilterStep)
-    val shape = RoundedCornerShape(18.dp)
-    Column(
-        modifier.shadow(9.dp, shape, clip = false)
+    val currentOnFilterStep by rememberUpdatedState(onFilterStep)
+    val shape = RoundedCornerShape(7.dp)
+    Box(
+        modifier
+            .shadow(9.dp, shape, clip = false)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF454B49), Color(0xFF222826), Color(0xFF141917))))
-            .border(1.dp, Color(0xFF89928D), shape)
-            .padding(8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF323336), Color(0xFF18191B))
+                )
+            )
+            .border(1.dp, Color.Black.copy(alpha = 0.55f), shape)
     ) {
-        Text(
-            countText,
-            color = Color(0xFFF1F3EF),
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FujiHtmlTypography.osd,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-        Text(
-            "FUJIFILM",
-            color = Color(0xFFBFC8C2),
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Bold,
-            fontFamily = FujiHtmlTypography.condensed,
-            letterSpacing = 0.7.sp,
-            maxLines = 1
-        )
-        Spacer(Modifier.height(8.dp))
-        Row(
-            Modifier.fillMaxWidth().weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF080B0A))
-                .border(1.dp, Color(0xFF555E59), RoundedCornerShape(10.dp))
-                .animaTClickable(onClick = { latestFilterStep(1) })
+        Box(
+            Modifier.offset(16.dp, 19.dp).size(100.dp, 298.dp)
+                .clip(RoundedCornerShape(22.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(Color(0xFF050506), Color(0xFF0F1011))
+                    )
+                )
+                .border(1.dp, Color.White.copy(alpha = 0.07f), RoundedCornerShape(22.dp))
                 .pointerInput(Unit) {
-                    var accumulatedDragPx = 0f
-                    val thresholdPx = 42.dp.toPx()
-                    detectDragGestures(
-                        onDragEnd = { accumulatedDragPx = 0f },
-                        onDragCancel = { accumulatedDragPx = 0f }
-                    ) { change, dragAmount ->
-                        accumulatedDragPx += dragAmount.y
-                        if (kotlin.math.abs(accumulatedDragPx) >= thresholdPx) {
-                            // Swipe up = next look; swipe down = previous look.
-                            latestFilterStep(if (accumulatedDragPx < 0f) 1 else -1)
-                            accumulatedDragPx = 0f
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        var lastY = down.position.y
+                        var accumulated = 0f
+                        down.consume()
+                        var finished = false
+                        while (!finished) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            if (change.pressed) {
+                                accumulated += change.position.y - lastY
+                                lastY = change.position.y
+                                if (kotlin.math.abs(accumulated) >= 42.dp.toPx()) {
+                                    currentOnFilterStep(if (accumulated < 0f) 1 else -1)
+                                    accumulated = 0f
+                                }
+                                change.consume()
+                            } else {
+                                change.consume()
+                                finished = true
+                            }
                         }
-                        change.consume()
                     }
                 }
-                .padding(horizontal = 4.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            XHalfPerforationRail()
-            Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.Center) {
+            Text(
+                countText,
+                color = Color(0xFFF2F3F4),
+                fontSize = 15.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FujiHtmlTypography.condensed,
+                maxLines = 1,
+                modifier = Modifier.offset(12.dp, 9.dp)
+            )
+            Box(
+                Modifier.fillMaxWidth().offset(y = 34.dp).padding(bottom = 26.dp).fillMaxHeight(),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
                     verticalLabel,
-                    color = Color(0xFFF0F2EE),
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Black,
+                    color = Color(0xFFF2F3F4),
+                    fontSize = 37.sp,
+                    lineHeight = 40.sp,
+                    fontWeight = FontWeight.Medium,
                     fontFamily = FujiHtmlTypography.filter,
-                    letterSpacing = 1.sp,
                     maxLines = 1,
                     softWrap = false,
-                    overflow = TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Clip,
                     modifier = Modifier.graphicsLayer { rotationZ = 90f }
                 )
             }
-            XHalfPerforationRail()
+            Text(
+                footerLabel,
+                color = XHalfPalette.fujiGold,
+                fontSize = 11.sp,
+                lineHeight = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                fontFamily = FujiHtmlTypography.filter,
+                letterSpacing = 0.6.sp,
+                maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomCenter).offset(y = (-8).dp)
+            )
         }
-        Spacer(Modifier.height(7.dp))
-        // The HTML (4) cartridge adds a live color bar above the blue film edge.
-        Box(
-            Modifier.fillMaxWidth().height(4.dp)
-                .clip(RoundedCornerShape(2.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(Color(0xFF2FBF3A), Color(0xFF1B5FD9), Color(0xFF0B2A6B))
-                    )
-                )
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            footerLabel,
-            color = XHalfPalette.fujiGold,
-            fontSize = 8.sp,
-            fontWeight = FontWeight.Black,
-            fontFamily = FujiHtmlTypography.filter,
-            letterSpacing = 0.8.sp
-        )
     }
 }
 

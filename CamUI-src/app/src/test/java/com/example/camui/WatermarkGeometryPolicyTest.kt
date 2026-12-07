@@ -102,4 +102,12 @@ class WatermarkGeometryPolicyTest {
         assertEquals(3f / 4f, portrait.photoRect.width / portrait.photoRect.height, 0.0001f)
     }
 
+    @Test
+    fun fujiWatermarkModelLabelNeverRepeatsMakerWordmark() {
+        assertEquals("X-T5", fujiWatermarkCameraModelLabel("FUJIFILM X-T5"))
+        assertEquals("X100V", fujiWatermarkCameraModelLabel("Fujifilm-X100V"))
+        assertEquals("SM-S918B", fujiWatermarkCameraModelLabel("SM-S918B"))
+        assertEquals("CAMERA", fujiWatermarkCameraModelLabel("  "))
+    }
+
 }

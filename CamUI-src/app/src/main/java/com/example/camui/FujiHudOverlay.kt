@@ -309,3 +309,42 @@ private fun HudReadout(label: String, value: String) {
         )
     }
 }
+
+/**
+ * Standard CameraUi adapter. CameraUi.kt is generated from the compressed Fuji
+ * reference archive during preBuild, so the adapter keeps the new HUD outside
+ * that generated source and is called by the generator's stable HUD insertion point.
+ */
+@Composable
+internal fun FujiStandardHud(
+    state: CameraUiState,
+    onFlash: () -> Unit
+) {
+    val evRange = (state.evMax - state.evMin).coerceAtLeast(0.01f)
+    val filterName = state.filterRows.firstOrNull { it.first == state.activeFilterId }?.second
+        ?: state.activeFilterId
+    FujiViewfinderHud(
+        modeLabel = "STANDARD",
+        shutterText = state.ss,
+        apertureText = state.fNumber,
+        evText = if (state.ev == 0f) "±0.0" else String.format(Locale.US, "%+.1f", state.ev),
+        isoText = state.iso.removePrefix("ISO").trim(),
+        kelvinText = state.kelvin.removeSuffix("K"),
+        focusText = state.focusText,
+        filterText = filterName,
+        batteryPercent = state.batteryPct,
+        temperatureText = "NHIỆT ${state.tempC}°C",
+        timeText = state.cameraSummary.getOrNull(1) ?: "",
+        remainingText = state.cameraSummary.getOrNull(2) ?: "—",
+        flashText = when {
+            state.torchEnabled -> "LED ON"
+            state.flashPulseEnabled -> "FLASH AUTO"
+            else -> "FLASH OFF"
+        },
+        onFlash = onFlash,
+        evFraction = ((state.ev - state.evMin) / evRange).coerceIn(0f, 1f),
+        showFocusSquare = false,
+        showExposureLadder = true,
+        modifier = Modifier.fillMaxSize()
+    )
+}

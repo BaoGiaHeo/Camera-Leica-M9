@@ -4951,8 +4951,7 @@ fun CameraScreen(
                     val captureResult = withContext(Dispatchers.IO) {
                         NightShotProcessor.captureFrameToFileAndPersist(
                             activeCapture,
-                            frameFile,
-                            rotationOverrideDegrees = captureRotation
+                            frameFile
                         )
                     }
                     if (!captureResult.success) {

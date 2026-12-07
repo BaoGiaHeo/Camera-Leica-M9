@@ -49,6 +49,7 @@ internal fun FujiViewfinderHud(
     onFlash: () -> Unit,
     evFraction: Float,
     showFocusSquare: Boolean = true,
+    showExposureLadder: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val hudShadow = TextStyle(
@@ -190,6 +191,36 @@ internal fun FujiViewfinderHud(
                     style = hudShadow,
                     maxLines = 1
                 )
+            }
+        }
+        if (showExposureLadder) {
+            Box(
+                Modifier.align(Alignment.CenterStart)
+                    .padding(start = 8.dp)
+                    .size(width = 43.dp, height = 180.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .padding(horizontal = 6.dp, vertical = 5.dp)
+            ) {
+                Column(
+                    Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.Start
+                ) {
+                    Text("±", color = Color.White, fontFamily = FujiHtmlTypography.condensed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    listOf("+3", "+2", "+1", "0", "−1", "−2", "−3").forEach { step ->
+                        Text(step, color = Color.White.copy(alpha = 0.88f), fontFamily = FujiHtmlTypography.osd, fontSize = 10.sp, maxLines = 1)
+                    }
+                }
+                Canvas(Modifier.fillMaxSize()) {
+                    val y = size.height * (1f - evFraction.coerceIn(0f, 1f))
+                    drawLine(
+                        Color.White,
+                        Offset(0f, y),
+                        Offset(size.width, y),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                }
             }
         }
         Text(

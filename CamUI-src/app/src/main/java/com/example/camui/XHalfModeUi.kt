@@ -361,44 +361,22 @@ internal fun XHalfModeUi(
                                 )
                             } else {
                                 Box(Modifier.fillMaxSize()) {
-                                    XHalfGridOverlay(Modifier.fillMaxSize())
-                                        Box(
-                                            Modifier.align(Alignment.TopEnd).padding(11.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0x99060908))
-                                                .border(1.dp, Color.White.copy(alpha = 0.4f), RoundedCornerShape(4.dp))
-                                                .padding(6.dp)
-                                        ) {
-                                            XHalfBatteryIndicator(batteryPercent)
-                                        }
-                                        Box(
-                                            Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        listOf(Color.Transparent, Color(0xD9000000))
-                                                    )
-                                                )
-                                                .padding(horizontal = 14.dp, vertical = 10.dp)
-                                        ) {
-                                            Row(
-                                                Modifier.fillMaxWidth(),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                            ) {
-                                                Text("Ss $shutterText", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                                Text("ISO ${isoText.removePrefix("ISO ")}", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                                Text(kelvinText, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Black)
-                                            }
-                                        }
-                                        Box(
-                                            Modifier.align(Alignment.TopStart).padding(9.dp)
-                                                .clip(RoundedCornerShape(4.dp))
-                                                .background(Color(0x99060908))
-                                                .animaTClickable { onTapFocus(0.5f, 0.5f) }
-                                                .padding(horizontal = 7.dp, vertical = 4.dp)
-                                        ) {
-                                            Text("AF", color = Color.White, fontSize = 9.sp, fontWeight = FontWeight.Black)
-                                        }
+                                    FujiViewfinderHud(
+                                        modeLabel = "X HALF",
+                                        shutterText = shutterText,
+                                        apertureText = fNumber,
+                                        evText = String.format(Locale.US, "%+.1f", evValue),
+                                        isoText = isoText.removePrefix("ISO "),
+                                        kelvinText = kelvinText.removeSuffix("K"),
+                                        focusText = if (focusAuto) "AF · AUTO" else "MF · " + String.format(Locale.US, "%.1f", focusFraction),
+                                        filterText = "FILTER · $activeName",
+                                        batteryPercent = batteryPercent,
+                                        remainingText = "$remainingShots LEFT",
+                                        flashText = "⚡︎ FLASH READY",
+                                        evFraction = ((evValue - evMinimum) / (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f),
+                                        showFocusSquare = true,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
                                     }
                                     androidx.compose.animation.AnimatedVisibility(
                                         visible = captureFlashVisible,

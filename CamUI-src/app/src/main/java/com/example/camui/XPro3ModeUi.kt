@@ -331,6 +331,7 @@ internal fun XPro3ModeUi(
                     onFlash = onFlash,
                     evFraction = ((evValue - evMinimum) / (evMaximum - evMinimum).coerceAtLeast(0.01f)).coerceIn(0f, 1f),
                     showFocusSquare = false,
+                    showExposureLadder = true,
                     modifier = Modifier.fillMaxSize()
                 )
             }

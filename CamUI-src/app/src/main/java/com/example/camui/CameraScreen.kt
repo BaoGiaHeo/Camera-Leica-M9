@@ -1748,9 +1748,9 @@ fun CameraScreen(
             CrashContextDiagnostics.recordUiEvent("EV_DRAG_COMMIT index=$safeIndex")
         }
     }
-    fun queueEvCommand(index: Int) {
+    fun queueEvCommand(index: Int, visualIndex: Float = index.toFloat()) {
         pendingEvIndex[0] = index
-        evDragPositionState.floatValue = index.toFloat()
+        evDragPositionState.floatValue = visualIndex.takeIf { it.isFinite() } ?: index.toFloat()
         val elapsed = SystemClock.elapsedRealtime() - lastEvCommandAtMs[0]
         val waitMs = (Tuning.CAMERA_SLIDER_COMMAND_INTERVAL_MS - elapsed).coerceAtLeast(0L)
         if (waitMs == 0L) {
@@ -11200,7 +11200,12 @@ droppedFrameReports = (CameraFrameMetricsDiagnostics.totalDroppedCallbackReportC
                 onEvChange = { value ->
                     playUiDragTick()
                     val step = evStep.takeIf { it > 0f } ?: (1f / 3f)
-                    queueEvCommand((value / step).roundToInt())
+                    val visualIndex = (value / step).coerceIn(
+                        (uiEvMin / step), (uiEvMax / step)
+                    )
+                    // Keep the pointer/fill continuously aligned with the HTML range track.
+                    // Camera2 still receives its supported discrete exposure-compensation step.
+                    queueEvCommand(visualIndex.roundToInt(), visualIndex)
                 },
                 onZoomFraction = { fraction ->
                     queueUiZoomTarget(uiMinZoom + fraction * (uiMaxZoom - uiMinZoom))

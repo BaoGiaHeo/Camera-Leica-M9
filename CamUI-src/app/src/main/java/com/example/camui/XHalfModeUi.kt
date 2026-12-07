@@ -515,6 +515,7 @@ internal fun XHalfModeUi(
         }
     }
 
+}
 @Composable
 private fun XHalfTopBar(
     filmMode: Boolean,

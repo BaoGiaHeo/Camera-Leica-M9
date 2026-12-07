@@ -69,7 +69,7 @@ object LunaNovaClassicMultiFrame {
 
     private fun decode(path: String, region: Rect): IntArray {
         @Suppress("DEPRECATION")
-        val dec = BitmapRegionDecoder.newInstance(path, false) ?: throw IllegalStateException(tr("Không đọc được khung"))
+        val dec = BitmapRegionDecoder.newInstance(path, false) ?: throw IllegalStateException("Không đọc được khung")
         try {
             val o = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
             val b = dec.decodeRegion(region, o) ?: throw IllegalStateException("decodeRegion null")
@@ -900,7 +900,7 @@ object LunaNovaClassicMultiFrame {
         val (sx, sy, ok) = alignAll(paths, region, progress)
         val idx = ArrayList<Int>()
         for (i in paths.indices) if (ok[i]) idx.add(i)
-        if (idx.size < 3) throw IllegalStateException(tr("Không đủ khung căn chỉnh được cho vệt sáng"))
+        if (idx.size < 3) throw IllegalStateException("Không đủ khung căn chỉnh được cho vệt sáng")
         lastUsed = idx.size
         lastAlignMs = SystemClock.elapsedRealtime() - t0
         val nf = idx.size

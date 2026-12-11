@@ -29,6 +29,3 @@ Khi gửi yêu cầu, hãy nêu rõ phần nội dung muốn sử dụng, mục 
 
 Dự án sử dụng **Proprietary License — All Rights Reserved (Bản quyền Độc quyền — Bảo lưu mọi quyền)**. Vui lòng đọc toàn bộ điều khoản tại [LICENSE](./LICENSE) trước khi sử dụng hoặc yêu cầu quyền sử dụng.
 
----
-
-*Leica và Leica M9 là nhãn hiệu/tên sản phẩm thuộc chủ sở hữu tương ứng. Dự án độc lập này không được Leica tài trợ, chứng thực hoặc liên kết chính thức.*

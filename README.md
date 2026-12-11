@@ -16,14 +16,14 @@ Các thư viện, công cụ, mã nguồn và tài nguyên của bên thứ ba (
 
 ## Quyền sử dụng và xin phép
 
-Khi chưa có chấp thuận trước bằng văn bản của tác giả, vui lòng không sao chép, chỉnh sửa, tái phát hành, phân phối, đóng gói lại, đưa vào dự án khác hoặc khai thác thương mại các phần nội dung thuộc quyền sở hữu của tác giả.
+Khi chưa có chấp thuận trước bằng văn bản của tác giả, nghiêm cấm tự ý lấy mã nguồn, giao diện, tài nguyên hoặc sản phẩm thuộc quyền sở hữu của tác giả để sao chép, chỉnh sửa, đóng gói lại, đổi tên, phát hành, phân phối, đưa vào dự án khác, bán, thu tiền, kiếm doanh thu hoặc khai thác thương mại dưới bất kỳ hình thức nào. Không được tự nhận sản phẩm hoặc nội dung đó là của mình.
 
 Muốn sử dụng một phần hoặc toàn bộ dự án, vui lòng liên hệ:
 
 - **Tác giả:** Huỳnh Gia Bảo
 - **TikTok:** [@Baoaka06](https://www.tiktok.com/@baoaka06)
 
-Khi gửi yêu cầu, hãy nêu rõ phần nội dung muốn sử dụng, mục đích sử dụng, nơi phát hành, phạm vi chỉnh sửa/phân phối và việc có thương mại hóa hay không. Chỉ phản hồi chấp thuận rõ ràng bằng văn bản từ tác giả mới được xem là cấp phép.
+Khi gửi yêu cầu, hãy nêu rõ phần nội dung muốn sử dụng, mục đích sử dụng, nơi phát hành, phạm vi chỉnh sửa/phân phối và việc có thương mại hóa hay không. Chỉ phản hồi chấp thuận rõ ràng bằng văn bản từ tác giả mới được xem là cấp phép. Nếu phát hiện hành vi vi phạm, tác giả có thể lưu giữ chứng cứ, yêu cầu chấm dứt/gỡ bỏ nội dung, gửi khiếu nại bản quyền đến nền tảng liên quan và yêu cầu cơ quan có thẩm quyền hoặc tòa án xử lý, bồi thường theo quy định pháp luật. Trách nhiệm và chế tài cụ thể do cơ quan có thẩm quyền xác định; không có mức phạt hay kết quả xử lý nào được mặc định bởi README này.
 
 ## Giấy phép
 
